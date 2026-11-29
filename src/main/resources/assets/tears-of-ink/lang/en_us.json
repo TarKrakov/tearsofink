@@ -1406,5 +1406,10 @@
   "subtitles.tears-of-ink.troll_windup": "Troll growls before striking",
   "subtitles.tears-of-ink.troll_hurt": "Troll grunts in pain",
   "subtitles.tears-of-ink.troll_death": "Troll dies",
-  "subtitles.tears-of-ink.troll_slam": "Troll slams"
+  "subtitles.tears-of-ink.troll_slam": "Troll slams",
+  "entity.tears-of-ink.thirsty": "Withered",
+  "item.tears-of-ink.thirsty_spawn_egg": "Withered Spawn Egg",
+  "subtitles.tears-of-ink.thirsty_rasp": "Withered rasps",
+  "subtitles.tears-of-ink.thirsty_whistle": "Withered whistles",
+  "subtitles.tears-of-ink.thirsty_scream": "Withered screeches"
 }

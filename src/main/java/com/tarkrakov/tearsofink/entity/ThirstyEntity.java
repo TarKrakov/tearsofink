@@ -1,0 +1,737 @@
+package com.tarkrakov.tearsofink.entity;
+
+import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.entity.patrol.PaleSoldier;
+import com.tarkrakov.tearsofink.sound.ModSounds;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.UUID;
+
+import static com.tarkrakov.tearsofink.entity.ThirstyRules.*;
+
+public final class ThirstyEntity extends Monster {
+    public static final float WIDTH = .72f, HEIGHT = 1.16f;
+    private static final float HEALTH = 14, POUNCE_DAMAGE = 6, COUNTER_MULTIPLIER = 1.45f;
+    private static final double CLIMB_SPEED = .27, POUNCE_RANGE = 10;
+    private static final int CLIMB_LIMIT = 80, PATH_RETRY = 24, TERRAIN_RETRY = 22;
+    private static final int[] HOP_RANGES = {6, 4, 8};
+    private static final TagKey<EntityType<?>> COUNTERS = TagKey.create(Registries.ENTITY_TYPE,
+            TearsOfInk.id("thirsty_counters"));
+
+    public enum Clip {
+        IDLE(3), WALK(3.32226f), RUN(1.5f), CLIMB(2), PERCH_IDLE(4),
+        JUMP_START(1.8f, 12), JUMP_AIR(2), LAND(2.5f, 13), SCREAM(2.5f, 50),
+        POUNCE_START(1.8f, 17), POUNCE_AIR(.5f), POUNCE_HIT(1.23457f, 19), DEATH(3, 60);
+
+        public final float seconds;
+        public final int ticks;
+        Clip(float seconds) { this(seconds, 0); }
+        Clip(float seconds, int ticks) { this.seconds = seconds; this.ticks = ticks; }
+    }
+
+    private enum Action { FREE, SCREAM, CLIMB, JUMP_START, JUMP, POUNCE_START, POUNCE, FALL, LAND }
+    private static final EntityDataAccessor<Long> ANIMATION = SynchedEntityData.defineId(ThirstyEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> PREVIOUS = SynchedEntityData.defineId(ThirstyEntity.class, EntityDataSerializers.LONG);
+    private static final Clip[] CLIPS = Clip.values();
+
+    private UUID packId;
+    private BlockPos packOrigin, stroll, retreatSite;
+    private boolean natural;
+    private Action action = Action.FREE;
+    private long actionUntil, pathAt, terrainAt, strollAt, voiceAt, retreatAt, hitAt;
+    private long answeredAt = Long.MIN_VALUE;
+    private ThirstyTerrain.Climb climb;
+    private BlockPos hop;
+    private Arc flight;
+    private int flightTick, fallTick;
+    private boolean ignoreLeaves, hitSpent;
+    private Vec3 step, pounceAim;
+    private ThirstyRules.Round attackRound;
+
+    public ThirstyEntity(EntityType<? extends Monster> type, Level level) {
+        super(type, level);
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH, HEALTH)
+                .add(Attributes.MOVEMENT_SPEED, .27).add(Attributes.ATTACK_DAMAGE, POUNCE_DAMAGE)
+                .add(Attributes.FOLLOW_RANGE, DETECT).add(Attributes.STEP_HEIGHT, .9);
+    }
+
+    @Override protected PathNavigation createNavigation(Level level) {
+        GroundPathNavigation paths = new GroundPathNavigation(this, level) {
+            // Replanning is throttled by walk(). A block update cannot trigger an extra search.
+            @Override public void recomputePath() {}
+        };
+        paths.setMaxVisitedNodesMultiplier(.45f);
+        return paths;
+    }
+
+    @Override protected void defineSynchedData(SynchedEntityData.Builder data) {
+        super.defineSynchedData(data);
+        data.define(ANIMATION, 0L);
+        data.define(PREVIOUS, 0L);
+    }
+
+    public Clip clip() { return CLIPS[(int) (entityData.get(ANIMATION) & 15L)]; }
+    public long clipStart() { return entityData.get(ANIMATION) >>> 4; }
+    public Clip previousClip() { return CLIPS[(int) (entityData.get(PREVIOUS) & 15L)]; }
+    public long previousStart() { return entityData.get(PREVIOUS) >>> 4; }
+
+    private void play(Clip clip) {
+        if (clip() == clip && entityData.get(ANIMATION) != 0L) return;
+        entityData.set(PREVIOUS, entityData.get(ANIMATION));
+        entityData.set(ANIMATION, (level().getGameTime() << 4) | clip.ordinal());
+    }
+
+    void bind(UUID pack, BlockPos center, boolean natural) {
+        this.packId = pack;
+        this.packOrigin = center.immutable();
+        this.natural = natural;
+    }
+
+    ThirstyPacks.Pack join(ServerLevel server) {
+        if (packId == null) bind(getUUID(), blockPosition(), false);
+        return ThirstyPacks.of(server).bind(packId, getUUID(), packOrigin, natural);
+    }
+
+    void leaveActiveRound(ServerLevel server) {
+        if (packId == null) return;
+        ThirstyPacks.Pack pack = ThirstyPacks.of(server).get(packId);
+        if (pack != null && pack.round != null) pack.round.remove(getUUID());
+    }
+
+    @Override public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (packId != null) tag.putUUID("ThirstyPack", packId);
+        if (packOrigin != null) tag.putLong("ThirstyOrigin", packOrigin.asLong());
+        tag.putBoolean("ThirstyNatural", natural);
+    }
+
+    @Override public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.hasUUID("ThirstyPack")) {
+            bind(tag.getUUID("ThirstyPack"), tag.contains("ThirstyOrigin")
+                    ? BlockPos.of(tag.getLong("ThirstyOrigin")) : blockPosition(), tag.getBoolean("ThirstyNatural"));
+        }
+    }
+
+    @Override public boolean removeWhenFarAway(double distance) { return false; }
+    @Override public boolean causeFallDamage(float distance, float multiplier, DamageSource source) { return false; }
+
+    @Override public void remove(RemovalReason reason) {
+        if (packId != null && level() instanceof ServerLevel server
+                && (reason.shouldDestroy() || reason == RemovalReason.CHANGED_DIMENSION)) {
+            ThirstyPacks.of(server).remove(packId, getUUID());
+        }
+        super.remove(reason);
+    }
+
+    @Override public boolean hurt(DamageSource damage, float amount) {
+        if (damage.getEntity() instanceof PaleSoldier
+                || damage.getEntity() != null && damage.getEntity().getType().is(COUNTERS)) amount *= COUNTER_MULTIPLIER;
+        return super.hurt(damage, amount);
+    }
+
+    @Override public void die(DamageSource source) {
+        if (level() instanceof ServerLevel server) {
+            halt();
+            ignoreLeaves = false;
+            play(Clip.DEATH);
+            if (packId != null) ThirstyPacks.of(server).remove(packId, getUUID());
+        }
+        super.die(source);
+    }
+
+    @Override protected void tickDeath() {
+        if (++deathTime >= Clip.DEATH.ticks && !level().isClientSide) {
+            level().broadcastEntityEvent(this, (byte) 60);
+            remove(RemovalReason.KILLED);
+        }
+    }
+
+    public boolean ignoresLeaves() { return ignoreLeaves; }
+    public static boolean isLeaf(net.minecraft.world.level.block.state.BlockState state) { return ThirstyTerrain.leaves(state); }
+
+    @Override public void tick() {
+        if (isAlive() && level() instanceof ServerLevel server && !LoadedFaunaTerrain.canTick(server, this)) {
+            setDeltaMovement(Vec3.ZERO);
+            return;
+        }
+        super.tick();
+        if (!level().isClientSide && isAlive() && (action == Action.FREE || action == Action.LAND)) {
+            // Vanilla's movement control updates body rotation after server AI.
+            if (clip() == Clip.PERCH_IDLE) setYHeadRot(yBodyRot);
+        }
+    }
+
+    boolean huntReady() {
+        return action == Action.FREE || action == Action.CLIMB || action == Action.JUMP;
+    }
+
+    boolean canSpot(LivingEntity prey) {
+        if (!(level() instanceof ServerLevel server) || distanceToSqr(prey) > DETECT * DETECT
+                || !canAttack(prey) || !ThirstyTerrain.allowed(server, blockPosition())) return false;
+        return sight(server, prey);
+    }
+
+    private boolean sight(ServerLevel server, LivingEntity prey) {
+        return ThirstyTerrain.sight(server, getEyePosition(), prey.getBoundingBox().getCenter(), this);
+    }
+
+    @Override protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (!(level() instanceof ServerLevel server) || !isAlive()) return;
+        long now = server.getGameTime();
+        step = null;
+        ThirstyPacks data = ThirstyPacks.of(server);
+        ThirstyPacks.Pack pack = data.get(packId);
+        if (pack == null || !pack.members.contains(getUUID())) pack = join(server);
+        data.update(server, pack);
+        LivingEntity target = ThirstyPacks.prey(server, pack);
+        boolean viable = ThirstyPacks.available(server, pack, target)
+                && ThirstyTerrain.allowed(server, blockPosition()) && canAttack(target);
+        setTarget(pack.round != null && viable ? target : null);
+
+        if (action == Action.FREE && ThirstyTerrain.inLeaves(server, getBoundingBox())) abortToFall(server);
+        if (action == Action.POUNCE_START || action == Action.POUNCE) {
+            if (attackRound != pack.round || !viable || !attackRound.attacking(getUUID())) {
+                hitSpent = true;
+                if (action == Action.POUNCE_START) release();
+            }
+        }
+
+        long alarm = pack.screamAt(getUUID());
+        if (now >= alarm && answeredAt != alarm) {
+            answeredAt = alarm;
+            playSound(ModSounds.THIRSTY_SCREAM, 1.55f, .93f + random.nextFloat() * .14f);
+            if (action == Action.FREE || action == Action.JUMP_START || action == Action.LAND) {
+                begin(Action.SCREAM, Clip.SCREAM, now, Clip.SCREAM.ticks);
+            }
+        }
+
+        switch (action) {
+            case SCREAM, LAND -> {
+                freezeOnSupport(server);
+                if (action == Action.SCREAM && viable) face(target.position());
+                if (now >= actionUntil) release();
+                return;
+            }
+            case CLIMB -> { climbStep(server, now); return; }
+            case JUMP_START -> { jumpWindup(server, now); return; }
+            case POUNCE_START -> { pounceWindup(server, target, now); return; }
+            case JUMP, POUNCE -> { fly(server); return; }
+            case FALL -> { fall(server); return; }
+            default -> { }
+        }
+
+        if (attackRound != null && attackRound.withdrawing(getUUID())) {
+            if (now >= retreatAt) {
+                attackRound.finish(getUUID());
+                retreatSite = null;
+            } else {
+                pursue(server, retreatSite, true);
+                return;
+            }
+        }
+        attackRound = null;
+
+        if (pack.round != null && pack.round.waiting(getUUID()) && viable && now >= alarmEnd(pack)) {
+            attack(server, pack.round, target, now);
+            return;
+        }
+
+        if (now >= voiceAt) {
+            voiceAt = now + 120 + random.nextInt(160);
+            playSound(random.nextBoolean() ? ModSounds.THIRSTY_RASP : ModSounds.THIRSTY_WHISTLE,
+                    .43f, .88f + random.nextFloat() * .24f);
+        }
+        if (pack.round != null) {
+            idle(server);
+            return;
+        }
+        if (pack.destination != null) {
+            pursue(server, pack.destination, false);
+            return;
+        }
+        if (now >= strollAt) {
+            strollAt = now + 70 + random.nextInt(80);
+            double d = ThirstyPacks.distanceSq(pack.center, blockPosition());
+            BlockPos base = d > TERRITORY * TERRITORY ? pack.center : blockPosition();
+            int x = base.getX() + random.nextInt(19) - 9, z = base.getZ() + random.nextInt(19) - 9;
+            BlockPos point = ThirstyTerrain.surface(server, x, z, false);
+            stroll = point != null && ThirstyPacks.distanceSq(point, pack.center) <= TERRITORY * TERRITORY
+                    ? point : pack.center;
+        }
+        pursue(server, stroll, false);
+    }
+
+    private static long alarmEnd(ThirstyPacks.Pack pack) {
+        return pack.callers.isEmpty() ? 0 : pack.alarmAt + (pack.callers.size() - 1) * 4L + Clip.SCREAM.ticks;
+    }
+
+    private void attack(ServerLevel server, Round round, LivingEntity target, long now) {
+        double horizontal = target.position().subtract(position()).horizontalDistanceSqr();
+        if (round.ready(getUUID(), now) && hasFooting(server) && now >= terrainAt
+                && horizontal <= POUNCE_RANGE * POUNCE_RANGE
+                && LoadedFaunaTerrain.search(server) && sight(server, target)) {
+            terrainAt = now + 6;
+            Vec3 aim = aimAt(target);
+            if (arc(server, aim, true) != null && round.begin(getUUID(), now)) {
+                attackRound = round;
+                hitSpent = false;
+                hitAt = Long.MIN_VALUE;
+                retreatSite = null;
+                pounceAim = aim;
+                face(aim);
+                begin(Action.POUNCE_START, Clip.POUNCE_START, now, Clip.POUNCE_START.ticks);
+                return;
+            }
+        }
+        if (horizontal < 3 * 3 && onGround() && sight(server, target)) {
+            idle(server);
+            return;
+        }
+        pursue(server, target.blockPosition(), true);
+    }
+
+    private Vec3 aimAt(LivingEntity target) {
+        Vec3 lead = target.getDeltaMovement().multiply(4, 0, 4);
+        if (lead.lengthSqr() > 2.25) lead = lead.normalize().scale(1.5);
+        return target.position().add(lead);
+    }
+
+    private void pounceWindup(ServerLevel server, LivingEntity prey, long now) {
+        freezeOnSupport(server);
+        if (prey != null && now < actionUntil - 5) {
+            pounceAim = aimAt(prey);
+            face(pounceAim);
+        }
+        boolean supported = hasFooting(server);
+        if (now < actionUntil && supported) return;
+        if (!supported || prey == null || !sight(server, prey) || (flight = arc(server, pounceAim, true)) == null) {
+            withdraw(server, prey);
+            release();
+            return;
+        }
+        face(pounceAim);
+        startFlight(Action.POUNCE, Clip.POUNCE_AIR, true);
+    }
+
+    private void jumpWindup(ServerLevel server, long now) {
+        freezeOnSupport(server);
+        boolean supported = hasFooting(server);
+        if (now < actionUntil && supported) return;
+        if (supported && hop != null && ThirstyTerrain.supported(server, hop)
+                && (flight = arc(server, Vec3.atBottomCenterOf(hop), false)) != null) {
+            startFlight(Action.JUMP, Clip.JUMP_AIR, false);
+        } else release();
+    }
+
+    private void startFlight(Action action, Clip clip, boolean throughLeaves) {
+        this.action = action;
+        flightTick = 0;
+        ignoreLeaves = throughLeaves;
+        play(clip);
+        step = Vec3.ZERO;
+    }
+
+    private Arc arc(ServerLevel server, Vec3 aim, boolean throughLeaves) {
+        Vec3 delta = aim.subtract(position());
+        if (delta.horizontalDistanceSqr() > (throughLeaves ? 100 : 81) || Math.abs(delta.y) > 16) return null;
+        boolean saved = ignoreLeaves;
+        ignoreLeaves = throughLeaves;
+        try {
+            for (int duration = throughLeaves ? 9 : 11; duration <= 19; duration += 2) {
+                Arc arc = new Arc(delta.x, delta.y, delta.z, duration);
+                if (!arc.withinSpeed(throughLeaves ? .92 : .72, 1.48)) continue;
+                boolean clear = true;
+                Vec3 previous = Vec3.ZERO;
+                BlockPos column = blockPosition();
+                for (int t = 1; t <= duration; t++) {
+                    Vec3 offset = new Vec3(delta.x * t / duration, arc.height(t), delta.z * t / duration);
+                    AABB swept = getBoundingBox().move(previous).expandTowards(offset.subtract(previous));
+                    BlockPos next = BlockPos.containing(position().add(offset));
+                    if (!LoadedFaunaTerrain.loaded(server, swept, 2)
+                            || !server.getWorldBorder().isWithinBounds(swept)
+                            || !column.equals(next) && !ThirstyTerrain.allowed(server, next)
+                            || !server.noBlockCollision(this, getBoundingBox().move(offset).deflate(.006))) {
+                        clear = false;
+                        break;
+                    }
+                    previous = offset;
+                    column = next;
+                }
+                if (clear) return arc;
+            }
+            return null;
+        } finally {
+            ignoreLeaves = saved;
+        }
+    }
+
+    private void fly(ServerLevel server) {
+        if (flightTick == flight.ticks()) {
+            abortToFall(server);
+            return;
+        }
+        int tick = ++flightTick;
+        step = new Vec3(flight.x() / flight.ticks(), flight.rise(tick), flight.z() / flight.ticks());
+        if (action == Action.POUNCE && step.y <= 0 && ignoreLeaves
+                && !ThirstyTerrain.inLeaves(server, getBoundingBox())
+                && !ThirstyTerrain.inLeaves(server, getBoundingBox().move(step))) {
+            // Restore leaf support when the rest of the arc stays outside the canopy.
+            AABB remaining = getBoundingBox().expandTowards(new Vec3(
+                    step.x * (flight.ticks() - tick + 1), flight.y() - flight.height(tick - 1),
+                    step.z * (flight.ticks() - tick + 1)));
+            if (!ThirstyTerrain.inLeaves(server, remaining)) ignoreLeaves = false;
+        }
+    }
+
+    @Override public void travel(Vec3 input) {
+        if (!(level() instanceof ServerLevel server) || isNoAi() || !isAlive()) {
+            super.travel(input);
+            return;
+        }
+        if (step == null) {
+            super.travel(input);
+            return;
+        }
+
+        Vec3 delta = step;
+        Vec3 from = position();
+        if (!ThirstyTerrain.movementAllowed(server, this, delta)) {
+            halt();
+            setDeltaMovement(Vec3.ZERO);
+            if (action == Action.POUNCE || action == Action.JUMP || action == Action.CLIMB) abortToFall(server);
+            return;
+        }
+        // Vanilla clips the step against block shapes, entities and the world border.
+        setDeltaMovement(delta);
+        super.move(MoverType.SELF, delta);
+        Vec3 moved = position().subtract(from);
+        setDeltaMovement(Vec3.ZERO);
+        if (action == Action.POUNCE) contact(server, from, position());
+        if ((action == Action.POUNCE || action == Action.JUMP) && moved.distanceToSqr(delta) > .004) {
+            if (onGround()) landed(server);
+            else abortToFall(server);
+        } else if (action == Action.CLIMB && moved.distanceToSqr(delta) > .004) {
+            abortToFall(server);
+        } else if (action == Action.FALL && onGround()) {
+            landed(server);
+        }
+    }
+
+    @Override public void move(MoverType type, Vec3 delta) {
+        if (level() instanceof ServerLevel server && isAlive() && !ThirstyTerrain.movementAllowed(server, this, delta)) {
+            halt();
+            setDeltaMovement(Vec3.ZERO);
+            return;
+        }
+        super.move(type, delta);
+    }
+
+    private void contact(ServerLevel server, Vec3 from, Vec3 to) {
+        LivingEntity prey = getTarget();
+        if (hitSpent || prey == null || !prey.isAlive() || !canAttack(prey)
+                || !ThirstyTerrain.allowed(server, prey.blockPosition())) return;
+        Vec3 middle = new Vec3(0, HEIGHT / 2, 0);
+        AABB reach = prey.getBoundingBox().inflate(WIDTH / 2 + .08, HEIGHT / 2 + .06, WIDTH / 2 + .08);
+        var contact = reach.contains(from.add(middle)) ? java.util.Optional.of(from.add(middle))
+                : reach.clip(from.add(middle), to.add(middle));
+        if (contact.isEmpty() || !ThirstyTerrain.sight(server, contact.get(),
+                prey.getBoundingBox().getCenter(), this)) return;
+        hitSpent = true;
+        hitAt = server.getGameTime();
+        play(Clip.POUNCE_HIT);
+        doHurtTarget(prey);
+    }
+
+    private void abortToFall(ServerLevel server) {
+        action = Action.FALL;
+        climb = null;
+        hop = null;
+        ignoreLeaves = ThirstyTerrain.inLeaves(server, getBoundingBox());
+        fallTick = 0;
+        step = Vec3.ZERO;
+        if (clip() != Clip.POUNCE_HIT) play(Clip.JUMP_AIR);
+    }
+
+    private void fall(ServerLevel server) {
+        boolean inLeaves = ThirstyTerrain.inLeaves(server, getBoundingBox());
+        ignoreLeaves = inLeaves;
+        if (!inLeaves) {
+            step = new Vec3(0, -Math.min(.92, .22 + .06 * fallTick++), 0);
+            return;
+        }
+        // Prefer descending through the bush. If a solid block is below, try a loaded outlet.
+        Vec3 down = new Vec3(0, -.26, 0);
+        if (recoveryStep(server, down)) { step = down; return; }
+        if (fallTick++ % 8 == 0 || hop == null) {
+            hop = null;
+            outer:
+            for (int depth = 1; depth <= 4; depth++) for (Direction dir : Direction.Plane.HORIZONTAL) {
+                BlockPos end = blockPosition().relative(dir, depth);
+                Vec3 delta = Vec3.atBottomCenterOf(end).subtract(position());
+                delta = new Vec3(delta.x, 0, delta.z);
+                AABB endBody = getBoundingBox().move(delta);
+                if (!ThirstyTerrain.inLeaves(server, endBody) && recoveryStep(server, delta)) {
+                    hop = end;
+                    break outer;
+                }
+            }
+        }
+        if (hop != null) {
+            Vec3 toward = Vec3.atBottomCenterOf(hop).subtract(position()).multiply(1, 0, 1);
+            step = toward.length() > .24 ? toward.normalize().scale(.24) : toward;
+        } else {
+            Vec3 up = new Vec3(0, .22, 0);
+            step = recoveryStep(server, up) ? up : Vec3.ZERO;
+        }
+    }
+
+    private boolean recoveryStep(ServerLevel server, Vec3 delta) {
+        AABB swept = getBoundingBox().expandTowards(delta);
+        return ThirstyTerrain.movementAllowed(server, this, delta) && server.noBlockCollision(this, swept.deflate(.003));
+    }
+
+    private void landed(ServerLevel server) {
+        ignoreLeaves = ThirstyTerrain.inLeaves(server, getBoundingBox());
+        if (ignoreLeaves) {
+            if (action != Action.FALL) abortToFall(server);
+            return;
+        }
+        long now = server.getGameTime();
+        boolean hit = clip() == Clip.POUNCE_HIT && now < hitAt + Clip.POUNCE_HIT.ticks;
+        int recovery = hit ? (int) (hitAt + Clip.POUNCE_HIT.ticks - now) : Clip.LAND.ticks;
+        withdraw(server, getTarget());
+        retreatAt += recovery;
+        begin(Action.LAND, hit ? Clip.POUNCE_HIT : Clip.LAND, now, recovery);
+    }
+
+    private void withdraw(ServerLevel server, LivingEntity prey) {
+        if (attackRound == null || !attackRound.attacking(getUUID())) return;
+        attackRound.retreat(getUUID());
+        retreatAt = server.getGameTime() + RETREAT;
+        if (prey == null) prey = getTarget();
+        Vec3 away = prey == null ? getLookAngle().scale(-1) : position().subtract(prey.position());
+        double heading = Math.atan2(away.z, away.x);
+        for (int i = 0; i < 9; i++) {
+            double angle = heading + ((i & 1) == 0 ? 1 : -1) * ((i + 1) / 2) * Math.PI / 7;
+            int x = getBlockX() + Mth.floor(Math.cos(angle) * 9);
+            int z = getBlockZ() + Mth.floor(Math.sin(angle) * 9);
+            BlockPos candidate = ThirstyTerrain.surface(server, x, z, false);
+            if (candidate != null) {
+                retreatSite = candidate;
+                break;
+            }
+        }
+    }
+
+    private void pursue(ServerLevel server, BlockPos goal, boolean running) {
+        long now = server.getGameTime();
+        if (goal == null || ThirstyPacks.distanceSq(goal, blockPosition()) < 5
+                && Math.abs(goal.getY() - getBlockY()) < 3) {
+            idle(server);
+            return;
+        }
+        boolean crown = ThirstyTerrain.overLeaves(server, this);
+        if (climb != null) {
+            if (now >= terrainAt + 70 || !ThirstyTerrain.supported(server, climb.crown())) climb = null;
+            else if (position().distanceToSqr(Vec3.atBottomCenterOf(climb.foot())) < .42) {
+                face(Vec3.atCenterOf(climb.foot().relative(climb.towardTrunk())));
+                begin(Action.CLIMB, Clip.CLIMB, now, CLIMB_LIMIT);
+                ignoreLeaves = true;
+                return;
+            } else {
+                walk(server, climb.foot(), running);
+                return;
+            }
+        }
+        if (now >= terrainAt && hasFooting(server) && LoadedFaunaTerrain.search(server)) {
+            terrainAt = now + TERRAIN_RETRY;
+            if (crown && findHop(server, goal, running, now)) return;
+            if (!crown) {
+                climb = findClimb(server, goal);
+                if (climb != null) {
+                    walk(server, climb.foot(), running);
+                    return;
+                }
+            }
+        }
+        walk(server, goal, running);
+    }
+
+    private boolean findHop(ServerLevel server, BlockPos goal, boolean running, long now) {
+        double heading = Math.atan2(goal.getZ() + .5 - getZ(), goal.getX() + .5 - getX());
+        for (int distance : HOP_RANGES) {
+            for (int i = 0; i < 5; i++) {
+                double angle = heading + ((i & 1) == 0 ? 1 : -1) * ((i + 1) / 2) * Math.PI / 8;
+                int x = Mth.floor(getX() + Math.cos(angle) * distance), z = Mth.floor(getZ() + Math.sin(angle) * distance);
+                BlockPos next = ThirstyTerrain.surface(server, x, z, true);
+                if (next != null && Math.abs(next.getY() - getY()) <= 4
+                        && ThirstyPacks.distanceSq(next, goal) + 4 < ThirstyPacks.distanceSq(blockPosition(), goal)
+                        && arc(server, Vec3.atBottomCenterOf(next), false) != null) {
+                    hop = next;
+                    face(Vec3.atBottomCenterOf(next));
+                    begin(Action.JUMP_START, Clip.JUMP_START, now, Clip.JUMP_START.ticks);
+                    return true;
+                }
+            }
+        }
+        if (Math.abs(goal.getY() - getY()) > 3 || running) {
+            for (int i = 0; i < 5; i++) {
+                double angle = heading + ((i & 1) == 0 ? 1 : -1) * ((i + 1) / 2) * Math.PI / 6;
+                int x = Mth.floor(getX() + Math.cos(angle) * 6), z = Mth.floor(getZ() + Math.sin(angle) * 6);
+                BlockPos ground = ThirstyTerrain.surface(server, x, z, false);
+                if (ground != null && arc(server, Vec3.atBottomCenterOf(ground), false) != null) {
+                    hop = ground;
+                    face(Vec3.atBottomCenterOf(ground));
+                    begin(Action.JUMP_START, Clip.JUMP_START, now, Clip.JUMP_START.ticks);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private ThirstyTerrain.Climb findClimb(ServerLevel server, BlockPos goal) {
+        double heading = Math.atan2(goal.getZ() + .5 - getZ(), goal.getX() + .5 - getX());
+        for (int i = 0; i < 13; i++) {
+            double angle = heading + i * Math.PI / 4;
+            int r = i == 0 ? 0 : i < 9 ? 2 : 5;
+            int x = Mth.floor(getX() + Math.cos(angle) * r), z = Mth.floor(getZ() + Math.sin(angle) * r);
+            var site = ThirstyTerrain.climbAt(server, x, z);
+            if (site != null && Math.abs(site.foot().getY() - getY()) < 3) return site;
+        }
+        return null;
+    }
+
+    private void climbStep(ServerLevel server, long now) {
+        Vec3 goal = Vec3.atBottomCenterOf(climb.crown());
+        if (now >= actionUntil || !ThirstyTerrain.supported(server, climb.crown())) {
+            abortToFall(server);
+            return;
+        }
+        var trunkPos = BlockPos.containing(getX(), getY() + .3, getZ()).relative(climb.towardTrunk());
+        var chunk = LoadedFaunaTerrain.chunk(server, trunkPos);
+        if (chunk == null || goal.y - getY() > 3
+                && !chunk.getBlockState(trunkPos).is(BlockTags.LOGS)
+                && !chunk.getBlockState(trunkPos.below()).is(BlockTags.LOGS)
+                && !chunk.getBlockState(trunkPos.above()).is(BlockTags.LOGS)) {
+            abortToFall(server);
+            return;
+        }
+        face(Vec3.atCenterOf(climb.foot().relative(climb.towardTrunk())));
+        if (getY() >= goal.y - .001 && !ThirstyTerrain.inLeaves(server, getBoundingBox())) {
+            ignoreLeaves = false;
+            climb = null;
+            release();
+            play(Clip.PERCH_IDLE);
+            return;
+        }
+        step = new Vec3(Mth.clamp(goal.x - getX(), -.12, .12), Math.min(CLIMB_SPEED, goal.y - getY()),
+                Mth.clamp(goal.z - getZ(), -.12, .12));
+    }
+
+    private void walk(ServerLevel server, BlockPos desired, boolean running) {
+        long now = server.getGameTime();
+        if (now >= pathAt && LoadedFaunaTerrain.search(server)) {
+            pathAt = now + PATH_RETRY;
+            Vec3 offset = Vec3.atBottomCenterOf(desired).subtract(position());
+            BlockPos goal = desired;
+            if (offset.horizontalDistanceSqr() > 15 * 15 || Math.abs(offset.y) > 4) {
+                Vec3 flat = offset.multiply(1, 0, 1);
+                if (flat.lengthSqr() > 15 * 15) flat = flat.normalize().scale(15);
+                BlockPos stage = BlockPos.containing(position().add(flat));
+                goal = ThirstyTerrain.surface(server, stage.getX(), stage.getZ(), false);
+            }
+            if (goal != null && LoadedFaunaTerrain.loaded(server, getBoundingBox().inflate(34, 0, 34), 0)
+                    && ThirstyTerrain.allowed(server, goal)) {
+                var path = getNavigation().createPath(goal, 0);
+                if (path != null) {
+                    boolean valid = true;
+                    for (int i = 0; i < path.getNodeCount(); i++) {
+                        var node = path.getNode(i);
+                        if (!ThirstyTerrain.allowed(server, new BlockPos(node.x, node.y, node.z))) {
+                            valid = false;
+                            break;
+                        }
+                    }
+                    if (valid) getNavigation().moveTo(path, running ? 1.42 : 1.05);
+                }
+            }
+        }
+        if (getNavigation().isDone()) idle(server);
+        else play(running ? Clip.RUN : Clip.WALK);
+    }
+
+    private void idle(ServerLevel server) {
+        halt();
+        play(ThirstyTerrain.overLeaves(server, this) ? Clip.PERCH_IDLE : Clip.IDLE);
+    }
+
+    private void face(Vec3 point) {
+        Vec3 direction = point.subtract(position());
+        if (direction.horizontalDistanceSqr() < .0001) return;
+        float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+        setYRot(yaw);
+        yBodyRot = yaw;
+        setYHeadRot(yaw);
+    }
+
+    private void begin(Action action, Clip clip, long now, int duration) {
+        halt();
+        setDeltaMovement(Vec3.ZERO);
+        this.action = action;
+        this.actionUntil = now + duration;
+        if (onGround()) step = new Vec3(0, -.015, 0);
+        play(clip);
+    }
+
+    private boolean hasFooting(ServerLevel server) {
+        return onGround() || server.getBlockCollisions(this, getBoundingBox().move(0, -.025, 0)).iterator().hasNext();
+    }
+
+    private void freezeOnSupport(ServerLevel server) {
+        halt();
+        if (hasFooting(server)) step = new Vec3(0, -.015, 0);
+    }
+
+    private void halt() {
+        getNavigation().stop();
+        setSpeed(0);
+        setXxa(0);
+        setZza(0);
+    }
+
+    private void release() {
+        action = Action.FREE;
+        ignoreLeaves = false;
+        step = null;
+        climb = null;
+        hop = null;
+    }
+}

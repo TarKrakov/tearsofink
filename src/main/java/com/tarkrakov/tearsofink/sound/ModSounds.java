@@ -16,6 +16,9 @@ public final class ModSounds {
     public static final SoundEvent TROLL_HURT = register("troll_hurt", 32);
     public static final SoundEvent TROLL_DEATH = register("troll_death", 40);
     public static final SoundEvent TROLL_SLAM = register("troll_slam", 56);
+    public static final SoundEvent THIRSTY_RASP = register("thirsty_rasp", 20);
+    public static final SoundEvent THIRSTY_WHISTLE = register("thirsty_whistle", 24);
+    public static final SoundEvent THIRSTY_SCREAM = register("thirsty_scream", 40);
     public static final SoundEvent MOROK_WHISPER = register("morok_whisper");
     public static final SoundEvent MOROK_CRY = register("morok_cry");
     public static final SoundEvent MOROK_FUSE = register("morok_fuse");

@@ -1,0 +1,131 @@
+// The artist edits Blockbench originals. Runtime geometry and keyframes are derived at build time.
+def modelFile = file('blockbench/thirsty.java')
+def animationFile = file('blockbench/thirsty.animation.json')
+def projectFile = file('blockbench/thirsty.bbmodel')
+def textureFile = file('blockbench/thirsty_texture.png')
+def thirstyJava = layout.buildDirectory.dir('generated/thirsty/java')
+def thirstyResources = layout.buildDirectory.dir('generated/thirsty/resources')
+
+def compileThirstyAssets = tasks.register('compileThirstyAssets') {
+    inputs.files(modelFile, animationFile, projectFile, textureFile)
+    outputs.dirs(thirstyJava, thirstyResources)
+    doLast {
+        def parser = new groovy.json.JsonSlurper()
+        def model = modelFile.getText('UTF-8')
+        def export = parser.parse(animationFile)
+        def project = parser.parse(projectFile)
+        def geometry = (model =~ /(?s)public static LayerDefinition createBodyLayer\(\) \{.*?\n\t\}/)
+        if (!geometry.find() || !(export instanceof String))
+            throw new GradleException('Unexpected Thirsty Blockbench export format')
+
+        def javaDir = new File(thirstyJava.get().asFile, 'com/tarkrakov/tearsofink/client/entity')
+        javaDir.mkdirs()
+        // Blockbench used an ampersand in an unused Java local name. Preserve the ModelPart name.
+        def body = geometry.group().replace('PartDefinition cloth&skin1_r1 = ', '')
+        new File(javaDir, 'ThirstyGeometry.java').setText('''package com.tarkrakov.tearsofink.client.entity;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.*;
+final class ThirstyGeometry {
+''' + body + '\n}\n', 'UTF-8')
+
+        Set bones = (body =~ /addOrReplaceChild\("([^"]+)"/).collect { it[1] } as Set
+        def exported = [:]
+        (export =~ /(?s)AnimationDefinition (\w+) = AnimationDefinition.Builder.withLength\(([\d.]+)F\)(.*?)\.build\(\);/).each {
+            def tracks = [:]
+            (it[3] =~ /(?s)addAnimation\("([^"]+)", new AnimationChannel\(AnimationChannel.Targets.(\w+),\s*(.*?)\n\s*\)\)/).each { track ->
+                tracks[track[1] + ':' + track[2].toLowerCase(Locale.ROOT)] =
+                        (track[3] =~ /Keyframe\(([\d.]+)F, KeyframeAnimations\.\w+\(([^)]*)\)/).collect { key ->
+                            [Double.parseDouble(key[1]), key[2].split(',').collect { Double.parseDouble(it.trim().replace('F', '')) }]
+                        }
+            }
+            exported[it[1]] = [length: Double.parseDouble(it[2]), loop: it[3].startsWith('.looping()'), tracks: tracks]
+        }
+        def clips = project.animations.collect { clip ->
+            def ref = exported[clip.name]
+            if (ref == null || Math.abs(ref.length - (double) clip.length) > .000051d || ref.loop != (clip.loop == 'loop'))
+                throw new GradleException("Thirsty length or loop differs: ${clip.name}")
+            def tracks = clip.animators.values().collectMany { bone ->
+                (bone.keyframes ?: []).groupBy { it.channel }.collect { channel, keys ->
+                    def refKeys = ref.tracks.remove(bone.name + ':' + channel)
+                    if (!bones.contains(bone.name) || refKeys == null || !(channel in ['rotation', 'position']))
+                        throw new GradleException("Thirsty track does not match its rig: ${clip.name}/${bone.name}/${channel}")
+                    def frames = keys.sort { it.time }.collect { key ->
+                        if (key.data_points.size() != 1 || key.time < 0 || key.time > clip.length + .000001
+                                || !(key.interpolation in ['linear', 'catmullrom', 'bezier']))
+                            throw new GradleException("Unsupported Thirsty key: ${clip.name}/${bone.name}/${key.time}")
+                        def point = key.data_points[0]
+                        def value = ['x', 'y', 'z'].collect { Double.parseDouble(point[it] ?: '0') }
+                        // Match the axes used by the Java export, before posVec flips Y.
+                        def exportValue = [-value[0], channel == 'rotation' ? -value[1] : value[1], value[2]]
+                        if (!refKeys.any { candidate ->
+                            Math.abs(candidate[0] - (double) key.time) <= .000051d &&
+                                    (0..2).every { Math.abs(candidate[1][it] - exportValue[it]) <= .000051d }
+                        }) throw new GradleException("Thirsty key differs from Java export: ${clip.name}/${bone.name}/${key.time}")
+                        def frame = [time: key.time, value: value, kind: key.interpolation]
+                        if (key.interpolation == 'bezier') {
+                            frame.leftTime = key.bezier_left_time
+                            frame.rightTime = key.bezier_right_time
+                            frame.leftValue = key.bezier_left_value
+                            frame.rightValue = key.bezier_right_value
+                        }
+                        frame
+                    }
+                    [bone: bone.name, rotation: channel == 'rotation', keys: frames]
+                }
+            }
+            if (!ref.tracks.isEmpty()) throw new GradleException("Thirsty export has unmatched tracks: ${clip.name}")
+            [name: clip.name, length: clip.length, loop: clip.loop == 'loop', tracks: tracks]
+        }
+        if (clips.size() != 13 || exported.size() != 13 || project.resolution.width != 64 || project.resolution.height != 64)
+            throw new GradleException('Thirsty requires the 13 authored clips and 64 × 64 logical UVs')
+
+        def assets = new File(thirstyResources.get().asFile, 'assets/tears-of-ink')
+        assets.mkdirs()
+        new File(assets, 'thirsty_animations.json').setText(groovy.json.JsonOutput.toJson(clips), 'UTF-8')
+        def source = javax.imageio.ImageIO.read(textureFile)
+        if (source.width != 128 || source.height != 128)
+            throw new GradleException('Thirsty eye UVs require the original 128 × 128 atlas')
+        def mask = new java.awt.image.BufferedImage(source.width, source.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        // Eye texels on the head face. Copy the exact source pixels and leave the rest transparent.
+        [17, 22].each { x ->
+            int argb = source.getRGB(x, 22)
+            if ((argb >>> 24) != 255 || ((argb >>> 16) & 255) < 180 || ((argb >>> 8) & 255) > 85)
+                throw new GradleException("Thirsty eye UV no longer points to a red texel at ${x},22")
+            mask.setRGB(x, 22, argb)
+        }
+        def textures = new File(assets, 'textures/entity')
+        textures.mkdirs()
+        javax.imageio.ImageIO.write(mask, 'png', new File(textures, 'thirsty_eyes.png'))
+    }
+}
+
+sourceSets.client.java.srcDir(thirstyJava)
+tasks.named('compileClientJava') { dependsOn compileThirstyAssets }
+tasks.withType(Jar).configureEach {
+    if (name in ['sourcesJar', 'clientSourcesJar']) dependsOn compileThirstyAssets
+}
+processResources {
+    dependsOn compileThirstyAssets
+    from(thirstyResources)
+    from('blockbench/thirsty_texture.png') { into 'assets/tears-of-ink/textures/entity' }
+}
+
+// Dedicated test mod. The tests and test world are excluded from the distributed mod.
+def thirstyTests = sourceSets.create('thirstyTests') {
+    java.srcDir('tools/tests/thirsty/java')
+    resources.srcDir('tools/tests/thirsty/resources')
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+}
+loom {
+    mods.create('toi-thirsty-tests') { sourceSet thirstyTests }
+    runs.create('thirstyGameTest') {
+        server()
+        source thirstyTests
+        runDir 'build/thirsty-gametest'
+        vmArg '-Dfabric-api.gametest'
+        vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.file('thirsty-gametest.xml').get().asFile.absolutePath}"
+        vmArg '-Xmx1G'
+    }
+}
+tasks.named('check') { dependsOn 'runThirstyGameTest' }

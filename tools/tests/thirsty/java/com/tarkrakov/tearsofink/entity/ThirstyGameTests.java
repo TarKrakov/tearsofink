@@ -1,0 +1,209 @@
+package com.tarkrakov.tearsofink.entity;
+
+import com.tarkrakov.tearsofink.block.ModBlocks;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static com.tarkrakov.tearsofink.entity.ThirstyRules.*;
+
+public final class ThirstyGameTests implements FabricGameTest {
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void roundAndSpawnLimits(GameTestHelper test) {
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID(), third = UUID.randomUUID();
+        Set<UUID> all = Set.of(first, second, third);
+        Round round = new Round(List.of(first, second, third), 10);
+        check(test, !round.begin(first, 9) && round.begin(first, 10), "Round opening");
+        check(test, !round.begin(second, 10 + STAGGER - 1) && round.begin(second, 10 + STAGGER), "Stagger");
+        round.retreat(first); // The result of contact, including a miss, does not change the protocol.
+        check(test, !round.complete(all, 55) && !round.begin(first, 55), "One attempt, and retreat still pending");
+        round.finish(first);
+        check(test, round.complete(Set.of(first), 60), "Death and unload release slots");
+        check(test, !round.begin(third, 61), "A reloaded member cannot rejoin this round");
+        Round next = new Round(List.of(first, third), 100);
+        check(test, next.begin(first, 100), "Next round permits a fresh attempt");
+        check(test, !next.complete(Set.of(first, third), next.deadline - 1)
+                && next.complete(Set.of(first, third), next.deadline), "Timeout clears a blocked approach");
+
+        check(test, packSize(0, 2) == 1 && packSize(1, 0) == 3 && packSize(9, 2) == 5, "Natural pack sizes");
+        check(test, !spawnDistance(SPAWN_MIN * SPAWN_MIN - 1) && spawnDistance(SPAWN_MIN * SPAWN_MIN)
+                && spawnDistance(SPAWN_MAX * SPAWN_MAX) && !spawnDistance(SPAWN_MAX * SPAWN_MAX + 1)
+                && !separates(PACK_SPACING * PACK_SPACING - 1) && separates(PACK_SPACING * PACK_SPACING),
+                "Spawn and spacing boundaries");
+        Arc drop = new Arc(6, -5, 0, 15);
+        double height = 0;
+        for (int i = 1; i <= drop.ticks(); i++) height += drop.rise(i);
+        check(test, Math.abs(height + 5) < .00001 && drop.rise(1) > 0 && drop.rise(15) < 0
+                && drop.withinSpeed(.92, 1.48), "Ballistic descent reaches the predicted landing");
+        test.succeed();
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 135)
+    public void pounceThroughLeavesAndLand(GameTestHelper test) {
+        setupPounce(test);
+        ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(1, 4, 3));
+        Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 3));
+        float health = prey.getHealth();
+        var level = test.getLevel();
+        BlockPos perch = test.absolutePos(new BlockPos(1, 4, 3));
+        check(test, ThirstyTerrain.supported(level, perch), "Leaf perch was rejected");
+        check(test, !ThirstyTerrain.supported(level, perch.above()), "An unsupported landing was accepted");
+        check(test, !ThirstyTerrain.supported(level, test.absolutePos(new BlockPos(3, 1, 3))),
+                "A body intersecting leaves was accepted as a landing");
+        boolean[] airborne = {false}, crossed = {false};
+        test.onEachTick(() -> {
+            if (mob.clip() == ThirstyEntity.Clip.POUNCE_AIR && !mob.onGround()) airborne[0] = true;
+            if (mob.ignoresLeaves() && ThirstyTerrain.inLeaves(level, mob.getBoundingBox())) crossed[0] = true;
+        });
+        test.succeedWhen(() -> {
+            check(test, airborne[0] && crossed[0], "No physical leap through the leaf curtain");
+            check(test, prey.getHealth() == health - 6, "Expected one pounce hit for 6 damage");
+            check(test, mob.onGround() && !mob.ignoresLeaves(), "The hunter has not recovered normal footing");
+        });
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 150)
+    public void solidWallStopsAnAirbornePounce(GameTestHelper test) {
+        setupPounce(test);
+        ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(1, 4, 3));
+        Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 3));
+        float health = prey.getHealth();
+        boolean[] wall = {false};
+        test.onEachTick(() -> {
+            if (!wall[0] && mob.clip() == ThirstyEntity.Clip.POUNCE_AIR) {
+                wall[0] = true;
+                for (int y = 1; y <= 7; y++) for (int z = 1; z <= 6; z++) test.setBlock(4, y, z, Blocks.STONE);
+            }
+        });
+        test.runAtTickTime(115, () -> {
+            check(test, wall[0], "Pounce did not launch");
+            check(test, prey.getHealth() == health, "Pounce damaged a target behind solid stone");
+            check(test, mob.getX() < test.absolutePos(new BlockPos(4, 1, 3)).getX(), "Pounce crossed solid stone");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 190)
+    public void sharedAlarmAndStaggeredLaunch(GameTestHelper test) {
+        arena(test);
+        Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 4));
+        prey.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+        prey.setHealth(100);
+        // Keep the intended target in the test area even after an actual hit.
+        prey.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+
+        ThirstyEntity[] pack = new ThirstyEntity[3];
+        UUID id = UUID.randomUUID();
+        BlockPos home = test.absolutePos(new BlockPos(3, 1, 4));
+        for (int i = 0; i < pack.length; i++) {
+            Vec3 at = Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(1, 1, i + 3)));
+            ThirstyEntity member = ModMobs.THIRSTY.create(test.getLevel());
+            member.moveTo(at);
+            member.bind(id, home, false);
+            test.getLevel().addFreshEntity(member);
+            pack[i] = member;
+        }
+        long[] screams = {-1, -1, -1}, starts = {-1, -1, -1};
+        test.onEachTick(() -> {
+            for (int i = 0; i < pack.length; i++) {
+                if (pack[i].clip() == ThirstyEntity.Clip.SCREAM) screams[i] = pack[i].clipStart();
+                if (pack[i].clip() == ThirstyEntity.Clip.POUNCE_AIR && starts[i] < 0) starts[i] = pack[i].clipStart();
+            }
+        });
+        test.succeedWhen(() -> {
+            long[] order = starts.clone();
+            java.util.Arrays.sort(order);
+            long lastScream = Math.max(screams[0], Math.max(screams[1], screams[2]));
+            check(test, screams[0] >= 0 && screams[1] >= 0 && screams[2] >= 0, "A pack member did not answer");
+            check(test, order[0] >= lastScream + ThirstyEntity.Clip.SCREAM.ticks,
+                    "A member attacked before the pack's signal ended");
+            check(test, order[1] - order[0] >= STAGGER && order[2] - order[1] >= STAGGER,
+                    "Pack launches were not staggered");
+        });
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 140)
+    public void climbAndHopBetweenCrowns(GameTestHelper test) {
+        arena(test);
+        // The empty template can be embedded under the test world's original terrain.
+        for (int y = 4; y <= 20; y++) {
+            test.setBlock(2, y, 3, Blocks.AIR);
+            test.setBlock(6, y, 3, Blocks.AIR);
+        }
+        for (int y = 1; y <= 3; y++) test.setBlock(2, y, 2, ModBlocks.PALE_LOG);
+        test.setBlock(2, 3, 3, ModBlocks.PALE_LEAVES);
+        test.setBlock(6, 3, 3, ModBlocks.PALE_LEAVES);
+        var level = test.getLevel();
+        ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(2, 1, 3));
+        BlockPos first = test.absolutePos(new BlockPos(2, 4, 3));
+        BlockPos second = test.absolutePos(new BlockPos(6, 4, 3));
+        ThirstyPacks.of(level).get(mob.getUUID()).destination = second;
+        var route = ThirstyTerrain.climbAt(level, first.getX(), first.getZ());
+        BlockPos trunk = test.absolutePos(new BlockPos(2, 1, 2));
+        check(test, route != null && route.crown().equals(first) && route.foot().relative(route.towardTrunk()).equals(trunk),
+                "Climbing route missed the face of the trunk: " + route);
+
+        boolean[] climbed = {false}, jumped = {false};
+        test.onEachTick(() -> {
+            if (mob.clip() == ThirstyEntity.Clip.CLIMB && mob.ignoresLeaves()
+                    && ThirstyTerrain.inLeaves(level, mob.getBoundingBox())) climbed[0] = true;
+            if (mob.clip() == ThirstyEntity.Clip.JUMP_AIR && !mob.ignoresLeaves()
+                    && mob.getX() > first.getX() + 1) jumped[0] = true;
+        });
+        test.succeedWhen(() -> {
+            check(test, climbed[0], "No physical climb through the canopy");
+            check(test, jumped[0], "No physical leap between crowns");
+            check(test, mob.onGround() && !mob.ignoresLeaves() && mob.blockPosition().equals(second),
+                    "Canopy jump missed its physical leaf support");
+        });
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void unloadedMemberKeepsPackSlot(GameTestHelper test) {
+        var level = test.getLevel();
+        BlockPos home = test.absolutePos(new BlockPos(2, 1, 2));
+        ThirstyEntity member = ModMobs.THIRSTY.create(level);
+        UUID id = UUID.randomUUID();
+        member.bind(id, home, true);
+        member.moveTo(Vec3.atBottomCenterOf(home));
+        level.addFreshEntity(member);
+        ThirstyPacks data = ThirstyPacks.of(level);
+        check(test, !data.separated(home, null) && data.get(id).members.contains(member.getUUID()), "Pack was not reserved");
+        data.get(id).round = new Round(List.of(member.getUUID()), level.getGameTime());
+        member.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        check(test, data.get(id).members.contains(member.getUUID()) && !data.separated(home, null),
+                "Unloading lost a member or permitted a replacement");
+        check(test, !data.get(id).round.includes(member.getUUID()), "Unloading did not release the round slot");
+        data.remove(id, member.getUUID());
+        test.succeed();
+    }
+
+    private static void setupPounce(GameTestHelper test) {
+        arena(test);
+        test.setBlock(1, 3, 3, Blocks.OAK_LEAVES);
+        for (int z = 2; z <= 4; z++) for (int y = 1; y <= 6; y++) test.setBlock(3, y, z, ModBlocks.PALE_LEAVES);
+    }
+
+    private static void arena(GameTestHelper test) {
+        for (int x = 0; x < 8; x++) for (int z = 0; z < 8; z++) {
+            test.setBlock(x, 0, z, Blocks.STONE);
+            if (x == 0 || x == 7 || z == 0 || z == 7) {
+                for (int y = 1; y <= 7; y++) test.setBlock(x, y, z, Blocks.STONE);
+            }
+        }
+    }
+
+    private static void check(GameTestHelper test, boolean condition, String message) {
+        if (!condition) test.fail(message);
+    }
+}

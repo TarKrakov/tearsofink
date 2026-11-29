@@ -37,6 +37,7 @@
     "MobAccessor",
     "LivingEntityAttackAccessor",
     "SanctuaryAttackMixin",
+    "ThirstyLeafCollisionMixin",
     "NoSunBurnMixin",
     "PreyDamageMixin",
     "GearDamageMixin",
