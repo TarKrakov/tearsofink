@@ -102,15 +102,16 @@ public class sunctuary_boss_orion<T extends Entity> extends EntityModel<T> {
 
 		PartDefinition hand_l_1 = hand_l.addOrReplaceChild("hand_l_1", CubeListBuilder.create(), PartPose.offset(0.0F, 1.0F, -1.0F));
 
-		PartDefinition cube_r11 = hand_l_1.addOrReplaceChild("cube_r11", CubeListBuilder.create().texOffs(24, 79).addBox(-1.5F, -7.5F, -0.5F, 8.0F, 8.0F, 4.0F, new CubeDeformation(0.0F))
-		.texOffs(48, 45).addBox(-5.5F, -4.5F, -4.5F, 9.0F, 8.0F, 12.0F, new CubeDeformation(0.0F))
+		PartDefinition cube_r11 = hand_l_1.addOrReplaceChild("cube_r11", CubeListBuilder.create().texOffs(24, 79).addBox(-1.5F, -7.5F, -0.5F, 8.0F, 8.0F, 4.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(7.5F, -1.5F, 0.0F, 0.2182F, 0.0F, 0.0F));
+
+		PartDefinition cube_r12 = hand_l_1.addOrReplaceChild("cube_r12", CubeListBuilder.create().texOffs(48, 45).addBox(-5.5F, -4.5F, -4.5F, 9.0F, 8.0F, 12.0F, new CubeDeformation(0.0F))
 		.texOffs(16, 91).addBox(-3.5F, 4.5F, -0.5F, 4.0F, 9.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(5.5F, -0.5F, 0.0F, 0.2182F, 0.0F, 0.0F));
 
 		PartDefinition hand_r = main.addOrReplaceChild("hand_r", CubeListBuilder.create(), PartPose.offset(-8.0F, -44.0F, 0.5F));
 
 		PartDefinition hand_r_2 = hand_r.addOrReplaceChild("hand_r_2", CubeListBuilder.create(), PartPose.offset(-5.0F, 15.0F, 3.5F));
 
-		PartDefinition cube_r12 = hand_r_2.addOrReplaceChild("cube_r12", CubeListBuilder.create().texOffs(52, 91).addBox(-2.0F, -4.5F, -2.5F, 4.0F, 9.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, 4.6167F, -0.4351F, -0.1309F, 0.0F, 0.0F));
+		PartDefinition cube_r13 = hand_r_2.addOrReplaceChild("cube_r13", CubeListBuilder.create().texOffs(52, 91).addBox(-2.0F, -4.5F, -2.5F, 4.0F, 9.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, 4.6167F, -0.4351F, -0.1309F, 0.0F, 0.0F));
 
 		PartDefinition sword = hand_r_2.addOrReplaceChild("sword", CubeListBuilder.create().texOffs(0, 0).addBox(-0.5F, -1.0F, -30.0F, 1.0F, 6.0F, 24.0F, new CubeDeformation(0.0F))
 		.texOffs(16, 84).addBox(-0.5F, -1.0F, -36.0F, 1.0F, 4.0F, 3.0F, new CubeDeformation(0.0F))
@@ -124,15 +125,16 @@ public class sunctuary_boss_orion<T extends Entity> extends EntityModel<T> {
 
 		PartDefinition hand_r_1 = hand_r.addOrReplaceChild("hand_r_1", CubeListBuilder.create(), PartPose.offset(0.0F, 2.0F, 1.0F));
 
-		PartDefinition cube_r13 = hand_r_1.addOrReplaceChild("cube_r13", CubeListBuilder.create().texOffs(48, 79).addBox(-32.5F, -7.5F, -0.5F, 8.0F, 8.0F, 4.0F, new CubeDeformation(0.0F))
-		.texOffs(50, 0).addBox(-29.5F, -4.5F, -4.5F, 9.0F, 8.0F, 12.0F, new CubeDeformation(0.0F))
-		.texOffs(70, 91).addBox(-27.5F, 4.5F, -0.5F, 4.0F, 9.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(20.5F, -1.5F, -2.0F, 0.2182F, 0.0F, 0.0F));
+		PartDefinition cube_r14 = hand_r_1.addOrReplaceChild("cube_r14", CubeListBuilder.create().texOffs(48, 79).addBox(-32.5F, -7.5F, -0.5F, 8.0F, 8.0F, 4.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(18.5F, -3.5F, -2.0F, 0.2182F, 0.0F, 0.0F));
+
+		PartDefinition cube_r15 = hand_r_1.addOrReplaceChild("cube_r15", CubeListBuilder.create().texOffs(50, 0).addBox(-5.5F, -4.5F, -4.5F, 9.0F, 8.0F, 12.0F, new CubeDeformation(0.0F))
+		.texOffs(70, 91).addBox(-3.5F, 4.5F, -0.5F, 4.0F, 9.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(-3.5F, -1.5F, -2.0F, 0.2182F, 0.0F, 0.0F));
 
 		PartDefinition leg_r = main.addOrReplaceChild("leg_r", CubeListBuilder.create(), PartPose.offset(-7.0F, -26.0F, 3.0F));
 
 		PartDefinition leg_r_1 = leg_r.addOrReplaceChild("leg_r_1", CubeListBuilder.create(), PartPose.offset(3.5F, 5.0F, -1.0F));
 
-		PartDefinition cube_r14 = leg_r_1.addOrReplaceChild("cube_r14", CubeListBuilder.create().texOffs(90, 45).addBox(-5.0F, -4.0F, -3.0F, 3.0F, 13.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, -0.2618F, 0.0F, 0.0F));
+		PartDefinition cube_r16 = leg_r_1.addOrReplaceChild("cube_r16", CubeListBuilder.create().texOffs(90, 45).addBox(-5.0F, -4.0F, -3.0F, 3.0F, 13.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, -0.2618F, 0.0F, 0.0F));
 
 		PartDefinition leg_r_2 = leg_r.addOrReplaceChild("leg_r_2", CubeListBuilder.create().texOffs(88, 91).addBox(-1.5F, 0.0F, -2.0F, 3.0F, 10.0F, 5.0F, new CubeDeformation(0.0F))
 		.texOffs(96, 28).addBox(-3.5F, 1.0F, -1.5F, 2.0F, 4.0F, 4.0F, new CubeDeformation(0.0F))
@@ -142,7 +144,7 @@ public class sunctuary_boss_orion<T extends Entity> extends EntityModel<T> {
 
 		PartDefinition leg_l_1 = leg_l.addOrReplaceChild("leg_l_1", CubeListBuilder.create(), PartPose.offset(0.0F, 0.5F, 0.0F));
 
-		PartDefinition cube_r15 = leg_l_1.addOrReplaceChild("cube_r15", CubeListBuilder.create().texOffs(0, 84).addBox(-1.5F, 0.6055F, -2.8012F, 3.0F, 13.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, -0.2618F, 0.0F, 0.0F));
+		PartDefinition cube_r17 = leg_l_1.addOrReplaceChild("cube_r17", CubeListBuilder.create().texOffs(0, 84).addBox(-1.5F, 0.6055F, -2.8012F, 3.0F, 13.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, -0.2618F, 0.0F, 0.0F));
 
 		PartDefinition leg_l_2 = leg_l.addOrReplaceChild("leg_l_2", CubeListBuilder.create().texOffs(92, 0).addBox(-1.5F, 0.0F, -2.5F, 3.0F, 10.0F, 5.0F, new CubeDeformation(0.0F))
 		.texOffs(90, 20).addBox(1.5F, 1.0F, -2.0F, 2.0F, 4.0F, 4.0F, new CubeDeformation(0.0F))
