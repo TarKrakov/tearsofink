@@ -2,7 +2,7 @@ package com.tarkrakov.tearsofink.entity;
 
 /** Troll territory and strike geometry without game dependencies. */
 public final class TrollTerritoryRules {
-    public static final int ROAM=25, DETECT=18, DEFEND=35, CHASE=45, MIN_GAP=75;
+    public static final int ROAM=25, DETECT=18, DEFEND=35, CHASE=45, MIN_GAP=93;
     public static final int FAMILY_PERCENT=20, REPLENISH=30*60*20;
     public static final int BED_MIN=5, BED_MAX=9, SPAWN_MIN=32, SPAWN_MAX=72;
     // Frequent bounded searches while travelling, not one random attempt per 45 s.
