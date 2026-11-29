@@ -113,8 +113,8 @@ public class thirsty<T extends Entity> extends EntityModel<T> {
 		PartDefinition head = head_with_neck.addOrReplaceChild("head", CubeListBuilder.create(), PartPose.offset(0.0F, -1.0F, -2.0F));
 
 		PartDefinition cloth&skin1_r1 = head.addOrReplaceChild("cloth&skin1_r1", CubeListBuilder.create().texOffs(16, 9).addBox(-1.0F, -2.0F, -3.0F, 0.0F, 3.0F, 6.0F, new CubeDeformation(0.0F))
-		.texOffs(0, 16).addBox(2.999F, -2.0F, -3.0F, 0.0F, 3.0F, 6.0F, new CubeDeformation(0.0F))
-		.texOffs(0, 9).addBox(-1.0F, -2.0F, -3.0F, 4.0F, 3.0F, 4.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(-1.0F, 1.0F, -2.0F, -1.4399F, 0.0F, 0.0F));
+		.texOffs(0, 16).addBox(3.1F, -2.0F, -3.0F, 0.0F, 3.0F, 6.0F, new CubeDeformation(0.0F))
+		.texOffs(0, 9).addBox(-0.95F, -2.0F, -3.0F, 4.0F, 3.0F, 4.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(-1.05F, 1.0F, -2.0F, -1.4399F, 0.0F, 0.0F));
 
 		return LayerDefinition.create(meshdefinition, 64, 64);
 	}
