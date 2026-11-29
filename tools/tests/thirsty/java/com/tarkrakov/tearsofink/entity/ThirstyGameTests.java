@@ -28,7 +28,12 @@ public final class ThirstyGameTests implements FabricGameTest {
         round.retreat(first); // The result of contact, including a miss, does not change the protocol.
         check(test, !round.complete(all, 55) && !round.begin(first, 55), "One attempt, and retreat still pending");
         round.finish(first);
+        check(test, round.done(first) && !round.begin(first, 60), "A returned hunter cannot attack twice");
         check(test, round.complete(Set.of(first), 60), "Death and unload release slots");
+        check(test, PLAYER_DETECT > DETECT && PLAYER_LEASH >= PLAYER_DETECT, "Player detection range");
+        check(test, !canLaunch(true, true, false) && canLaunch(true, true, true)
+                && !canLaunch(true, false, true) && canLaunch(false, true, false),
+                "Player pounce requires actual canopy support, wildlife may launch from ground");
         check(test, !round.begin(third, 61), "A reloaded member cannot rejoin this round");
         Round next = new Round(List.of(first, third), 100);
         check(test, next.begin(first, 100), "Next round permits a fresh attempt");
@@ -165,6 +170,30 @@ public final class ThirstyGameTests implements FabricGameTest {
             check(test, jumped[0], "No physical leap between crowns");
             check(test, mob.onGround() && !mob.ignoresLeaves() && mob.blockPosition().equals(second),
                     "Canopy jump missed its physical leaf support");
+        });
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 160)
+    public void climbSolidWallWithoutPhasing(GameTestHelper test) {
+        arena(test);
+        for (int y = 1; y <= 5; y++) for (int z = 2; z <= 5; z++) test.setBlock(4, y, z, Blocks.STONE);
+        for (int y = 6; y <= 9; y++) for (int z = 2; z <= 5; z++) test.setBlock(4, y, z, Blocks.AIR);
+        ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(3, 1, 3));
+        var level = test.getLevel();
+        BlockPos top = test.absolutePos(new BlockPos(4, 6, 3));
+        ThirstyPacks.of(level).get(mob.getUUID()).destination = top;
+        boolean[] climbed = {false};
+        test.onEachTick(() -> {
+            if (mob.clip() == ThirstyEntity.Clip.CLIMB && mob.getY() > top.getY() - 3) {
+                climbed[0] = true;
+                check(test, !mob.ignoresLeaves(), "Wall climbing enabled leaf phasing");
+                check(test, level.noBlockCollision(mob, mob.getBoundingBox().deflate(.005)),
+                        "Wall climbing intersected solid blocks");
+            }
+        });
+        test.succeedWhen(() -> {
+            check(test, climbed[0] && mob.getY() >= top.getY() - .1 && mob.onGround(),
+                    "The hunter did not physically climb and land atop the stone wall");
         });
     }
 

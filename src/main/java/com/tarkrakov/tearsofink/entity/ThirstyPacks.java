@@ -41,7 +41,7 @@ final class ThirstyPacks extends SavedData {
         BlockPos center, destination;
         long quietUntil, migrateAt;
         long updated = Long.MIN_VALUE;
-        UUID prey;
+        UUID prey, announcedPrey;
         List<UUID> callers = List.of();
         long alarmAt;
         Round round;
@@ -133,7 +133,8 @@ final class ThirstyPacks extends SavedData {
     static boolean available(ServerLevel level, Pack pack, LivingEntity candidate) {
         if (candidate == null || !candidate.isAlive() || candidate.isInvulnerable()
                 || candidate instanceof ThirstyEntity || candidate instanceof Player p && (p.isCreative() || p.isSpectator())) return false;
-        return distanceSq(candidate.blockPosition(), pack.center) <= LEASH * LEASH
+        int leash = candidate instanceof Player ? PLAYER_LEASH : LEASH;
+        return distanceSq(candidate.blockPosition(), pack.center) <= leash * leash
                 && level.isPositionEntityTicking(candidate.blockPosition())
                 && ThirstyTerrain.allowed(level, candidate.blockPosition());
     }
@@ -142,12 +143,43 @@ final class ThirstyPacks extends SavedData {
         long now = level.getGameTime();
         if (pack.updated == now) return;
         pack.updated = now;
-        if (pack.round == null && (now < pack.quietUntil || Math.floorMod(now + pack.id.hashCode(), SCAN) != 0)) return;
+        boolean scan = Math.floorMod(now + pack.id.hashCode(), SCAN) == 0;
+        if (pack.round == null && !scan) return;
         List<ThirstyEntity> active = new ArrayList<>(pack.members.size());
         for (UUID id : pack.members) {
             if (level.getEntity(id) instanceof ThirstyEntity mob && mob.isAlive() && !mob.isNoAi()
                     && level.isPositionEntityTicking(mob.blockPosition()) && LoadedFaunaTerrain.canTick(level, mob)) {
                 active.add(mob);
+            }
+        }
+        // Player detection is independent of the wildlife cooldown and an existing
+        // animal round. Once selected, keep that player until they leave the leash.
+        LivingEntity current = prey(level, pack);
+        boolean search = scan && !active.isEmpty() && LoadedFaunaTerrain.search(level);
+        if (search && (!(current instanceof Player) || !available(level, pack, current))) {
+            Player nearest = null;
+            double best = PLAYER_DETECT * (double) PLAYER_DETECT + 1;
+            for (Player player : level.players()) {
+                if (!available(level, pack, player)) continue;
+                for (ThirstyEntity mob : active) {
+                    double distance = mob.distanceToSqr(player);
+                    if (distance < best && mob.canSpot(player)) {
+                        best = distance;
+                        nearest = player;
+                    }
+                }
+            }
+            if (nearest != null) {
+                // Cancel the old round, never retarget an already launched hit.
+                pack.round = null;
+                pack.callers = List.of();
+                pack.prey = nearest.getUUID();
+                pack.announcedPrey = null;
+                pack.destination = null;
+                pack.quietUntil = now;
+                pack.migrateAt = now + NO_PREY;
+                current = nearest;
+                setDirty();
             }
         }
         if (pack.round != null) {
@@ -159,17 +191,35 @@ final class ThirstyPacks extends SavedData {
                 pack.callers = List.of();
                 boolean ongoing = available(level, pack, target);
                 pack.quietUntil = now + (ongoing ? ROUND_PAUSE : target instanceof Player ? PLAYER_PAUSE : PREY_PAUSE);
-                if (!ongoing) pack.prey = null;
+                if (!ongoing) {
+                    pack.prey = null;
+                    pack.announcedPrey = null;
+                }
                 setDirty();
             }
             return;
         }
 
-        if (active.isEmpty()) return;
-        if (!active.stream().anyMatch(mob -> mob.huntReady()) || !LoadedFaunaTerrain.search(level)) return;
+        if (active.isEmpty() || !search) return;
         LivingEntity target = prey(level, pack);
+        if (!available(level, pack, target)) {
+            pack.prey = null;
+            pack.announcedPrey = null;
+            target = null;
+        }
+        if (now < pack.quietUntil || !active.stream().anyMatch(ThirstyEntity::huntReady)) return;
         ThirstyEntity scout = null;
-        if (available(level, pack, target)) {
+        if (target instanceof Player) {
+            // Only signal when a hunter has actually reached a tree and the
+            // player is within striking distance. Until then all members stalk.
+            for (ThirstyEntity mob : active) {
+                if (mob.canAmbush(level, target)) {
+                    scout = mob;
+                    break;
+                }
+            }
+            if (scout == null) return;
+        } else if (available(level, pack, target)) {
             for (ThirstyEntity mob : active) {
                 if (mob.canSpot(target)) {
                     scout = mob;
@@ -179,11 +229,12 @@ final class ThirstyPacks extends SavedData {
         }
         if (scout == null) {
             pack.prey = null;
+            pack.announcedPrey = null;
             // Query each member's local area so a scout on the edge can raise the alarm.
             double best = Double.MAX_VALUE;
             for (ThirstyEntity mob : active) {
                 var found = level.getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(DETECT),
-                        candidate -> available(level, pack, candidate));
+                        candidate -> !(candidate instanceof Player) && available(level, pack, candidate));
                 found.sort(Comparator.comparingDouble(mob::distanceToSqr));
                 int checked = 0;
                 for (LivingEntity candidate : found) {
@@ -198,8 +249,9 @@ final class ThirstyPacks extends SavedData {
             }
         }
         if (scout != null) {
-            boolean newHunt = !target.getUUID().equals(pack.prey);
+            boolean newHunt = !target.getUUID().equals(pack.announcedPrey);
             pack.prey = target.getUUID();
+            pack.announcedPrey = pack.prey;
             List<UUID> members = new ArrayList<>();
             members.add(scout.getUUID());
             for (ThirstyEntity mob : active) if (mob != scout) members.add(mob.getUUID());
