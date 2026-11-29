@@ -10,8 +10,13 @@ import java.util.UUID;
 final class ThirstyRules {
     static final int SPAWN_MIN = 34, SPAWN_MAX = 60, PACK_SPACING = 112;
     static final int TERRITORY = 42, DETECT = 24, LEASH = 48;
-    static final int ROUND_LIMIT = 250, ROUND_PAUSE = 54, STAGGER = 12;
-    static final int RETREAT = 38;
+    static final int PLAYER_DETECT = 48, PLAYER_LEASH = 64;
+    static final int ROUND_LIMIT = 250, ROUND_PAUSE = 20, STAGGER = 12;
+    static final int RETREAT = 18, RETREAT_LIMIT = 120;
+
+    static boolean canLaunch(boolean player, boolean footing, boolean canopy) {
+        return footing && (!player || canopy);
+    }
     static final double GRAVITY = .065;
 
     private ThirstyRules() {}
@@ -77,6 +82,11 @@ final class ThirstyRules {
             slots.put(member, new Slot(slot.eligibleAt, Stage.ATTACKING));
             nextStart = now + STAGGER;
             return true;
+        }
+
+        boolean done(UUID member) {
+            Slot slot = slots.get(member);
+            return slot != null && slot.stage == Stage.DONE;
         }
 
         boolean attacking(UUID member) {
