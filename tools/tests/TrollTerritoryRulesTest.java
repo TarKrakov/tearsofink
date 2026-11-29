@@ -3,9 +3,9 @@ import static com.tarkrakov.tearsofink.entity.TrollTerritoryRules.*;
 public final class TrollTerritoryRulesTest {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args){
-        check(MIN_GAP==75);
-        check(separated(0,0,75,0));check(!separated(0,0,74,0));
-        check(separated(-45,-60,0,0));check(!separated(-45,-59,0,0));
+        check(MIN_GAP==93);
+        check(separated(0,0,93,0));check(!separated(0,0,92,0));
+        check(separated(-56,-75,0,0));check(!separated(-55,-74,0,0));
         check(CLEARING_RADIUS==25&&CLEARING_MAX_CUT==32&&CLEARING_MAX_ADDED==12);
         check(clearingChance(14*14)==100&&clearingChance(15*15)==85&&clearingChance(21*21)==55);
         check(within(0,0,25,0,ROAM));check(!within(0,0,25.01,0,ROAM));
