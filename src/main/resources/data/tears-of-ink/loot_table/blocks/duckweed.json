@@ -25,6 +25,13 @@
               "name": "tears-of-ink:duckweed_pods",
               "conditions": [
                 {
+                  "condition": "minecraft:entity_properties",
+                  "entity": "this",
+                  "predicate": {
+                    "type": "minecraft:player"
+                  }
+                },
+                {
                   "condition": "minecraft:random_chance",
                   "chance": 0.5
                 }
