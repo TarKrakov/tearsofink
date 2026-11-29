@@ -234,6 +234,7 @@ public final class ThirstyEntity extends Monster {
                 && ThirstyTerrain.allowed(server, blockPosition()) && canAttack(target);
         boolean playerHunt = viable && target instanceof Player;
         setTarget(pack.round != null && viable ? target : null);
+        if (playerHunt && pack.round == null && action == Action.SCREAM && !perched(server)) release();
 
         if (action == Action.FREE && ThirstyTerrain.inLeaves(server, getBoundingBox())) abortToFall(server);
         if (action == Action.POUNCE_START || action == Action.POUNCE) {
@@ -317,8 +318,10 @@ public final class ThirstyEntity extends Monster {
             pursue(server, pack.destination, false);
             return;
         }
-        if (now >= strollAt) {
-            strollAt = now + 12 + random.nextInt(18);
+        if (stroll == null || now >= strollAt
+                || ThirstyPacks.distanceSq(stroll, blockPosition()) < 5
+                    && Math.abs(stroll.getY() - getBlockY()) < 3) {
+            strollAt = now + 35 + random.nextInt(25);
             double d = ThirstyPacks.distanceSq(pack.center, blockPosition());
             BlockPos base = d > TERRITORY * TERRITORY ? pack.center : blockPosition();
             int x = base.getX() + random.nextInt(19) - 9, z = base.getZ() + random.nextInt(19) - 9;
@@ -357,7 +360,8 @@ public final class ThirstyEntity extends Monster {
             return;
         }
         if (horizontal < 3 * 3 && onGround() && sight(server, target)) {
-            idle(server);
+            // Keep a moving reserve instead of piling up motionless next to prey.
+            seekCanopy(server, target.blockPosition(), target, false);
             return;
         }
         pursue(server, target.blockPosition(), true);
@@ -630,6 +634,18 @@ public final class ThirstyEntity extends Monster {
                 if (prey != null) face(prey.position());
                 return;
             }
+            if (prey instanceof Player
+                    && prey.position().subtract(position()).horizontalDistanceSqr() <= POUNCE_RANGE * POUNCE_RANGE) {
+                // Don't climb down into the player's reach merely because a
+                // branch or trunk blocks this particular launch angle.
+                if (now >= terrainAt && LoadedFaunaTerrain.search(server)) {
+                    terrainAt = now + TERRAIN_RETRY;
+                    if (findAmbushHop(server, prey, now)) return;
+                }
+                idle(server);
+                face(prey.position());
+                return;
+            }
             if (goal != null) pursue(server, goal, false);
             return;
         }
@@ -662,6 +678,29 @@ public final class ThirstyEntity extends Monster {
         if (canopySearchSite != null) walk(server, canopySearchSite, true);
         else if (goal != null && ThirstyPacks.distanceSq(goal, blockPosition()) >= 4) walk(server, goal, true);
         else idle(server);
+    }
+
+    private boolean findAmbushHop(ServerLevel server, LivingEntity prey, long now) {
+        double heading = Math.atan2(prey.getZ() - getZ(), prey.getX() - getX());
+        for (int distance : new int[]{3, 5, 7}) {
+            for (int i = 0; i < 8; i++) {
+                double angle = heading + i * Math.TAU / 8;
+                int x = Mth.floor(getX() + Math.cos(angle) * distance);
+                int z = Mth.floor(getZ() + Math.sin(angle) * distance);
+                BlockPos next = ThirstyTerrain.surface(server, x, z, true);
+                if (next == null || Math.abs(next.getY() - getY()) > 4) continue;
+                Vec3 feet = Vec3.atBottomCenterOf(next);
+                if (feet.subtract(prey.position()).horizontalDistanceSqr() > POUNCE_RANGE * POUNCE_RANGE
+                        || !ThirstyTerrain.sight(server, feet.add(0, getEyeHeight(), 0),
+                                prey.getBoundingBox().getCenter(), this)
+                        || arc(server, feet, false) == null) continue;
+                hop = next;
+                face(feet);
+                begin(Action.JUMP_START, Clip.JUMP_START, now, Clip.JUMP_START.ticks);
+                return true;
+            }
+        }
+        return false;
     }
 
     private ThirstyTerrain.Climb nearestClimb(ServerLevel server) {
