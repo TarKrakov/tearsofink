@@ -22,14 +22,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Inline recipe references in diary localization, using the client's server-synced recipes.
  * Markup: [[recipe_id|localized words]]. The actual glyph style survives wrapping and pagination.
  * No JEI, external links, extra recipe data or server-side action is required.
  */
 final class DiaryRecipeLinks {
-    private static final Pattern LINK = Pattern.compile("\\[\\[([a-z0-9_./-]+)\\|([^\\]\\r\\n]+)\\]\\]");
     private static final String PREFIX = "toi_recipe:";
     private static final int LINK_COLOR = 0x863B20;
     private static final int INK = 0xFF39282A, PAPER = 0xFFF2DEB9, BORDER = 0xFF77513E;
@@ -38,7 +36,7 @@ final class DiaryRecipeLinks {
 
     static Component decorate(Component source) {
         String value = source.getString();
-        Matcher matcher = LINK.matcher(value);
+        Matcher matcher = DiaryCatalog.RECIPE_LINK.matcher(value);
         if (!matcher.find()) return source;
         MutableComponent out = Component.empty().withStyle(source.getStyle());
         int end = 0;

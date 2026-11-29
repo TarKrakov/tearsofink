@@ -1,109 +1,206 @@
 package com.tarkrakov.tearsofink.client.prologue;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.client.hud.FateHud;
 import com.tarkrakov.tearsofink.prologue.DiaryEntries;
 import com.tarkrakov.tearsofink.prologue.FateProgress;
+import com.tarkrakov.tearsofink.sound.ModSounds;
 import com.tarkrakov.tearsofink.vow.Vow;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import com.tarkrakov.tearsofink.sound.ModSounds;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.List;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-/**
- * Дневник Историка. Авторский atlas gui/diary_base.png 256x256 и подвижное перо:
- * переплёт и кольца слева, перо сверху справа, внизу печать, справа от книги
- * свободный декоративный край; семь вкладок снаружи корешка слева, Судьба сверху.
- *
- * Записи не меняют id и формат сохранений. Текст переносится на следующие листы
- * без уменьшения шрифта; заголовки тоже переносятся, а не упираются в перо.
- */
+import static com.tarkrakov.tearsofink.client.prologue.DiaryLayout.BOOK;
+import static com.tarkrakov.tearsofink.client.prologue.DiaryNavigation.Mode.*;
+import static org.lwjgl.glfw.GLFW.*;
+
+/** Historian's Diary with an index, a single-entry reader, and the personal Fate overview. */
 public class DiaryScreen extends Screen {
 	private static final ResourceLocation PAGE = TearsOfInk.id("textures/gui/diary_base.png");
 	private static final ResourceLocation FEATHER = TearsOfInk.id("textures/gui/diary_feather.png");
-	private final long openedAt = System.nanoTime();
-
-	private static final int W = 256, H = 256;
-	/** Temporary tab atlas: rows in DiarySection order, columns normal/hover/active. */
 	private static final ResourceLocation TABS = TearsOfInk.id("textures/gui/diary_tabs.png");
 	private static final ResourceLocation FATE_TAB = TearsOfInk.id("textures/gui/diary_fate_tab.png");
 	private static final int TAB_W = 24, TAB_H = 24, TAB_X = -18, TAB_ACTIVE_X = -22;
-	private static final int TAB_TOP = 22, TAB_STEP = 30, LEFT_EXTRA = 22;
-	/** Безопасная колонка пергамента: за кольцами и левее пера. */
+	private static final int TAB_TOP = 22, TAB_STEP = 30;
+
+	// Keep the original paper column and pagination so existing entry#part keys still match.
 	private static final int TEXT_X = 64, TEXT_W = 130;
 	private static final int TITLE_Y = 23, UNTITLED_Y = 27, TITLE_LINE = 12, AFTER_TITLE = 8;
 	private static final int LINE = 11, LAST_TEXT_BOTTOM = 220, FONT_H = 9;
-	/** Управление только на нижнем поле бумаги, в стороне от печати. */
 	private static final int AW = 18, AH = 12, PREV_X = 65, NEXT_X = 174, ARROW_Y = 225, NUMBER_Y = 227;
 	private static final int TEXT = 0x2A1E2C, TITLE = 0x5A1018, FADED = 0x6E5E62, NUMBER = 0x5A4A40;
 	private static final int PAGE_WINDOW = 5, PAGE_CELL = 14, ELLIPSIS_CELL = 8;
 	private static final int NAV_LEFT = PREV_X + AW, NAV_RIGHT = NEXT_X;
 	private static final int READ_TICKS = 10;
 
+	private static List<String> entries = List.of();
+	/** -1 until the personal snapshot arrives. Also used by FateHud. */
+	public static int fateMask = -1;
 	private static final Set<String> readPages = new HashSet<>();
 	private static boolean readReady;
+	private static int readRevision;
+	private static DiaryNavigation session;
+
+	public static void receiveEntries(List<String> unlocked) {
+		entries = List.copyOf(unlocked);
+	}
+
 	public static void receiveRead(List<String> pages) {
 		readPages.clear();
 		readPages.addAll(pages);
 		readReady = true;
+		readRevision++;
 	}
-	public static void resetRead() {
+
+	public static void resetConnection() {
+		entries = List.of();
+		fateMask = -1;
 		readPages.clear();
 		readReady = false;
+		readRevision++;
+		session = null;
 	}
 
-	/** Записи, открытые у игрока (присылает сервер). */
-	public static List<String> entries = new ArrayList<>();
-	/** -1 until the personal snapshot arrives. */
-	public static int fateMask = -1;
-	private int builtFate = Integer.MIN_VALUE;
-	private Vow builtVow;
-
-	/** Один физический лист: строки заголовка (только на первом листе записи) и текст. */
-	private record Sheet(List<FormattedCharSequence> heading, List<FormattedCharSequence> lines, int color,
-			String entry, int part, boolean open) {
-		private String readKey() { return entry == null ? null : DiaryEntries.readKey(entry, part); }
-	}
-	private record PageAnchor(String entry, int part) {}
+	private record Sheet(List<FormattedCharSequence> heading, List<FormattedCharSequence> lines) {}
 	private record PageButton(int x, int width, int target, String label, boolean ellipsis, int from, int to) {}
 
-	private List<Sheet> sheets = new ArrayList<>();
-	private final Map<DiarySection, List<Sheet>> sectionSheets = new EnumMap<>(DiarySection.class);
+	private final DiaryNavigation navigation;
+	private final long openedAt = System.nanoTime();
+	private final Map<String, List<Sheet>> entrySheets = new HashMap<>();
+	private List<Sheet> fateSheets = List.of();
+	private List<Sheet> sheets = List.of();
+	private List<String> builtFrom;
+	private Language builtLanguage;
+	private DiaryCatalog catalog;
+	private int builtReadRevision = -1;
+	private Set<String> fresh = Set.of();
+	private int builtFate = Integer.MIN_VALUE;
+	private Vow builtVow;
+	private boolean builtHud;
 	private String readingKey;
 	private int readingTicks;
-	private List<String> builtFrom = null;
-	private int page;
-	private DiarySection section = entries.contains(DiaryEntries.FIRST_STEPS) || (fateMask >= 0 && FateProgress.Goal.ARRIVAL.done(fateMask))
-			? DiarySection.FATE : DiarySection.CHRONICLES;
-	private final Map<DiarySection, Integer> remembered = new EnumMap<>(DiarySection.class);
-	private final Map<DiarySection, PageAnchor> anchors = new EnumMap<>(DiarySection.class);
-	private final Map<DiarySection, Integer> counts = new EnumMap<>(DiarySection.class);
+
+	private DiaryLayout layout;
+	private boolean controlsDirty;
+	private DiaryIndexList indexList;
+	private EditBox search;
+	private LabelButton filter;
+	private List<FormattedCharSequence> indexHeading = List.of(), indexFooter = List.of();
+	private int headingY, footerY;
+	private ResourceLocation hoveredRecipe;
 
 	public DiaryScreen() {
 		super(Component.translatable("diary.tears-of-ink.title"));
+		boolean arrived = entries.contains(DiaryEntries.FIRST_STEPS)
+				|| (fateMask >= 0 && FateProgress.Goal.ARRIVAL.done(fateMask));
+		if (session == null) session = new DiaryNavigation(arrived);
+		else session.onOpen(arrived);
+		navigation = session;
 	}
 
-	/** Уместить целый лист на экране; не растягивать пиксель-арт на больших мониторах. */
-	private float bookScale() {
-		return Math.min(1f, Math.min((width - 8f) / (W + LEFT_EXTRA), (height - 8f) / H));
+	@Override
+	protected void init() {
+		layout = DiaryLayout.fit(width, height);
+		controlsDirty = true;
+		refresh();
 	}
 
-	private float left() { return (width - (W + LEFT_EXTRA) * bookScale()) * 0.5f + LEFT_EXTRA * bookScale(); }
-	private float top() { return (height - H * bookScale()) * 0.5f; }
-	private double localX(double mouseX) { return (mouseX - left()) / bookScale(); }
-	private double localY(double mouseY) { return (mouseY - top()) / bookScale(); }
+	private void refresh() {
+		Language language = Language.getInstance();
+		boolean languageChanged = language != builtLanguage;
+		if (languageChanged) {
+			builtLanguage = language;
+			entrySheets.clear();
+			builtFate = Integer.MIN_VALUE;
+			controlsDirty = true;
+		}
+		boolean catalogChanged = languageChanged || entries != builtFrom;
+		if (catalogChanged) {
+			builtFrom = entries;
+			catalog = new DiaryCatalog(builtFrom, key -> language.has(key) ? language.getOrDefault(key) : null);
+			var mode = navigation.mode();
+			navigation.validate(catalog);
+			if (mode != navigation.mode()) {
+				resetReading();
+				controlsDirty = true;
+			}
+		}
+		boolean freshnessChanged = catalogChanged || builtReadRevision != readRevision;
+		if (freshnessChanged) {
+			builtReadRevision = readRevision;
+			Set<String> unread = new HashSet<>();
+			if (readReady) {
+				for (DiarySection section : DiarySection.values()) {
+					for (var entry : catalog.entries(section)) {
+						String id = entry.id();
+						if (DiaryCatalog.isNew(true, part -> !unreadPart(id, part), () -> entrySheets(id).size())) {
+							unread.add(id);
+						}
+					}
+				}
+			}
+			fresh = unread;
+		}
+		List<Sheet> current = switch (navigation.mode()) {
+			case INDEX -> List.of();
+			case ENTRY -> entrySheets(navigation.entry());
+			case FATE -> fateSheets();
+		};
+		if (sheets != current) {
+			sheets = current;
+			navigation.setPart(navigation.part(), sheets.size());
+		}
+		if (controlsDirty) rebuildControls();
+		else if (freshnessChanged) {
+			if (indexList != null) updateIndexList();
+			if (catalogChanged) updateTabTooltips();
+		}
+	}
+
+	private boolean unreadPart(String id, int part) {
+		return readReady && !readPages.contains(DiaryEntries.readKey(id, part));
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		refresh();
+		if (navigation.mode() != ENTRY || !unreadPart(navigation.entry(), navigation.part())) {
+			resetReading();
+			return;
+		}
+		String id = navigation.entry();
+		int part = navigation.part();
+		String key = DiaryEntries.readKey(id, part);
+		if (!key.equals(readingKey)) {
+			readingKey = key;
+			readingTicks = 0;
+		}
+		if (++readingTicks >= READ_TICKS && part < 64 && ClientPlayNetworking.canSend(DiaryEntries.ReadPage.TYPE)) {
+			ClientPlayNetworking.send(new DiaryEntries.ReadPage(id, part));
+			readPages.add(key);
+			readRevision++;
+		}
+	}
 
 	private static int textStart(int headingLines) {
 		return headingLines == 0 ? UNTITLED_Y : TITLE_Y + headingLines * TITLE_LINE + AFTER_TITLE;
@@ -121,88 +218,38 @@ public class DiaryScreen extends Screen {
 		return count;
 	}
 
-	private PageAnchor currentAnchor() {
-		if (page < 0 || page >= sheets.size()) return null;
-		Sheet sheet = sheets.get(page);
-		return sheet.entry() == null ? null : new PageAnchor(sheet.entry(), sheet.part());
+	private List<Sheet> entrySheets(String id) {
+		return entrySheets.computeIfAbsent(id, entry -> {
+			var heading = font.split(DiaryRecipeLinks.decorate(Component.translatable(DiaryCatalog.titleKey(entry))), TEXT_W);
+			String key = entry.equals(DiaryEntries.COLLECTION_INVITATION) ? "letter.tears-of-ink.invitation"
+					: DiaryCatalog.textKey(entry);
+			var body = font.split(DiaryRecipeLinks.decorate(Component.translatableWithFallback(key, "")), TEXT_W);
+			List<Sheet> result = new ArrayList<>();
+			appendSheets(result, heading, body);
+			return List.copyOf(result);
+		});
 	}
 
-	private void restorePage(PageAnchor anchor, int fallback) {
-		page = Math.max(0, Math.min(fallback, sheets.size() - 1));
-		if (anchor == null) return;
-		for (int i = 0; i < sheets.size(); i++) {
-			Sheet sheet = sheets.get(i);
-			if (anchor.entry().equals(sheet.entry())) {
-				page = i;
-				if (sheet.part() == anchor.part()) return;
-			}
+	private List<Sheet> fateSheets() {
+		if (builtFate != fateMask || builtVow != Vow.CLIENT || builtHud != FateHud.enabled()) {
+			builtFate = fateMask;
+			builtVow = Vow.CLIENT;
+			builtHud = FateHud.enabled();
+			List<Sheet> result = new ArrayList<>();
+			buildFate(result);
+			fateSheets = List.copyOf(result);
 		}
-	}
-
-	/** Stable chapter order includes one opaque placeholder for every undiscovered chapter. */
-	private void build() {
-		if (entries.equals(builtFrom) && fateMask == builtFate && builtVow == Vow.CLIENT) return;
-		PageAnchor anchor = currentAnchor();
-		int fallback = section == DiarySection.FATE && builtFate != fateMask ? 0 : page;
-		builtFrom = List.copyOf(entries);
-		builtFate = fateMask;
-		builtVow = Vow.CLIENT;
-		counts.clear();
-		for (String id : builtFrom) counts.merge(DiarySection.of(id), 1, Integer::sum);
-		sectionSheets.clear();
-		for (DiarySection tab : DiarySection.values()) {
-			sheets = new ArrayList<>();
-			if (tab == DiarySection.FATE) {
-				buildFate();
-			} else {
-				Set<String> ordered = new LinkedHashSet<>(tab.entries());
-				for (String id : builtFrom) if (DiarySection.of(id) == tab) ordered.add(id);
-				for (String id : ordered) addEntry(id, builtFrom.contains(id));
-			}
-			sectionSheets.put(tab, sheets);
-		}
-		sheets = sectionSheets.get(section);
-		restorePage(anchor, fallback);
-	}
-
-	private boolean unread(Sheet sheet) {
-		return readReady && sheet.open() && sheet.entry() != null && !readPages.contains(sheet.readKey());
-	}
-
-	private boolean sectionUnread(DiarySection tab) {
-		for (Sheet sheet : sectionSheets.getOrDefault(tab, List.of())) if (unread(sheet)) return true;
-		return false;
-	}
-
-	@Override
-	public void tick() {
-		super.tick();
-		build();
-		if (sheets.isEmpty() || !unread(sheets.get(page))) {
-			readingKey = null;
-			readingTicks = 0;
-			return;
-		}
-		Sheet sheet = sheets.get(page);
-		String key = sheet.readKey();
-		if (!key.equals(readingKey)) {
-			readingKey = key;
-			readingTicks = 0;
-		}
-		if (++readingTicks >= READ_TICKS && ClientPlayNetworking.canSend(DiaryEntries.ReadPage.TYPE)) {
-			ClientPlayNetworking.send(new DiaryEntries.ReadPage(sheet.entry(), sheet.part()));
-			readPages.add(key);
-		}
+		return fateSheets;
 	}
 
 	/** Overview, then one independent quest chain per chapter. No fictional future goals. */
-	private void buildFate() {
+	private void buildFate(List<Sheet> result) {
 		String prefix = "diary.tears-of-ink.fate.";
 		var heading = font.split(sectionTitle(DiarySection.FATE), TEXT_W);
 		List<FormattedCharSequence> body = new ArrayList<>();
 		if (fateMask < 0) {
 			body.addAll(font.split(Component.translatable(prefix + "sync"), TEXT_W));
-			sheets.add(new Sheet(heading, List.copyOf(body), TEXT, null, 0, true));
+			result.add(new Sheet(heading, List.copyOf(body)));
 			return;
 		}
 		body.addAll(font.split(Component.translatable(prefix + "overview"), TEXT_W));
@@ -218,17 +265,17 @@ public class DiaryScreen extends Screen {
 		}
 		body.add(FormattedCharSequence.EMPTY);
 		body.addAll(font.split(Component.translatable(prefix + "hud_toggle",
-				Component.translatable(prefix + (com.tarkrakov.tearsofink.client.hud.FateHud.enabled() ? "hud_on" : "hud_off")),
-				com.tarkrakov.tearsofink.client.hud.FateHud.keyLabel()).withStyle(style -> style.withColor(FADED)), TEXT_W));
-		appendFateSheets(heading, body);
-		for (var track : FateProgress.Track.values()) buildTrack(prefix, track);
+				Component.translatable(prefix + (builtHud ? "hud_on" : "hud_off")),
+				FateHud.keyLabel()).withStyle(style -> style.withColor(FADED)), TEXT_W));
+		appendSheets(result, heading, body);
+		for (var track : FateProgress.Track.values()) buildTrack(result, prefix, track);
 	}
 
 	private boolean trackFinished(FateProgress.Track track) {
 		return track.goalsFor(builtVow).stream().allMatch(goal -> goal.done(fateMask) || FateProgress.skipped(goal, fateMask));
 	}
 
-	private void buildTrack(String prefix, FateProgress.Track track) {
+	private void buildTrack(List<Sheet> result, String prefix, FateProgress.Track track) {
 		var heading = font.split(Component.translatable(prefix + "track." + track.id), TEXT_W);
 		var active = FateProgress.active(track, fateMask, builtVow);
 		List<FormattedCharSequence> body = new ArrayList<>();
@@ -260,153 +307,323 @@ public class DiaryScreen extends Screen {
 			body.add(FormattedCharSequence.EMPTY);
 			body.addAll(font.split(Component.translatable(prefix + "side_hint").withStyle(style -> style.withColor(FADED)), TEXT_W));
 		}
-		appendFateSheets(heading, body);
+		appendSheets(result, heading, body);
 	}
 
-	private void appendFateSheets(List<FormattedCharSequence> heading, List<FormattedCharSequence> body) {
+	private static void appendSheets(List<Sheet> result, List<FormattedCharSequence> heading, List<FormattedCharSequence> body) {
 		int offset = 0;
 		do {
 			var title = offset == 0 ? heading : List.<FormattedCharSequence>of();
 			int end = offset + pageRows(rows(title.size()), body.size() - offset);
-			sheets.add(new Sheet(title, List.copyOf(body.subList(offset, end)), TEXT, null, 0, true));
+			result.add(new Sheet(title, List.copyOf(body.subList(offset, end))));
 			offset = end;
 		} while (offset < body.size());
-	}
-
-	private void addEntry(String id, boolean open) {
-		// Do not reveal names of undiscovered creatures or story topics.
-		Component title = open || (DiaryEntries.CATERPILLAR_PAGES.contains(id)
-				&& builtFrom.stream().anyMatch(DiaryEntries.CATERPILLAR_PAGES::contains))
-				? Component.translatable("diary.tears-of-ink.entry." + id + ".title")
-				: Component.literal("???");
-		Component text = open ? Component.translatable(id.equals(DiaryEntries.COLLECTION_INVITATION)
-				? "letter.tears-of-ink.invitation" : "diary.tears-of-ink.entry." + id + ".text")
-				: Component.translatable("diary.tears-of-ink.illegible").withStyle(ChatFormatting.ITALIC);
-		List<FormattedCharSequence> heading = font.split(open ? DiaryRecipeLinks.decorate(title) : title, TEXT_W);
-		List<FormattedCharSequence> all = font.split(open ? DiaryRecipeLinks.decorate(text) : text, TEXT_W);
-		int i = 0;
-		boolean first = true;
-		int part = 0;
-		do {
-			List<FormattedCharSequence> sheetHeading = first ? heading : List.of();
-			int n = pageRows(rows(sheetHeading.size()), all.size() - i);
-			sheets.add(new Sheet(sheetHeading, all.subList(i, i + n), open ? TEXT : FADED, id, part++, open));
-			i += n;
-			first = false;
-		} while (i < all.size());
-	}
-
-	@Override
-	public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-		super.render(g, mouseX, mouseY, partialTick);
-		build();
-
-		float scale = bookScale();
-		double mx = localX(mouseX), my = localY(mouseY);
-		DiarySection hovered = tabAt(mx, my);
-		g.pose().pushPose();
-		g.pose().translate(left(), top(), 0);
-		g.pose().scale(scale, scale, 1f);
-		g.blit(PAGE, 0, 0, 0, 0, W, H, W, H);
-		// Мягкое движение свободного пера вокруг верхней точки крепления, без смены размеров текста.
-		double seconds = (System.nanoTime() - openedAt) / 1_000_000_000.0;
-		PaperMotion.layer(g, FEATHER, 181, 1, 60, 150, 182.5f, 2.5f,
-				PaperMotion.sway(seconds, 4.8, 1.25, 0.0, 0.10));
-
-		drawTabs(g, hovered);
-		if (sheets.isEmpty()) {
-			FitText.drawCentered(g, font, sectionTitle(section), TEXT_X + TEXT_W / 2, TITLE_Y, TEXT_W, TITLE);
-			FitText.draw(g, font, Component.translatable("diary.tears-of-ink.section.empty").withStyle(ChatFormatting.ITALIC),
-					TEXT_X, TITLE_Y + 23, TEXT_W, LAST_TEXT_BOTTOM - TITLE_Y - 23, FADED);
-			g.pose().popPose();
-			if (hovered != null) tabTooltip(g, hovered, mouseX, mouseY);
-			return;
-		}
-
-		page = Math.max(0, Math.min(page, sheets.size() - 1));
-		Sheet sheet = sheets.get(page);
-		ResourceLocation recipe = null;
-		int y = TITLE_Y;
-		for (FormattedCharSequence h : sheet.heading()) {
-			int x = TEXT_X + (TEXT_W - font.width(h)) / 2;
-			g.drawString(font, h, x, y, TITLE, false);
-			if (sheet.open() && recipe == null) recipe = DiaryRecipeLinks.hit(font, h, x, y, mx, my);
-			y += TITLE_LINE;
-		}
-		y = textStart(sheet.heading().size());
-		for (FormattedCharSequence line : sheet.lines()) {
-			g.drawString(font, line, TEXT_X, y, sheet.color(), false);
-			if (sheet.open() && recipe == null) recipe = DiaryRecipeLinks.hit(font, line, TEXT_X, y, mx, my);
-			y += LINE;
-		}
-
-		drawNumbers(g, mx, my);
-		if (page > 0) arrow(g, "diary_prev", PREV_X, mx, my);
-		if (page < sheets.size() - 1) arrow(g, "diary_next", NEXT_X, mx, my);
-		g.pose().popPose();
-		if (hovered != null) tabTooltip(g, hovered, mouseX, mouseY);
-		else if (recipe != null) DiaryRecipeLinks.render(g, font, minecraft, recipe, mouseX, mouseY, width, height);
 	}
 
 	private static Component sectionTitle(DiarySection section) {
 		return Component.translatable("diary.tears-of-ink.section." + section.id);
 	}
-	private static int tabIndex(DiarySection section) {
-		return section == DiarySection.FATE ? 0 : section == DiarySection.COLLECTION ? 7 : section.ordinal() + 1;
-	}
-	private static DiarySection tabAtIndex(int index) {
-		return index == 0 ? DiarySection.FATE : index == 7 ? DiarySection.COLLECTION : DiarySection.values()[index - 1];
-	}
-	private static int tabY(DiarySection section) { return TAB_TOP + tabIndex(section) * TAB_STEP; }
-	private int tabX(DiarySection tab) { return tab == section ? TAB_ACTIVE_X : TAB_X; }
 
-	private DiarySection tabAt(double x, double y) {
-		for (DiarySection tab : DiarySection.values()) {
-			int tx = tabX(tab), ty = tabY(tab);
-			if (x >= tx && x < tx + TAB_W && y >= ty && y < ty + TAB_H) return tab;
+	private static Component indexText(String key) {
+		return Component.translatable("diary.tears-of-ink.index." + key);
+	}
+
+	private void rebuildControls() {
+		controlsDirty = false;
+		DiarySection focusTab = getFocused() instanceof TabButton tab ? tab.section : null;
+		setFocused((GuiEventListener) null);
+		clearWidgets();
+		indexList = null;
+		search = null;
+		filter = null;
+		if (navigation.mode() == INDEX) buildIndexControls();
+		else {
+			var bounds = layout.bounds(TEXT_X, 11, TEXT_X + TEXT_W, TITLE_Y);
+			int buttonHeight = Math.max(font.lineHeight + 1, bounds.height());
+			addRenderableWidget(new LabelButton(bounds.atY(bounds.bottom() - buttonHeight, buttonHeight),
+					indexText("contents"), this::backToIndex));
 		}
-		return null;
+		DiarySection active = activeTab();
+		for (int slot = 0; slot < DiarySection.TABS.size(); slot++) {
+			DiarySection tab = DiarySection.TABS.get(slot);
+			int x = tab == active ? TAB_ACTIVE_X : TAB_X;
+			int y = TAB_TOP + slot * TAB_STEP;
+			var button = addRenderableWidget(new TabButton(tab, x, y, tab == active));
+			if (tab == focusTab) setFocused(button);
+		}
+		updateTabTooltips();
 	}
 
-	private void drawTabs(GuiGraphics g, DiarySection hovered) {
-		for (DiarySection tab : DiarySection.values()) {
-			int state = tab == section ? 2 : tab == hovered ? 1 : 0;
-			if (tab == DiarySection.FATE) g.blit(FATE_TAB, tabX(tab), tabY(tab), state * TAB_W, 0, TAB_W, TAB_H, 72, 24);
-			else if (tab == DiarySection.COLLECTION) {
-				// The original atlas contains six rows; draw a functional new tab without replacing author art.
-				int x = tabX(tab), y = tabY(tab);
-				g.fill(x, y, x + TAB_W, y + TAB_H, state == 2 ? 0xFF7C655B : state == 1 ? 0xFF998274 : 0xFF594851);
-				g.drawString(font, "C", x + 9, y + 8, 0xFFEED9AE, false);
-			}
-			else g.blit(TABS, tabX(tab), tabY(tab), state * TAB_W, tab.ordinal() * TAB_H,
-					TAB_W, TAB_H, 72, 144);
-			if (sectionUnread(tab)) dot(g, tabX(tab) + TAB_W - 4, tabY(tab) + 3);
+	private void buildIndexControls() {
+		DiarySection section = navigation.indexSection();
+		var position = navigation.index();
+		var paper = layout.bounds(TEXT_X, TITLE_Y, TEXT_X + TEXT_W, ARROW_Y + AH);
+		int lineHeight = font.lineHeight + 2;
+		indexHeading = font.split(sectionTitle(section), Math.max(1, paper.width()));
+		headingY = paper.top();
+		indexFooter = font.split(indexText("undiscovered"), Math.max(1, paper.width()));
+		Component filterLabel = filterLabel();
+		DiarySection next = switch (section) {
+			case CHRONICLES -> DiarySection.LEGENDS;
+			case LEGENDS -> DiarySection.CHRONICLES;
+			default -> null;
+		};
+		Component switchLabel = next == null ? null : sectionTitle(next);
+		int filterHeight = Math.max(controlHeight(filterLabel(false), paper.width()), controlHeight(filterLabel(true), paper.width()));
+		int switchHeight = switchLabel == null ? 0 : controlHeight(switchLabel, paper.width());
+		var index = DiaryLayout.index(paper, indexHeading.size() * lineHeight, filterHeight, switchHeight,
+				indexFooter.size() * lineHeight, lineHeight);
+		footerY = index.footerY();
+		if (footerY == paper.bottom()) indexFooter = List.of();
+
+		var input = index.search();
+		var searchHint = indexText("search");
+		search = addRenderableWidget(new EditBox(font, input.left(), input.top(), input.width(), input.height(), searchHint));
+		if (font.width(searchHint) <= search.getInnerWidth()) search.setHint(searchHint);
+		else {
+			search.setHint(indexText("search_short"));
+			search.setTooltip(Tooltip.create(searchHint));
+		}
+		search.setMaxLength(128);
+		search.setValue(position.query);
+		search.setResponder(query -> {
+			position.query = query;
+			updateIndexList();
+		});
+		var clear = addRenderableWidget(new LabelButton(index.clear(), Component.literal("×"), () -> {
+			position.onlyNew = false;
+			position.scroll = 0;
+			filter.setMessage(filterLabel());
+			search.setValue("");
+			updateIndexList();
+		}));
+		clear.setTooltip(Tooltip.create(indexText("reset")));
+		filter = addRenderableWidget(new LabelButton(index.filter(), filterLabel, () -> {
+			position.onlyNew = !position.onlyNew;
+			filter.setMessage(filterLabel());
+			updateIndexList();
+		}));
+		if (switchLabel != null) {
+			addRenderableWidget(new LabelButton(index.switchSection(), switchLabel, () -> selectSection(next)));
+		}
+		indexList = addRenderableWidget(new DiaryIndexList(font, index.rows(),
+				sectionTitle(section), position, this::openEntry));
+		updateIndexList();
+	}
+
+	private int controlHeight(Component label, int width) {
+		return font.split(label, Math.max(1, width - 6)).size() * (font.lineHeight + 1) + 4;
+	}
+
+	private Component filterLabel() {
+		return filterLabel(navigation.index().onlyNew);
+	}
+
+	private static Component filterLabel(boolean onlyNew) {
+		return Component.literal(onlyNew ? "☑ " : "□ ").append(indexText("only_new"));
+	}
+
+	private void updateIndexList() {
+		var section = navigation.indexSection();
+		var position = navigation.index();
+		var results = catalog.filtered(section, position.query, position.onlyNew, fresh);
+		var empty = catalog.entries(section).isEmpty() ? Component.translatable("diary.tears-of-ink.section.empty")
+				: indexText("no_matches");
+		indexList.update(results, fresh, empty);
+	}
+
+	private DiarySection activeTab() {
+		if (navigation.mode() == FATE) return DiarySection.FATE;
+		DiarySection section = navigation.indexSection();
+		return section == DiarySection.LEGENDS ? DiarySection.CHRONICLES : section;
+	}
+
+	private void updateTabTooltips() {
+		for (var child : children()) {
+			if (child instanceof TabButton tab) tab.updateTooltip();
 		}
 	}
 
-	private void tabTooltip(GuiGraphics g, DiarySection tab, int mouseX, int mouseY) {
-		g.renderTooltip(font, tab == DiarySection.FATE
-				? Component.translatable("diary.tears-of-ink.fate.tooltip")
-				: Component.translatable("diary.tears-of-ink.section.tooltip",
-						sectionTitle(tab), counts.getOrDefault(tab, 0)), mouseX, mouseY);
+	private void selectSection(DiarySection next) {
+		if ((navigation.mode() == INDEX && navigation.indexSection() == next)
+				|| (navigation.mode() == FATE && next == DiarySection.FATE)) return;
+		navigation.select(next);
+		changedView();
 	}
 
-	private void select(DiarySection next) {
-		build();
-		if (next == section) return;
-		remembered.put(section, page);
-		PageAnchor anchor = currentAnchor();
-		if (anchor != null) anchors.put(section, anchor);
-		section = next;
-		sheets = sectionSheets.getOrDefault(next, List.of());
-		restorePage(anchors.get(next), remembered.getOrDefault(next, 0));
+	private void openEntry(String id) {
+		if (catalog.contains(id)) {
+			navigation.open(id);
+			changedView();
+		}
+	}
+
+	private void backToIndex() {
+		navigation.backToIndex();
+		changedView();
+	}
+
+	private void changedView() {
 		resetReading();
+		controlsDirty = true;
 		playTurn();
 	}
 
-	/** Five numbers at most; the ellipses are also usable to jump between windows. */
+	private abstract class DiaryButton extends AbstractButton {
+		DiaryButton(DiaryLayout.Bounds bounds, Component label) {
+			super(bounds.left(), bounds.top(), bounds.width(), bounds.height(), label);
+		}
+
+		@Override
+		public void playDownSound(SoundManager soundManager) {
+			// Navigation uses the original diary sound in changedView().
+		}
+
+		@Override
+		protected void updateWidgetNarration(NarrationElementOutput output) {
+			defaultButtonNarrationText(output);
+		}
+	}
+
+	private final class LabelButton extends DiaryButton {
+		private final Runnable action;
+		private List<FormattedCharSequence> lines;
+
+		LabelButton(DiaryLayout.Bounds bounds, Component label, Runnable action) {
+			super(bounds, label);
+			this.action = action;
+			setMessage(label);
+		}
+
+		@Override
+		public void setMessage(Component label) {
+			super.setMessage(label);
+			lines = font.split(label, Math.max(1, getWidth() - 6));
+		}
+
+		@Override
+		public void onPress() { action.run(); }
+
+		@Override
+		protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+			int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+			g.fill(x, y, x + w, y + h, isHoveredOrFocused() ? 0xFFE8C79E : 0xFFD9BB90);
+			g.renderOutline(x, y, w, h, isFocused() ? 0xFF682B2A : 0xFFAA8163);
+			g.enableScissor(x, y, x + w, y + h);
+			int firstY = y + Math.max(0, (h - lines.size() * (font.lineHeight + 1) + 1) / 2);
+			drawLabels(g, lines, x, firstY, w, font.lineHeight + 1, TITLE);
+			g.disableScissor();
+		}
+	}
+
+	private final class TabButton extends DiaryButton {
+		private final DiarySection section;
+		private final int x, y;
+		private final boolean activeTab;
+
+		TabButton(DiarySection section, int x, int y, boolean activeTab) {
+			super(layout.bounds(x, y, x + TAB_W, y + TAB_H), sectionTitle(section));
+			this.section = section;
+			this.x = x;
+			this.y = y;
+			this.activeTab = activeTab;
+		}
+
+		void updateTooltip() {
+			setTooltip(Tooltip.create(section == DiarySection.FATE
+					? Component.translatable("diary.tears-of-ink.fate.tooltip")
+					: Component.translatable("diary.tears-of-ink.section.tooltip", getMessage(), catalog.entries(section).size())));
+		}
+
+		@Override
+		public void onPress() { selectSection(section); }
+
+		@Override
+		protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+			int state = activeTab ? 2 : isHoveredOrFocused() ? 1 : 0;
+			pushBook(g);
+			if (section == DiarySection.FATE) {
+				g.blit(FATE_TAB, x, y, state * TAB_W, 0, TAB_W, TAB_H, 72, 24);
+			} else if (section == DiarySection.COLLECTION) {
+				g.fill(x, y, x + TAB_W, y + TAB_H, state == 2 ? 0xFF7C655B : state == 1 ? 0xFF998274 : 0xFF594851);
+				g.drawString(font, "C", x + 9, y + 8, 0xFFEED9AE, false);
+			} else {
+				g.blit(TABS, x, y, state * TAB_W, section.atlasRow * TAB_H, TAB_W, TAB_H, 72, 144);
+			}
+			if (sectionUnread(section)) dot(g, x + TAB_W - 4, y + 3);
+			g.pose().popPose();
+			if (isFocused()) g.renderOutline(getX(), getY(), getWidth(), getHeight(), 0xFFDCC39B);
+		}
+	}
+
+	private boolean sectionUnread(DiarySection section) {
+		return catalog.entries(section).stream().anyMatch(entry -> fresh.contains(entry.id()))
+				|| (section == DiarySection.CHRONICLES && catalog.entries(DiarySection.LEGENDS).stream()
+						.anyMatch(entry -> fresh.contains(entry.id())));
+	}
+
+	private void pushBook(GuiGraphics g) {
+		g.pose().pushPose();
+		g.pose().translate(layout.left(), layout.top(), 0);
+		g.pose().scale(layout.scale(), layout.scale(), 1f);
+	}
+
+	@Override
+	public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+		refresh();
+		super.render(g, mouseX, mouseY, partialTick);
+		if (hoveredRecipe != null) DiaryRecipeLinks.render(g, font, minecraft, hoveredRecipe, mouseX, mouseY, width, height);
+	}
+
+	@Override
+	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+		renderTransparentBackground(g);
+		pushBook(g);
+		g.blit(PAGE, 0, 0, 0, 0, BOOK, BOOK, BOOK, BOOK);
+		double seconds = (System.nanoTime() - openedAt) / 1_000_000_000.0;
+		PaperMotion.layer(g, FEATHER, 181, 1, 60, 150, 182.5f, 2.5f,
+				PaperMotion.sway(seconds, 4.8, 1.25, 0.0, 0.10));
+		hoveredRecipe = navigation.mode() == INDEX ? null : drawReader(g, layout.localX(mouseX), layout.localY(mouseY));
+		g.pose().popPose();
+		if (navigation.mode() == INDEX) {
+			drawLabels(g, indexHeading, indexList.getX(), headingY, indexList.getWidth(), font.lineHeight + 2, TITLE);
+			drawLabels(g, indexFooter, indexList.getX(), footerY, indexList.getWidth(), font.lineHeight + 2, FADED);
+		}
+	}
+
+	private void drawLabels(GuiGraphics g, List<FormattedCharSequence> lines, int x, int y, int width, int step, int color) {
+		for (var line : lines) {
+			g.drawString(font, line, x + (width - font.width(line)) / 2, y, color, false);
+			y += step;
+		}
+	}
+
+	private ResourceLocation drawReader(GuiGraphics g, double mx, double my) {
+		int page = navigation.part();
+		Sheet sheet = sheets.get(page);
+		ResourceLocation recipe = null;
+		int y = TITLE_Y;
+		for (var line : sheet.heading()) {
+			int x = TEXT_X + (TEXT_W - font.width(line)) / 2;
+			g.drawString(font, line, x, y, TITLE, false);
+			if (recipe == null) recipe = DiaryRecipeLinks.hit(font, line, x, y, mx, my);
+			y += TITLE_LINE;
+		}
+		y = textStart(sheet.heading().size());
+		for (var line : sheet.lines()) {
+			g.drawString(font, line, TEXT_X, y, TEXT, false);
+			if (recipe == null) recipe = DiaryRecipeLinks.hit(font, line, TEXT_X, y, mx, my);
+			y += LINE;
+		}
+		drawNumbers(g, mx, my);
+		if (page > 0) arrow(g, "diary_prev", PREV_X, mx, my);
+		if (page < sheets.size() - 1) arrow(g, "diary_next", NEXT_X, mx, my);
+		return recipe;
+	}
+
+	/** Five numbers at most; the ellipses jump between windows of the current entry. */
 	private List<PageButton> pageButtons() {
-		int total = sheets.size(), start = page / PAGE_WINDOW * PAGE_WINDOW;
+		int total = sheets.size(), start = navigation.part() / PAGE_WINDOW * PAGE_WINDOW;
 		int end = Math.min(total, start + PAGE_WINDOW);
 		int width = (end - start) * PAGE_CELL + (start > 0 ? ELLIPSIS_CELL : 0) + (end < total ? ELLIPSIS_CELL : 0);
 		int x = NAV_LEFT + (NAV_RIGHT - NAV_LEFT - width) / 2;
@@ -423,28 +640,30 @@ public class DiaryScreen extends Screen {
 		return buttons;
 	}
 
-	private static void dot(GuiGraphics g, int x, int y) {
-		// Pixel-circle with a dark outline; temporary art matches the burgundy book accents.
+	static void dot(GuiGraphics g, int x, int y) {
 		g.fill(x - 2, y - 1, x + 3, y + 2, 0xFF54242A);
 		g.fill(x - 1, y - 2, x + 2, y + 3, 0xFF54242A);
 		g.fill(x - 1, y - 1, x + 2, y + 2, 0xFFE3A34B);
 	}
 
 	private void drawNumbers(GuiGraphics g, double mx, double my) {
-		for (PageButton b : pageButtons()) {
-			boolean hover = mx >= b.x() && mx < b.x() + b.width() && my >= ARROW_Y && my < ARROW_Y + AH;
-			boolean locked = !b.ellipsis() && !sheets.get(b.target()).open();
-			boolean current = !b.ellipsis() && b.target() == page;
-			if (!b.ellipsis()) {
-				int background = locked ? (hover ? 0xFF9C9290 : 0xFFB3AAA7) : (hover ? 0xFFE2C5A1 : 0xFFD1B58D);
-				g.fill(b.x() + 1, ARROW_Y, b.x() + b.width() - 1, ARROW_Y + AH, background);
-				if (current) g.hLine(b.x() + 1, b.x() + b.width() - 2, ARROW_Y + AH - 1, 0xFF681C2A);
+		for (PageButton button : pageButtons()) {
+			boolean hover = mx >= button.x() && mx < button.x() + button.width() && my >= ARROW_Y && my < ARROW_Y + AH;
+			boolean current = !button.ellipsis() && button.target() == navigation.part();
+			if (!button.ellipsis()) {
+				g.fill(button.x() + 1, ARROW_Y, button.x() + button.width() - 1, ARROW_Y + AH,
+						hover ? 0xFFE2C5A1 : 0xFFD1B58D);
+				if (current) g.hLine(button.x() + 1, button.x() + button.width() - 2, ARROW_Y + AH - 1, 0xFF681C2A);
 			}
-			FitText.drawCentered(g, font, Component.literal(b.label()), b.x() + b.width() / 2,
-					NUMBER_Y, b.width() - 2, hover || current ? TITLE : NUMBER);
-			boolean fresh = false;
-			for (int i = b.from(); i < b.to(); i++) if (unread(sheets.get(i))) { fresh = true; break; }
-			if (fresh) dot(g, b.x() + b.width() - 2, ARROW_Y - 1);
+			FitText.drawCentered(g, font, Component.literal(button.label()), button.x() + button.width() / 2,
+					NUMBER_Y, button.width() - 2, hover || current ? TITLE : NUMBER);
+			if (navigation.mode() != ENTRY) continue;
+			for (int part = button.from(); part < button.to(); part++) {
+				if (unreadPart(navigation.entry(), part)) {
+					dot(g, button.x() + button.width() - 2, ARROW_Y - 1);
+					break;
+				}
+			}
 		}
 	}
 
@@ -455,45 +674,47 @@ public class DiaryScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-		this.renderTransparentBackground(g);
-	}
-
-	@Override
 	public boolean mouseClicked(double mx, double my, int button) {
-		if (button == 0) {
-			build();
-			double x = localX(mx), y = localY(my);
-			DiarySection tab = tabAt(x, y);
-			if (tab != null) { select(tab); return true; }
-			if (y >= ARROW_Y && y < ARROW_Y + AH) {
-				if (page > 0 && x >= PREV_X && x < PREV_X + AW) { turn(-1); return true; }
-				if (page < sheets.size() - 1 && x >= NEXT_X && x < NEXT_X + AW) { turn(1); return true; }
-				for (PageButton b : pageButtons()) if (x >= b.x() && x < b.x() + b.width()) {
-					goTo(b.target());
-					return true;
-				}
-			}
+		refresh();
+		if (super.mouseClicked(mx, my, button)) return true;
+		if (button != 0 || navigation.mode() == INDEX) return false;
+		double x = layout.localX(mx), y = layout.localY(my);
+		if (y < ARROW_Y || y >= ARROW_Y + AH) return false;
+		if (x >= PREV_X && x < PREV_X + AW) return goTo(navigation.part() - 1);
+		if (x >= NEXT_X && x < NEXT_X + AW) return goTo(navigation.part() + 1);
+		for (var pageButton : pageButtons()) {
+			if (x >= pageButton.x() && x < pageButton.x() + pageButton.width()) return goTo(pageButton.target());
 		}
-		return super.mouseClicked(mx, my, button);
+		return false;
 	}
 
 	@Override
 	public boolean keyPressed(int key, int scan, int mods) {
-		if (com.tarkrakov.tearsofink.client.hud.FateHud.matches(key, scan)) {
-			com.tarkrakov.tearsofink.client.hud.FateHud.toggle();
-			builtFate = Integer.MIN_VALUE;
+		refresh();
+		if (search != null && getFocused() == search) {
+			if (key == GLFW_KEY_ESCAPE) {
+				setFocused((GuiEventListener) null);
+				return true;
+			}
+			return super.keyPressed(key, scan, mods);
+		}
+		if (key == GLFW_KEY_ESCAPE && navigation.mode() == ENTRY) {
+			backToIndex();
 			return true;
 		}
-		build();
-		if (key == 264 || key == 265) {
-			DiarySection[] tabs = DiarySection.values();
-			int next = Math.max(0, Math.min(tabs.length - 1, tabIndex(section) + (key == 264 ? 1 : -1)));
-			select(tabAtIndex(next));
+		if (FateHud.matches(key, scan)) {
+			FateHud.toggle();
 			return true;
 		}
-		if (key == 262 && page < sheets.size() - 1) { turn(1); return true; }
-		if (key == 263 && page > 0) { turn(-1); return true; }
+		if (indexList != null && (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN)
+				&& indexList.keyPressed(key, scan, mods)) {
+			setFocused(indexList);
+			return true;
+		}
+		if (navigation.mode() != INDEX) {
+			if (key == GLFW_KEY_LEFT) return goTo(navigation.part() - 1);
+			if (key == GLFW_KEY_RIGHT) return goTo(navigation.part() + 1);
+		}
 		return super.keyPressed(key, scan, mods);
 	}
 
@@ -502,14 +723,13 @@ public class DiaryScreen extends Screen {
 		readingTicks = 0;
 	}
 
-	private void goTo(int destination) {
-		if (destination == page || destination < 0 || destination >= sheets.size()) return;
-		page = destination;
+	private boolean goTo(int destination) {
+		if (destination == navigation.part() || destination < 0 || destination >= sheets.size()) return false;
+		navigation.setPart(destination, sheets.size());
 		resetReading();
 		playTurn();
+		return true;
 	}
-
-	private void turn(int d) { goTo(page + d); }
 
 	private void playTurn() {
 		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.DIARY_PAGE_TURN, 1.0f));
