@@ -197,6 +197,37 @@ public final class ThirstyGameTests implements FabricGameTest {
         });
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 220)
+    public void blockedAscentPhasesThroughOverhang(GameTestHelper test) {
+        arena(test);
+        for (int z = 2; z <= 5; z++) {
+            for (int y = 1; y <= 6; y++) test.setBlock(4, y, z, Blocks.STONE);
+            for (int y = 3; y <= 5; y++) test.setBlock(3, y, z, Blocks.STONE);
+            for (int y = 6; y <= 20; y++) test.setBlock(3, y, z, Blocks.AIR);
+            for (int y = 7; y <= 20; y++) test.setBlock(4, y, z, Blocks.AIR);
+        }
+        var level = test.getLevel();
+        ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(3, 1, 3));
+        BlockPos top = test.absolutePos(new BlockPos(4, 7, 3));
+        ThirstyPacks.of(level).get(mob.getUUID()).destination = top;
+        long start = level.getGameTime();
+        boolean[] phased = {false}, crossed = {false};
+        test.onEachTick(() -> {
+            if (mob.phasingUp()) {
+                check(test, level.getGameTime() - start >= 60, "Emergency phasing began before three seconds");
+                phased[0] = true;
+                if (!level.noBlockCollision(mob, mob.getBoundingBox().deflate(.005))) crossed[0] = true;
+            }
+            check(test, !mob.noPhysics, "Noclip leaked outside the recovery move");
+        });
+        test.succeedWhen(() -> {
+            check(test, phased[0] && crossed[0], "Hunter did not phase through the solid overhang");
+            check(test, !mob.phasingUp() && !mob.noPhysics && level.noBlockCollision(mob, mob.getBoundingBox().deflate(.005)),
+                    "Hunter did not restore ordinary collision at the exit");
+            check(test, mob.getY() >= top.getY() - 1.1, "Hunter did not reach the upper surface");
+        });
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void unloadedMemberKeepsPackSlot(GameTestHelper test) {
         var level = test.getLevel();

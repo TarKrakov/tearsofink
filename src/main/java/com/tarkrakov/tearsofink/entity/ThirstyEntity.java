@@ -37,6 +37,7 @@ public final class ThirstyEntity extends Monster {
     private static final float HEALTH = 14, POUNCE_DAMAGE = 6, COUNTER_MULTIPLIER = 1.45f;
     private static final double CLIMB_SPEED = .27, POUNCE_RANGE = 10;
     private static final int CLIMB_LIMIT = 80, PATH_RETRY = 12, TERRAIN_RETRY = 12;
+    private static final int STUCK_ASCENT_TICKS = 60, PHASE_HEIGHT = 32;
     private static final int[] HOP_RANGES = {6, 4, 8};
     private static final TagKey<EntityType<?>> COUNTERS = TagKey.create(Registries.ENTITY_TYPE,
             TearsOfInk.id("thirsty_counters"));
@@ -52,7 +53,7 @@ public final class ThirstyEntity extends Monster {
         Clip(float seconds, int ticks) { this.seconds = seconds; this.ticks = ticks; }
     }
 
-    private enum Action { FREE, SCREAM, CLIMB, WALL_CLIMB, JUMP_START, JUMP, POUNCE_START, POUNCE, FALL, LAND }
+    private enum Action { FREE, SCREAM, CLIMB, WALL_CLIMB, PHASE_ASCENT, JUMP_START, JUMP, POUNCE_START, POUNCE, FALL, LAND }
     private static final EntityDataAccessor<Long> ANIMATION = SynchedEntityData.defineId(ThirstyEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> PREVIOUS = SynchedEntityData.defineId(ThirstyEntity.class, EntityDataSerializers.LONG);
     private static final Clip[] CLIPS = Clip.values();
@@ -64,7 +65,9 @@ public final class ThirstyEntity extends Monster {
     private long actionUntil, pathAt, terrainAt, strollAt, voiceAt, retreatAt, hitAt;
     private long retreatDeadline, canopySearchAt, wallRetryAt;
     private Direction wallDirection;
-    private int wallTopTicks;
+    private int wallTopTicks, blockedAscentTicks;
+    private Vec3 phaseOrigin, phaseExit;
+    private long phaseRetryAt;
     private long answeredAt = Long.MIN_VALUE;
     private ThirstyTerrain.Climb climb;
     private BlockPos hop;
@@ -132,6 +135,14 @@ public final class ThirstyEntity extends Monster {
         if (packId != null) tag.putUUID("ThirstyPack", packId);
         if (packOrigin != null) tag.putLong("ThirstyOrigin", packOrigin.asLong());
         tag.putBoolean("ThirstyNatural", natural);
+        if (action == Action.PHASE_ASCENT && phaseOrigin != null && phaseExit != null) {
+            tag.putDouble("PhaseOriginX", phaseOrigin.x);
+            tag.putDouble("PhaseOriginY", phaseOrigin.y);
+            tag.putDouble("PhaseOriginZ", phaseOrigin.z);
+            tag.putDouble("PhaseExitX", phaseExit.x);
+            tag.putDouble("PhaseExitY", phaseExit.y);
+            tag.putDouble("PhaseExitZ", phaseExit.z);
+        }
     }
 
     @Override public void readAdditionalSaveData(CompoundTag tag) {
@@ -139,6 +150,18 @@ public final class ThirstyEntity extends Monster {
         if (tag.hasUUID("ThirstyPack")) {
             bind(tag.getUUID("ThirstyPack"), tag.contains("ThirstyOrigin")
                     ? BlockPos.of(tag.getLong("ThirstyOrigin")) : blockPosition(), tag.getBoolean("ThirstyNatural"));
+        }
+        if (tag.contains("PhaseOriginX") && tag.contains("PhaseOriginY") && tag.contains("PhaseOriginZ")
+                && tag.contains("PhaseExitX") && tag.contains("PhaseExitY") && tag.contains("PhaseExitZ")) {
+            Vec3 origin = new Vec3(tag.getDouble("PhaseOriginX"), tag.getDouble("PhaseOriginY"), tag.getDouble("PhaseOriginZ"));
+            Vec3 exit = new Vec3(tag.getDouble("PhaseExitX"), tag.getDouble("PhaseExitY"), tag.getDouble("PhaseExitZ"));
+            if (Double.isFinite(origin.lengthSqr()) && Double.isFinite(exit.lengthSqr())
+                    && origin.distanceToSqr(exit) <= (PHASE_HEIGHT + 3) * (PHASE_HEIGHT + 3)
+                    && position().distanceToSqr(exit) <= (PHASE_HEIGHT + 3) * (PHASE_HEIGHT + 3)) {
+                phaseOrigin = origin;
+                phaseExit = exit;
+                action = Action.PHASE_ASCENT;
+            }
         }
     }
 
@@ -177,6 +200,10 @@ public final class ThirstyEntity extends Monster {
     }
 
     public boolean ignoresLeaves() { return ignoreLeaves; }
+    boolean phasingUp() { return action == Action.PHASE_ASCENT; }
+    @Override public boolean isInWall() {
+        return !phasingUp() && super.isInWall();
+    }
     public static boolean isLeaf(net.minecraft.world.level.block.state.BlockState state) { return ThirstyTerrain.leaves(state); }
 
     @Override public void tick() {
@@ -233,7 +260,13 @@ public final class ThirstyEntity extends Monster {
         boolean viable = ThirstyPacks.available(server, pack, target)
                 && ThirstyTerrain.allowed(server, blockPosition()) && canAttack(target);
         boolean playerHunt = viable && target instanceof Player;
-        setTarget(pack.round != null && viable ? target : null);
+        setTarget(pack.round != null && viable && !phasingUp() ? target : null);
+        // Recovery is movement only. Do not interrupt it with alarms or attacks
+        // until the full hitbox is clear again.
+        if (phasingUp()) {
+            phaseAscentStep(server, now);
+            return;
+        }
         if (playerHunt && pack.round == null && action == Action.SCREAM && !perched(server)) release();
 
         if (action == Action.FREE && ThirstyTerrain.inLeaves(server, getBoundingBox())) abortToFall(server);
@@ -309,9 +342,11 @@ public final class ThirstyEntity extends Monster {
         if (pack.round != null) {
             if (pack.round.done(getUUID()) || !pack.round.includes(getUUID())) {
                 seekCanopy(server, retreatSite, target, true);
-            } else if (viable) {
-                pursue(server, target.blockPosition(), true);
-            } else idle(server);
+            } else {
+                // Preserve the wildlife pack's shared alarm and launch order.
+                // Before the alarm ends, wait; the attack branch handles pursuit after it.
+                idle(server);
+            }
             return;
         }
         if (pack.destination != null) {
@@ -360,8 +395,9 @@ public final class ThirstyEntity extends Monster {
             return;
         }
         if (horizontal < 3 * 3 && onGround() && sight(server, target)) {
-            // Keep a moving reserve instead of piling up motionless next to prey.
-            seekCanopy(server, target.blockPosition(), target, false);
+            // Already in range: don't abandon a valid wildlife attack while
+            // waiting for its stagger slot. Player hunts use the canopy branch above.
+            idle(server);
             return;
         }
         pursue(server, target.blockPosition(), true);
@@ -465,6 +501,10 @@ public final class ThirstyEntity extends Monster {
             super.travel(input);
             return;
         }
+        if (phasingUp()) {
+            movePhaseStep(server);
+            return;
+        }
         if (step == null) {
             super.travel(input);
             return;
@@ -488,18 +528,30 @@ public final class ThirstyEntity extends Monster {
         if ((action == Action.POUNCE || action == Action.JUMP) && moved.distanceToSqr(delta) > .004) {
             if (onGround()) landed(server);
             else abortToFall(server);
-        } else if (action == Action.WALL_CLIMB && delta.y > 0 && moved.y < .05) {
-            // Horizontal clipping is normal while hugging a wall; a blocked
-            // upward step is not. Retry another route instead of pushing forever.
-            stopWallClimb(server);
-        } else if (action == Action.CLIMB && moved.distanceToSqr(delta) > .004) {
-            abortToFall(server);
+        } else if (action == Action.WALL_CLIMB || action == Action.CLIMB) {
+            if (delta.y > .05 && moved.y < .05) {
+                // Keep the climb attempt alive under an overhang. Count only
+                // actual blocked upward movement, never idle or attack pauses.
+                if (++blockedAscentTicks >= STUCK_ASCENT_TICKS) {
+                    Direction toward = action == Action.WALL_CLIMB ? wallDirection : climb.towardTrunk();
+                    if (!beginPhaseAscent(server, toward)) {
+                        if (action == Action.WALL_CLIMB) stopWallClimb(server);
+                        else abortToFall(server);
+                    }
+                }
+            } else {
+                blockedAscentTicks = 0;
+                if (action == Action.CLIMB && delta.y <= .05 && moved.distanceToSqr(delta) > .004)
+                    abortToFall(server);
+            }
         } else if (action == Action.FALL && onGround()) {
             landed(server);
         }
     }
 
     @Override public void move(MoverType type, Vec3 delta) {
+        // Only the validated recovery step may move a phasing hunter.
+        if (level() instanceof ServerLevel && isAlive() && phasingUp()) return;
         if (level() instanceof ServerLevel server && isAlive() && !ThirstyTerrain.movementAllowed(server, this, delta)) {
             halt();
             setDeltaMovement(Vec3.ZERO);
@@ -793,7 +845,7 @@ public final class ThirstyEntity extends Monster {
 
     private void climbStep(ServerLevel server, long now) {
         Vec3 goal = Vec3.atBottomCenterOf(climb.crown());
-        if (now >= actionUntil || !ThirstyTerrain.supported(server, climb.crown())) {
+        if ((now >= actionUntil && blockedAscentTicks == 0) || !ThirstyTerrain.supported(server, climb.crown())) {
             abortToFall(server);
             return;
         }
@@ -848,7 +900,7 @@ public final class ThirstyEntity extends Monster {
     }
 
     private void wallClimbStep(ServerLevel server, long now) {
-        if (wallDirection == null || now >= actionUntil) {
+        if (wallDirection == null || (now >= actionUntil && blockedAscentTicks == 0)) {
             stopWallClimb(server);
             return;
         }
@@ -863,6 +915,108 @@ public final class ThirstyEntity extends Monster {
             // Pull the body over the lip before restoring normal gravity.
             step = new Vec3(direction.getStepX() * .24, 0, direction.getStepZ() * .24);
         } else stopWallClimb(server);
+    }
+
+    /** Bounded emergency escape: find a real open, supported destination
+     * above this column or the face being climbed, before phasing any block. */
+    private Vec3 findPhaseExit(ServerLevel server, Direction toward) {
+        BlockPos start = blockPosition();
+        int limit = Math.min(server.getMaxBuildHeight() - 2, start.getY() + PHASE_HEIGHT);
+        for (int y = start.getY() + 1; y <= limit; y++) {
+            for (int side = 0; side < (toward == null ? 1 : 2); side++) {
+                BlockPos candidate = new BlockPos(start.getX(), y, start.getZ());
+                if (side != 0) candidate = candidate.relative(toward);
+                Vec3 feet = Vec3.atBottomCenterOf(candidate);
+                if (phaseDestinationSafe(server, feet, true)
+                        && ThirstyTerrain.movementAllowed(server, this, feet.subtract(position()))) return feet;
+            }
+        }
+        return null;
+    }
+
+    private boolean phaseDestinationSafe(ServerLevel server, Vec3 feet, boolean support) {
+        BlockPos at = BlockPos.containing(feet);
+        if (!ThirstyTerrain.allowed(server, at)
+                || !ThirstyTerrain.space(server, ThirstyTerrain.body(feet))) return false;
+        return !support || ThirstyTerrain.supported(server, at);
+    }
+
+    private boolean beginPhaseAscent(ServerLevel server, Direction toward) {
+        Vec3 exit = findPhaseExit(server, toward);
+        if (exit == null) return false;
+        phaseOrigin = position();
+        phaseExit = exit;
+        phaseRetryAt = 0;
+        climb = null;
+        hop = null;
+        wallDirection = null;
+        ignoreLeaves = false;
+        begin(Action.PHASE_ASCENT, Clip.CLIMB, server.getGameTime(), 0);
+        step = Vec3.ZERO;
+        return true;
+    }
+
+    private void phaseAscentStep(ServerLevel server, long now) {
+        halt();
+        setDeltaMovement(Vec3.ZERO);
+        ignoreLeaves = false;
+        play(Clip.CLIMB);
+        step = Vec3.ZERO;
+        if (phaseExit == null || phaseOrigin == null) {
+            release();
+            return;
+        }
+        // Wait for unloaded chunks rather than requesting them or losing the
+        // saved escape. If construction changes the destination, seek an exit
+        // again or reverse to the original free position.
+        if (!LoadedFaunaTerrain.loaded(server, ThirstyTerrain.body(phaseExit), 2)) return;
+        boolean returning = phaseExit.equals(phaseOrigin);
+        if (!phaseDestinationSafe(server, phaseExit, !returning)) {
+            if (now < phaseRetryAt) return;
+            phaseRetryAt = now + 12;
+            Vec3 exit = findPhaseExit(server, null);
+            if (exit != null && exit.distanceToSqr(phaseOrigin) <= (PHASE_HEIGHT + 3) * (PHASE_HEIGHT + 3)) {
+                phaseExit = exit;
+            } else if (phaseDestinationSafe(server, phaseOrigin, false)) {
+                phaseExit = phaseOrigin;
+            }
+            return;
+        }
+        Vec3 delta = phaseExit.subtract(position());
+        if (delta.lengthSqr() <= .000001) {
+            // No noclip flag remains on the entity, and the full body has
+            // been checked with ordinary block collision before resuming AI.
+            finishPhaseAscent(server);
+            return;
+        }
+        step = new Vec3(Mth.clamp(delta.x, -.12, .12), Mth.clamp(delta.y, -CLIMB_SPEED, CLIMB_SPEED),
+                Mth.clamp(delta.z, -.12, .12));
+    }
+
+    private void movePhaseStep(ServerLevel server) {
+        if (step == null || step.lengthSqr() < .0000001) return;
+        if (!ThirstyTerrain.movementAllowed(server, this, step)) return;
+        // Scope vanilla's noPhysics to this one physical move, not the whole
+        // entity or combat. Normal block queries still see solid geometry.
+        noPhysics = true;
+        try {
+            super.move(MoverType.SELF, step);
+        } finally {
+            noPhysics = false;
+            setDeltaMovement(Vec3.ZERO);
+        }
+    }
+
+    private void finishPhaseAscent(ServerLevel server) {
+        phaseExit = null;
+        phaseOrigin = null;
+        noPhysics = false;
+        wallRetryAt = server.getGameTime() + 12;
+        pathAt = 0;
+        terrainAt = 0;
+        release();
+        step = Vec3.ZERO;
+        play(ThirstyTerrain.overLeaves(server, this) ? Clip.PERCH_IDLE : Clip.IDLE);
     }
 
     private void stopWallClimb(ServerLevel server) {
@@ -934,6 +1088,7 @@ public final class ThirstyEntity extends Monster {
         halt();
         setDeltaMovement(Vec3.ZERO);
         this.action = action;
+        blockedAscentTicks = 0;
         this.actionUntil = now + duration;
         if (onGround()) step = new Vec3(0, -.015, 0);
         play(clip);
@@ -957,6 +1112,7 @@ public final class ThirstyEntity extends Monster {
 
     private void release() {
         action = Action.FREE;
+        blockedAscentTicks = 0;
         ignoreLeaves = false;
         step = null;
         climb = null;
