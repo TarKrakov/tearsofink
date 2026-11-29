@@ -3,11 +3,13 @@ package com.tarkrakov.tearsofink.client.entity;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.client.fog.InkFog;
 import com.tarkrakov.tearsofink.entity.ModMobs;
 import com.tarkrakov.tearsofink.entity.ThirstyEntity;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -18,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 public final class ThirstyRenderer extends MobRenderer<ThirstyEntity, ThirstyModel> {
     private static final ResourceLocation TEXTURE = TearsOfInk.id("textures/entity/thirsty_texture.png");
     private static final ResourceLocation MASK = TearsOfInk.id("textures/entity/thirsty_eyes.png");
+    private static final RenderType NORMAL_EYES = RenderType.eyes(MASK);
 
     public static void register() {
         CoreShaderRegistrationCallback.EVENT.register(context ->
@@ -31,7 +34,8 @@ public final class ThirstyRenderer extends MobRenderer<ThirstyEntity, ThirstyMod
         super(context, new ThirstyModel(context.bakeLayer(ThirstyModel.LAYER)), .34f);
         addLayer(new EyesLayer<>(this) {
             @Override public RenderType renderType() {
-                return EyeRenderType.LAYER;
+                return InkFog.shouldApply(Minecraft.getInstance().gameRenderer.getMainCamera())
+                        ? EyeRenderType.LAYER : NORMAL_EYES;
             }
         });
     }

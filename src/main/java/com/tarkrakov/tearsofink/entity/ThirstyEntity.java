@@ -226,7 +226,8 @@ public final class ThirstyEntity extends Monster {
         long alarm = pack.screamAt(getUUID());
         if (now >= alarm && answeredAt != alarm) {
             answeredAt = alarm;
-            playSound(ModSounds.THIRSTY_SCREAM, 1.55f, .93f + random.nextFloat() * .14f);
+            float volume = alarm == pack.alarmAt ? .90f : .48f;
+            playSound(ModSounds.THIRSTY_SCREAM, volume, .94f + random.nextFloat() * .12f);
             if (action == Action.FREE || action == Action.JUMP_START || action == Action.LAND) {
                 begin(Action.SCREAM, Clip.SCREAM, now, Clip.SCREAM.ticks);
             }
@@ -265,8 +266,9 @@ public final class ThirstyEntity extends Monster {
 
         if (now >= voiceAt) {
             voiceAt = now + 120 + random.nextInt(160);
-            playSound(random.nextBoolean() ? ModSounds.THIRSTY_RASP : ModSounds.THIRSTY_WHISTLE,
-                    .43f, .88f + random.nextFloat() * .24f);
+            boolean rasp = random.nextBoolean();
+            playSound(rasp ? ModSounds.THIRSTY_RASP : ModSounds.THIRSTY_WHISTLE,
+                    rasp ? .38f : .32f, .90f + random.nextFloat() * .20f);
         }
         if (pack.round != null) {
             idle(server);

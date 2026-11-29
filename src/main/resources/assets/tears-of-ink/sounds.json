@@ -590,7 +590,28 @@
       }
     ]
   },
-  "thirsty_rasp": {"subtitle":"subtitles.tears-of-ink.thirsty_rasp","sounds":[{"name":"minecraft:entity.husk.ambient","type":"event"}]},
-  "thirsty_whistle": {"subtitle":"subtitles.tears-of-ink.thirsty_whistle","sounds":[{"name":"minecraft:entity.bat.ambient","type":"event"}]},
-  "thirsty_scream": {"subtitle":"subtitles.tears-of-ink.thirsty_scream","sounds":[{"name":"minecraft:entity.fox.screech","type":"event"}]}
+  "thirsty_rasp": {
+    "subtitle": "subtitles.tears-of-ink.thirsty_rasp",
+    "sounds": [
+      {"name": "tears-of-ink:thirsty_rasp_01", "attenuation_distance": 20},
+      {"name": "tears-of-ink:thirsty_rasp_02", "attenuation_distance": 20},
+      {"name": "tears-of-ink:thirsty_rasp_03", "attenuation_distance": 20}
+    ]
+  },
+  "thirsty_whistle": {
+    "subtitle": "subtitles.tears-of-ink.thirsty_whistle",
+    "sounds": [
+      {"name": "tears-of-ink:thirsty_whistle_01", "attenuation_distance": 24},
+      {"name": "tears-of-ink:thirsty_whistle_02", "attenuation_distance": 24},
+      {"name": "tears-of-ink:thirsty_whistle_03", "attenuation_distance": 24}
+    ]
+  },
+  "thirsty_scream": {
+    "subtitle": "subtitles.tears-of-ink.thirsty_scream",
+    "sounds": [
+      {"name": "tears-of-ink:thirsty_scream_01", "attenuation_distance": 40},
+      {"name": "tears-of-ink:thirsty_scream_02", "attenuation_distance": 40},
+      {"name": "tears-of-ink:thirsty_scream_03", "attenuation_distance": 40}
+    ]
+  }
 }
