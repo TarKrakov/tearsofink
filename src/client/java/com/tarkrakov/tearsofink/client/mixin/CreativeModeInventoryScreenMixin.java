@@ -5,7 +5,7 @@ import com.tarkrakov.tearsofink.prologue.PersonalSlots;
 import com.tarkrakov.tearsofink.prologue.PrologueItems;
 import com.tarkrakov.tearsofink.weapon.combat.WeaponLoadouts;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
@@ -26,10 +26,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Creative's player inventory tab wraps the real InventoryMenu slots, but
  * vanilla assigns its own coordinates to every wrapper, including extra slots. */
 @Mixin(CreativeModeInventoryScreen.class)
-public abstract class CreativeModeInventoryScreenMixin extends AbstractContainerScreen<AbstractContainerMenu>
+public abstract class CreativeModeInventoryScreenMixin extends EffectRenderingInventoryScreen<AbstractContainerMenu>
         implements PersonalPanelBounds {
     @Shadow public abstract boolean isInventoryOpen();
     @Shadow private Slot destroyItemSlot;
+    @Shadow private boolean hasClickedOutside;
 
     protected CreativeModeInventoryScreenMixin(AbstractContainerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -113,7 +114,10 @@ public abstract class CreativeModeInventoryScreenMixin extends AbstractContainer
     private void tearsofink$keepPanelInside(double x, double y, int left, int top, int button,
                                           CallbackInfoReturnable<Boolean> cir) {
         if (tearsofink$inside(tearsofink$personalPanelBounds(), x, y)
-                || tearsofink$inside(tearsofink$loadoutPanelBounds(), x, y)) cir.setReturnValue(false);
+                || tearsofink$inside(tearsofink$loadoutPanelBounds(), x, y)) {
+            hasClickedOutside = false;
+            cir.setReturnValue(false);
+        }
     }
 
     @Inject(method = "slotClicked", at = @At("HEAD"), cancellable = true)
