@@ -25,6 +25,7 @@ import mezz.jei.api.registration.IRecipeTransferRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -97,6 +98,16 @@ public class TearsOfInkJei implements IModPlugin {
 		registration.addGuiContainerHandler(InventoryScreen.class, new IGuiContainerHandler<InventoryScreen>() {
 			@Override
 			public List<Rect2i> getGuiExtraAreas(InventoryScreen screen) {
+				var bounds = (PersonalPanelBounds) screen;
+				var personal = bounds.tearsofink$personalPanelBounds();
+				var loadout = bounds.tearsofink$loadoutPanelBounds();
+				if (personal == null) return loadout == null ? List.of() : List.of(loadout);
+				return loadout == null ? List.of(personal) : List.of(personal, loadout);
+			}
+		});
+		registration.addGuiContainerHandler(CreativeModeInventoryScreen.class, new IGuiContainerHandler<CreativeModeInventoryScreen>() {
+			@Override
+			public List<Rect2i> getGuiExtraAreas(CreativeModeInventoryScreen screen) {
 				var bounds = (PersonalPanelBounds) screen;
 				var personal = bounds.tearsofink$personalPanelBounds();
 				var loadout = bounds.tearsofink$loadoutPanelBounds();

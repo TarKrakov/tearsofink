@@ -42,7 +42,8 @@
     "GearDamageMixin",
     "PlayerArmorMixin",
     "PlayerArmorMixin$EquippedArmor",
-    "InventoryMenuMixin"
+    "InventoryMenuMixin",
+    "CreativePersonalSlotsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

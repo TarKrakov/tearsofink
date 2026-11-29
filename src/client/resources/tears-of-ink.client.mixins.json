@@ -23,7 +23,9 @@
     "LivingEntityRendererMixin",
     "NoExperimentalWarningMixin",
     "InventoryScreenMixin",
-    "PistolElementAngleMixin"
+    "PistolElementAngleMixin",
+    "CreativeSlotPosition",
+    "CreativeModeInventoryScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

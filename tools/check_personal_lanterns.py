@@ -86,3 +86,25 @@ assert "tearsofink$loadoutPanelBounds() == null" in screen
 jei = (client / "jei/TearsOfInkJei.java").read_text()
 assert "loadout == null ? List.of() : List.of(loadout)" in jei
 print("Inventory panels are restricted to mod dimensions")
+
+# Creative's inventory tab must retain real slot wrappers but move their
+# coordinates out of the vanilla grid; the server validates creative updates.
+creative_screen = (client / "mixin/CreativeModeInventoryScreenMixin.java").read_text()
+creative_server = (src / "mixin/CreativePersonalSlotsMixin.java").read_text()
+creative_manifest = json.loads(Path("src/client/resources/tears-of-ink.client.mixins.json").read_text())
+assert {"CreativeSlotPosition", "CreativeModeInventoryScreenMixin"} <= set(creative_manifest["client"])
+assert "CreativePersonalSlotsMixin" in json.loads((root / "tears-of-ink.mixins.json").read_text())["mixins"]
+assert 'method = "selectTab"' in creative_screen and "isInventoryOpen()" in creative_screen
+assert "PersonalSlots.fullPanel(minecraft.player)" in creative_screen
+assert "position.tearsofink$setX(visible ? real.x : -10000)" in creative_screen
+assert "position.tearsofink$setY(visible ? real.y : -10000)" in creative_screen
+assert 'method = "hasClickedOutside"' in creative_screen and "destroyItemSlot && type == ClickType.QUICK_MOVE" in creative_screen
+assert "i < PersonalSlots.INVENTORY_MENU_START" in creative_screen
+assert "PersonalSlots.PANTHEON_KEY" in creative_screen
+assert 'method = "handleSetCreativeModeSlot"' in creative_server
+assert "PacketUtils.ensureRunningOnSameThread" in creative_server
+assert "!player.isCreative()" in creative_server and "player.containerMenu != inventory" in creative_server
+assert "!slot.mayPickup(player)" in creative_server and "!slot.mayPlace(stack)" in creative_server
+assert "stack.getCount() != 1" in creative_server
+assert "CreativeModeInventoryScreen.class" in jei
+print("Creative inventory wrapper positions and guarded extra-slot sync verified")
