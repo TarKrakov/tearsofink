@@ -111,6 +111,14 @@ jobs:
           java -cp /tmp/toi-jaber-test JaberPathTest
       - name: build
         run: ./gradlew build
+      - name: show Thirsty GameTest failure details
+        if: failure()
+        run: |
+          if [ -f build/thirsty-gametest.xml ]; then
+            cat build/thirsty-gametest.xml
+          else
+            echo "Thirsty GameTest report not generated."
+          fi
       - name: verify approved Orion V2 music inside the game JAR
         run: python3 tools/check_orion_music.py
       # The original Claude previewer validates the real model/pivot and can render

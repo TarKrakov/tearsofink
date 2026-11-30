@@ -18,6 +18,9 @@ import java.util.UUID;
 import static com.tarkrakov.tearsofink.entity.ThirstyRules.*;
 
 public final class ThirstyGameTests implements FabricGameTest {
+    // Reserve the actual fixture volume, rather than constructing eight-block arenas
+    // outside the tiny Fabric empty template (including the ascent clearance).
+    private static final String ARENA = "toi-thirsty-tests:arena";
     @GameTest(template = EMPTY_STRUCTURE)
     public void roundAndSpawnLimits(GameTestHelper test) {
         UUID first = UUID.randomUUID(), second = UUID.randomUUID(), third = UUID.randomUUID();
@@ -53,7 +56,7 @@ public final class ThirstyGameTests implements FabricGameTest {
         test.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 135)
+    @GameTest(template = ARENA, timeoutTicks = 135)
     public void pounceThroughLeavesAndLand(GameTestHelper test) {
         setupPounce(test);
         ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(1, 4, 3));
@@ -77,28 +80,34 @@ public final class ThirstyGameTests implements FabricGameTest {
         });
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 150)
+    @GameTest(template = ARENA, timeoutTicks = 150)
     public void solidWallStopsAnAirbornePounce(GameTestHelper test) {
         setupPounce(test);
         ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(1, 4, 3));
         Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 3));
         float health = prey.getHealth();
-        boolean[] wall = {false};
+        boolean[] wall = {false}, approached = {false};
+        double wallX = test.absolutePos(new BlockPos(4, 1, 3)).getX();
         test.onEachTick(() -> {
             if (!wall[0] && mob.clip() == ThirstyEntity.Clip.POUNCE_AIR) {
                 wall[0] = true;
                 for (int y = 1; y <= 7; y++) for (int z = 1; z <= 6; z++) test.setBlock(4, y, z, Blocks.STONE);
             }
-        });
-        test.runAtTickTime(115, () -> {
-            check(test, wall[0], "Pounce did not launch");
+            if (!wall[0]) return;
+            // Observe the actual interrupted flight and its landing, not a later
+            // retreat or legal climb. The whole body must stay before the wall.
             check(test, prey.getHealth() == health, "Pounce damaged a target behind solid stone");
-            check(test, mob.getX() < test.absolutePos(new BlockPos(4, 1, 3)).getX(), "Pounce crossed solid stone");
-            test.succeed();
+            check(test, mob.getBoundingBox().maxX <= wallX + .01, "Pounce crossed solid stone");
+            check(test, !mob.noPhysics && !mob.phasingUp(), "Pounce enabled emergency ascent noclip");
+            if (mob.getBoundingBox().maxX >= wallX - .12) approached[0] = true;
+            if (mob.clip() != ThirstyEntity.Clip.POUNCE_AIR && mob.onGround() && !mob.ignoresLeaves()) {
+                check(test, approached[0], "The interrupted pounce never reached the wall");
+                test.succeed();
+            }
         });
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 190)
+    @GameTest(template = ARENA, timeoutTicks = 190)
     public void sharedAlarmAndStaggeredLaunch(GameTestHelper test) {
         arena(test);
         Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 4));
@@ -111,17 +120,23 @@ public final class ThirstyGameTests implements FabricGameTest {
         UUID id = UUID.randomUUID();
         BlockPos home = test.absolutePos(new BlockPos(3, 1, 4));
         for (int i = 0; i < pack.length; i++) {
-            Vec3 at = Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(1, 1, i + 3)));
+            Vec3 at = Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(3, 1, i + 3)));
             ThirstyEntity member = ModMobs.THIRSTY.create(test.getLevel());
             member.moveTo(at);
             member.bind(id, home, false);
             test.getLevel().addFreshEntity(member);
             pack[i] = member;
         }
+        // All members are in their shared open-ground staging area before the
+        // staggered scan. A random pre-alarm stroll must not turn this test into
+        // an unrelated wall-climbing scenario.
+        var group = ThirstyPacks.of(test.getLevel()).get(id);
+        check(test, group != null && group.members.size() == pack.length, "Pack membership was not registered");
+        group.destination = home;
         long[] screams = {-1, -1, -1}, starts = {-1, -1, -1};
         test.onEachTick(() -> {
             for (int i = 0; i < pack.length; i++) {
-                if (pack[i].clip() == ThirstyEntity.Clip.SCREAM) screams[i] = pack[i].clipStart();
+                if (pack[i].clip() == ThirstyEntity.Clip.SCREAM && screams[i] < 0) screams[i] = pack[i].clipStart();
                 if (pack[i].clip() == ThirstyEntity.Clip.POUNCE_AIR && starts[i] < 0) starts[i] = pack[i].clipStart();
             }
         });
@@ -130,6 +145,7 @@ public final class ThirstyGameTests implements FabricGameTest {
             java.util.Arrays.sort(order);
             long lastScream = Math.max(screams[0], Math.max(screams[1], screams[2]));
             check(test, screams[0] >= 0 && screams[1] >= 0 && screams[2] >= 0, "A pack member did not answer");
+            check(test, order[0] >= 0, "Not every pack member launched: " + java.util.Arrays.toString(starts));
             check(test, order[0] >= lastScream + ThirstyEntity.Clip.SCREAM.ticks,
                     "A member attacked before the pack's signal ended");
             check(test, order[1] - order[0] >= STAGGER && order[2] - order[1] >= STAGGER,
@@ -137,7 +153,7 @@ public final class ThirstyGameTests implements FabricGameTest {
         });
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 140)
+    @GameTest(template = ARENA, timeoutTicks = 140)
     public void climbAndHopBetweenCrowns(GameTestHelper test) {
         arena(test);
         // The empty template can be embedded under the test world's original terrain.
@@ -173,7 +189,7 @@ public final class ThirstyGameTests implements FabricGameTest {
         });
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 160)
+    @GameTest(template = ARENA, timeoutTicks = 160)
     public void climbSolidWallWithoutPhasing(GameTestHelper test) {
         arena(test);
         for (int y = 1; y <= 5; y++) for (int z = 2; z <= 5; z++) test.setBlock(4, y, z, Blocks.STONE);
@@ -197,7 +213,7 @@ public final class ThirstyGameTests implements FabricGameTest {
         });
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 220)
+    @GameTest(template = ARENA, timeoutTicks = 220)
     public void blockedAscentPhasesThroughOverhang(GameTestHelper test) {
         arena(test);
         for (int z = 2; z <= 5; z++) {
@@ -257,8 +273,9 @@ public final class ThirstyGameTests implements FabricGameTest {
     private static void arena(GameTestHelper test) {
         for (int x = 0; x < 8; x++) for (int z = 0; z < 8; z++) {
             test.setBlock(x, 0, z, Blocks.STONE);
-            if (x == 0 || x == 7 || z == 0 || z == 7) {
-                for (int y = 1; y <= 7; y++) test.setBlock(x, y, z, Blocks.STONE);
+            boolean edge = x == 0 || x == 7 || z == 0 || z == 7;
+            for (int y = 1; y <= 20; y++) {
+                test.setBlock(x, y, z, edge && y <= 7 ? Blocks.STONE : Blocks.AIR);
             }
         }
     }
