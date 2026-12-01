@@ -47,6 +47,14 @@ final class BerengarCombat {
         };
     }
 
+    static float ruptureRate(int stage) {
+        return switch (stage) {
+            case 2 -> RUPTURE_SECOND_RATE;
+            case 3 -> RUPTURE_THIRD_RATE;
+            default -> COMBAT_RATE;
+        };
+    }
+
     static int jumpTicks(double length) {
         return Math.clamp((int) Math.ceil(length / LEAP_MAX_STEP), LEAP_MIN_TICKS, LEAP_MAX_TICKS);
     }
@@ -68,6 +76,9 @@ final class BerengarCombat {
             case LEAP -> retreat > .13 ? 9 : 3;
             case DASH -> retreat > .11 && distance < 12 ? 9 : 2;
             case INK_SERIES -> distance > 10 ? 7 : 2;
+            case RUPTURE_TRIO -> distance <= RUPTURE_RADIUS ? 7 : 3;
+            case DOUBLE_PURSUIT -> retreat > .09 ? 9 : 5;
+            case INK_VOLLEY -> distance >= 12 ? 10 : 4;
         };
         return move.weight + context + (int)Math.min(11, ticksSinceUse / 12)
                 - 2 * Math.min(timesUsed, 6);
@@ -83,6 +94,10 @@ final class BerengarCombat {
 
     static double inkMinimumTravel(boolean closeSeries) {
         return closeSeries ? MELEE_REACH - INK_ORIGIN_OFFSET : 0;
+    }
+
+    static double inkWidth(int kind, double progress) {
+        return 1.6 * INK_STROKE_SCALE * (.76 + .30 * progress) * (kind == 2 ? 1.14 : .94);
     }
 
     static boolean frontContact(double distance, double speed, double width, double height,

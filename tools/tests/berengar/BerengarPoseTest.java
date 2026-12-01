@@ -1,5 +1,8 @@
 package com.tarkrakov.tearsofink.entity.berengar;
 
+import static com.tarkrakov.tearsofink.entity.berengar.BerengarTuning.*;
+
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -11,6 +14,7 @@ public final class BerengarPoseTest {
         combat();
         secondPass();
         inkPressure();
+        specialCombos();
         renderingAcrossPackets();
         require(BerengarExport.CLIPS.size() == 16, "clip count");
         for (var clip : BerengarExport.CLIPS.values()) {
@@ -158,6 +162,41 @@ public final class BerengarPoseTest {
         require(BerengarTuning.HOOK_DAMAGE + BerengarTuning.HOOK_INK_DAMAGE
                 + 2 * BerengarTuning.SLASH_DAMAGE + BerengarTuning.DOUBLE_DAMAGE < 32,
                 "captured chain base damage ceiling");
+    }
+
+    private static void specialCombos() {
+        require(Move.RUPTURE_TRIO.availableInPhase(false)
+                && Move.RUPTURE_TRIO.steps.equals(List.of(Move.RUPTURE, Move.RUPTURE, Move.RUPTURE)),
+                "three Ruptures in either phase");
+        require(!Move.DOUBLE_PURSUIT.availableInPhase(false) && Move.DOUBLE_PURSUIT.availableInPhase(true)
+                && Move.DOUBLE_PURSUIT.steps.equals(List.of(Move.DASH, Move.HOOK, Move.SERIES,
+                        Move.DASH, Move.HOOK, Move.SERIES)),
+                "two complete pursuit passes in phase two");
+        require(!Move.INK_VOLLEY.availableInPhase(false) && Move.INK_VOLLEY.availableInPhase(true)
+                && Move.INK_VOLLEY.steps.equals(List.of(Move.INK_SERIES, Move.INK_SERIES, Move.INK_SERIES)),
+                "three ranged cycles in phase two");
+        for (Move combo : List.of(Move.RUPTURE_TRIO, Move.DOUBLE_PURSUIT, Move.INK_VOLLEY))
+            require(combo.fits(0) && !combo.fits(1), "special move can only open a chain: " + combo);
+
+        int previousImpact = Integer.MAX_VALUE;
+        for (int stage = 1; stage <= 3; stage++) {
+            float rate = BerengarCombat.ruptureRate(stage);
+            int impact = (int) Math.ceil(RUPTURE_IMPACT * 20 / rate);
+            require(impact >= 18 && previousImpact - impact >= 3, "faster, telegraphed Rupture " + stage);
+            require((RUPTURE_TRIO_LINK - RUPTURE_IMPACT) * 20 / rate >= 6, "recovery after impact");
+            previousImpact = impact;
+        }
+        require(BerengarCombat.slash(1).close() < PURSUIT_CUTS_END && PURSUIT_CUTS_END < 1.50f,
+                "pursuit cuts end after the second contact and before the double starts");
+        require(2 * PURSUIT_CUT_DAMAGE + HOOK_DAMAGE + HOOK_INK_DAMAGE < 20 && VOLLEY_DAMAGE * 3 < 20,
+                "individual special cycles leave a full-health player room to recover");
+        require((PURSUIT_RESET_TICKS - 1) * PURSUIT_RESET_SPEED >= DASH_MINIMUM - PULL_RANGE
+                && DASH_MINIMUM - DASH_STOP_DISTANCE >= DASH_MIN_TRAVEL, "pursuit can make room within the reset limit");
+        require(Math.abs(BerengarCombat.inkWidth(2, 1) / (1.6 * 1.06 * 1.14) - 1.35) < .001
+                && Math.abs(INK_HEIGHT / 1.75 - 1.35) < .001 && Math.abs(SLASH_SIZE / 3.2f - 1.35) < .001,
+                "stroke visual and hitbox grow together");
+        require(Math.abs(DASH_INK_RADIUS / 2.6f - 1.18) < .001 && EMPOWER_RADIUS == 6.5,
+                "ink burst size without touching the phase-transition radius");
     }
 
     private static void renderingAcrossPackets() {

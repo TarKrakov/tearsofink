@@ -5,6 +5,7 @@ import static com.tarkrakov.tearsofink.entity.berengar.BerengarTuning.*;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -61,11 +62,12 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private final List<Front> fronts = new ArrayList<>();
     private final List<Sword> swords = new ArrayList<>();
     private final Map<UUID, Long> lastWaveHit = new HashMap<>();
+    private final Set<UUID> volleyTargets = new HashSet<>();
 
     private BerengarEncounter encounter;
     private ServerPlayer target;
     private ServerPlayer ruptureVictim;
-    private Move move, lastMove, lastOpener;
+    private Move move, lastMove, lastOpener, combo;
     private int chain, tickInClip, jumpTick, jumpTicks;
     private int pullRemaining, seriesHits, landedSlashes;
     private double dashTravel;
@@ -76,7 +78,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private boolean capturedSeries, dashStopped, leapStruck;
     private String decision = "waiting";
     private long startedChain;
-    private long readyAt, repathAt, lastDetour;
+    private long readyAt, repathAt, lastDetour, nextComboAt;
     private Path detour;
     private String clip = "idle", previousClip = "idle";
     private float oldSeconds, previousSeconds, elapsed, clipOffset;
@@ -90,7 +92,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
 
     private record Motion(Vec3 position, Vec3 step, Vec3 velocity) {}
     private record InkBurst(Vec3 origin, float radius, long start) {}
-    private record Front(Vec3 origin, Vec3 direction, int kind, long start, double range,
+    private record Front(Vec3 origin, Vec3 direction, int kind, long start, long cast, double range,
                          double minimumAlong, float damage, Set<UUID> hits) {}
     private record Sword(Vec3 position, Vec3 previous, Vec3 velocity, Quaternionf rotation, Quaternionf previousRotation,
                          Vec3 axis, float spin, boolean landed, boolean left) {}
@@ -177,7 +179,9 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 + " / t=" + tickInClip + " / fronts=" + fronts.size() + " / swords=" + swords.size()
                 + " / landed=" + swords.stream().filter(Sword::landed).count()
                 + " / move=" + move + " / decisions=" + uses + " / dash=" + String.format(java.util.Locale.ROOT, "%.2f", dashTravel)
-                + " / seriesHits=" + seriesHits + " / strokeMask=" + landedSlashes + " / " + decision;
+                + " / seriesHits=" + seriesHits + " / strokeMask=" + landedSlashes
+                + " / combo=" + combo + " / target=" + (target == null ? "-" : target.getScoreboardName())
+                + " / " + decision;
     }
 
     @Override public void beginFinale() {
@@ -248,7 +252,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private void advance(ServerLevel server, List<ServerPlayer> players, float time) {
-        if (move != null && !players.contains(target) && !clip.equals("leap_loop")
+        if (move != null && combo != Move.INK_VOLLEY && !players.contains(target) && !clip.equals("leap_loop")
                 && !clip.equals("leap_land")) {
             pause("target left");
             return;
@@ -307,6 +311,10 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             }
             case "rupture" -> rupture(server, players, time);
             case "dash" -> dash(server, players, time);
+            case "walk" -> {
+                if (combo == Move.DOUBLE_PURSUIT && move == Move.SERIES) pursuitReset();
+                else think(players, time);
+            }
             default -> think(players, time);
         }
     }
@@ -314,7 +322,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private void think(List<ServerPlayer> players, float time) {
         long now = level().getGameTime();
         if (now >= repathAt || !players.contains(target)) {
-            target = players.stream().min(java.util.Comparator.comparingDouble(player ->
+            target = players.stream().min(Comparator.comparingDouble(player ->
                     distanceTo(player) - Math.min(6, threat.getOrDefault(player.getUUID(), 0f) * .065)
                             + (hasLineOfSight(player) ? 0 : 9))).orElse(null);
             threat.replaceAll((id, damage) -> damage * .82f);
@@ -328,7 +336,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             if (choice != null) {
                 chain = 0;
                 startedChain = now;
-                start(choice, "range " + (int) distance);
+                beginOpener(choice, now, "range " + (int) distance);
                 return;
             }
         }
@@ -390,7 +398,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private boolean available(Move candidate, double distance, long now) {
-        return candidate.inRange(distance) && (phaseTwo || candidate != Move.INK_SERIES)
+        return candidate.inRange(distance) && candidate.availableInPhase(phaseTwo)
+                && (candidate.steps.isEmpty() || now >= nextComboAt)
                 && ready.getOrDefault(candidate, 0L) <= now && candidate.fits(chain);
     }
 
@@ -399,23 +408,43 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 && available(next, distanceTo(target), level().getGameTime());
     }
 
+    private void beginOpener(Move choice, long now, String reason) {
+        lastOpener = choice;
+        if (choice.steps.isEmpty()) {
+            start(choice, reason);
+            return;
+        }
+        combo = choice;
+        remember(choice, now);
+        if (combo == Move.INK_VOLLEY) volleyTargets.add(target.getUUID());
+        continueCombo(reason);
+    }
+
+    private void continueCombo(String reason) {
+        if (chain < combo.steps.size()) start(combo.steps.get(chain), reason);
+        else pause(reason);
+    }
+
+    private void remember(Move technique, long now) {
+        usedAt.put(technique, now);
+        uses.merge(technique, 1, Integer::sum);
+        ready.put(technique, now + (phaseTwo ? technique.secondCooldown : technique.firstCooldown));
+    }
+
     private void start(Move next, String reason) {
-        long now = level().getGameTime();
-        usedAt.put(next, now);
-        uses.merge(next, 1, Integer::sum);
-        if (chain == 0) lastOpener = next;
+        remember(next, level().getGameTime());
         capturedSeries = next == Move.SERIES && move == Move.HOOK;
         if (move != null) lastMove = move;
         move = next;
         chain++;
         detour = null;
-        ready.put(next, now + (phaseTwo ? next.secondCooldown : next.firstCooldown));
         decision = reason;
         if (target != null) face(target.position());
         TearsOfInk.LOGGER.debug("Berengar {} chose {} (chain {}, phase {}): {}", getUUID(), next, chain, phaseTwo ? 2 : 1, reason);
         switch (next) {
             case SERIES, INK_SERIES -> {
                 seriesHits = landedSlashes = 0;
+                slashDirection = aim;
                 play("series");
             }
             case HOOK -> { hooked = false; play("hook"); }
@@ -431,6 +460,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 leapStruck = false;
                 play("leap_start");
             }
+            default -> throw new IllegalArgumentException("Expected a Berengar technique, got " + next);
         }
     }
 
@@ -442,10 +472,13 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         if (move != null) lastMove = move;
         int recovery = intro || clip.equals("empower")
                 ? (intro ? 28 : 16) + (chain >= 3 ? LONG_CHAIN_PAUSE : 0)
-                : BerengarCombat.recoveryTicks(phaseTwo, chain);
+                : BerengarCombat.recoveryTicks(phaseTwo, chain) + (combo == null ? 0 : SPECIAL_CHAIN_RECOVERY);
         if (chain > 0) TearsOfInk.LOGGER.debug("Berengar chain ended: {} moves, {} ticks, {}", chain,
                 level().getGameTime() - startedChain, reason);
         move = null;
+        if (combo != null) nextComboAt = level().getGameTime() + SPECIAL_CHAIN_REST;
+        combo = null;
+        volleyTargets.clear();
         chain = 0;
         decision = reason;
         readyAt = level().getGameTime() + recovery;
@@ -473,7 +506,12 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             return tickInClip <= opener ? tickInClip * CAPTURE_OPENER_RATE / 20
                     : SLASH_OPEN + (tickInClip - opener) * SERIES_RATE / 20;
         }
-        return clipOffset + tickInClip * BerengarCombat.clipRate(clip, intro, rangedSeries(), false, 0) / 20;
+        return clipOffset + tickInClip * clipRate(0) / 20;
+    }
+
+    private float clipRate(float time) {
+        return clip.equals("rupture") && combo == Move.RUPTURE_TRIO ? BerengarCombat.ruptureRate(chain)
+                : BerengarCombat.clipRate(clip, intro, rangedSeries(), capturedSeries, time);
     }
 
     private void sampleMotion(List<ServerPlayer> players) {
@@ -513,7 +551,9 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private void series(List<ServerPlayer> players, float time) {
-        for (int strike = 0; strike < 3; strike++) {
+        boolean pursuit = combo == Move.DOUBLE_PURSUIT;
+        boolean volley = combo == Move.INK_VOLLEY;
+        for (int strike = 0; strike < (pursuit ? 2 : 3); strike++) {
             float offset = .75f * strike;
             var window = BerengarCombat.slash(strike);
             if (time < offset || oldSeconds >= window.close()) continue;
@@ -536,12 +576,22 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             if (phaseTwo && crossed(time, window.open())) {
                 boolean closeSeries = !rangedSeries();
                 Vec3 origin = position().add(slashDirection.scale(INK_ORIGIN_OFFSET)).add(0, 1.65, 0);
-                fronts.add(new Front(origin, slashDirection, strike, level().getGameTime(),
+                fronts.add(new Front(origin, slashDirection, strike, level().getGameTime(), sequence,
                         closeSeries ? CLOSE_INK_RANGE : INK_RANGE, BerengarCombat.inkMinimumTravel(closeSeries),
-                        closeSeries ? CLOSE_INK_DAMAGE : INK_DAMAGE, contacts.get(strike)));
+                        volley ? VOLLEY_DAMAGE : closeSeries ? CLOSE_INK_DAMAGE : INK_DAMAGE, contacts.get(strike)));
                 sound("ink_launch", origin);
             }
-            if (window.spans(oldSeconds, time)) blades(players, time, window, strike, false);
+            if (!volley && window.spans(oldSeconds, time)) blades(players, time, window, strike, false);
+        }
+        if (pursuit) {
+            if (time >= PURSUIT_CUTS_END) {
+                if (chain == combo.steps.size()) pause("double pursuit complete");
+                else {
+                    play("walk");
+                    sound("step", position());
+                }
+            }
+            return;
         }
         // Exit before the double only from an independent series with a viable rupture.
         if (phaseTwo && !capturedSeries && move == Move.SERIES && chain == 1
@@ -550,9 +600,43 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             return;
         }
         if (time < BerengarPose.SERIES_LENGTH) return;
-        if (rangedSeries() && canLink(Move.DASH, players) && retreat() > .06) {
+        if (volley) {
+            if (chain == combo.steps.size()) {
+                pause("ink volley complete");
+                return;
+            }
+            target = nextVolleyTarget(players);
+            if (target == null) {
+                pause("ink volley lost targets");
+                return;
+            }
+            volleyTargets.add(target.getUUID());
+            continueCombo("next volley cycle");
+        } else if (rangedSeries() && canLink(Move.DASH, players) && retreat() > .06) {
             start(Move.DASH, "target retreating from ink");
         } else pause("series complete");
+    }
+
+    private ServerPlayer nextVolleyTarget(List<ServerPlayer> players) {
+        return players.stream().filter(player -> distanceTo(player) <= INK_RANGE + INK_ORIGIN_OFFSET
+                        && hasLineOfSight(player))
+                .min(Comparator.<ServerPlayer>comparingInt(player -> {
+                    int rangePenalty = distanceTo(player) < INK_MINIMUM ? 3 : 0;
+                    int repeatPenalty = player == target ? 2 : volleyTargets.contains(player.getUUID()) ? 1 : 0;
+                    return rangePenalty + repeatPenalty;
+                }).thenComparingDouble(this::distanceTo)).orElse(null);
+    }
+
+    private void pursuitReset() {
+        if (!hasLineOfSight(target) || distanceTo(target) > DASH_REACH) {
+            pause("double pursuit lost its target");
+            return;
+        }
+        face(target.position());
+        if (distanceTo(target) >= DASH_MINIMUM) continueCombo("second pursuit dash");
+        else if (tickInClip >= PURSUIT_RESET_TICKS || !groundMove(aim.scale(-PURSUIT_RESET_SPEED))) {
+            pause("no room for second pursuit dash");
+        }
     }
 
     private void hook(ServerLevel server, List<ServerPlayer> players, float time) {
@@ -564,7 +648,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         if (hooked) {
             if (phaseTwo) inkSplash(server, players, target.position(), HOOK_INK_RADIUS, HOOK_INK_DAMAGE,
                     contacts.getFirst());
-            start(Move.SERIES, "hook captured");
+            if (combo == Move.DOUBLE_PURSUIT) continueCombo("pursuit hook captured");
+            else start(Move.SERIES, "hook captured");
         } else if (crossed(time, HOOK_CLOSE)) {
             if (phaseTwo) {
                 Vec3 at = position().add(aim.scale(PULL_RANGE));
@@ -591,7 +676,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 Matrix4f sword = new Matrix4f(body).mul(pose.transform(BLADES[blade]));
                 for (float[] cube : BerengarExport.CUTTING_BOXES[blade]) {
                     for (ServerPlayer player : players) {
-                        if (hit.contains(player.getUUID()) || (pull && hooked)) continue;
+                        if (hit.contains(player.getUUID()) || (pull && (hooked
+                                || (combo == Move.DOUBLE_PURSUIT && player != target)))) continue;
                         Motion motionSample = motion.get(player.getUUID());
                         Vec3 shift = motionSample == null ? Vec3.ZERO : motionSample.step.scale(progress - 1);
                         AABB box = player.getBoundingBox().move(shift).inflate(pull ? HOOK_TOLERANCE : SLASH_TOLERANCE);
@@ -599,6 +685,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                         if (contact == null || !clear(origin.add(0, 1.3, 0), contact)
                                 || !clear(origin.add(0, 1.3, 0), box.getCenter())) continue;
                         float damage = pull ? HOOK_DAMAGE + (phaseTwo ? HOOK_INK_DAMAGE : 0)
+                                : combo == Move.DOUBLE_PURSUIT ? PURSUIT_CUT_DAMAGE
                                 : strike == 2 ? DOUBLE_DAMAGE : SLASH_DAMAGE;
                         if (!strike(player, damage, hit, origin)) continue;
                         if (!pull) {
@@ -669,10 +756,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private void rupture(ServerLevel server, List<ServerPlayer> players, float time) {
-        if (time < .7f) {
-            if (target != null && players.contains(target)) face(target.position());
-            if (time >= .32f && time < .61f) groundMove(aim.scale(.125));
-        }
+        if (oldSeconds < RUPTURE_IMPACT) face(target.position());
+        if (time >= .32f && time < .61f) groundMove(aim.scale(.125));
         if (crossed(time, 1.33f)) sound(phaseTwo ? "roar_ink" : "roar", position());
         if (crossed(time, RUPTURE_IMPACT) && supported(getBoundingBox())) {
             sound("rupture_impact", position());
@@ -680,8 +765,13 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             ring(server, position(), RUPTURE_RADIUS, 55);
             sound("rupture_ring", position());
             Vec3 origin = position().add(0, .55, 0);
-            fronts.add(new Front(origin, aim, 3, server.getGameTime(), FRONT_RANGE, 0, FRONT_DAMAGE, new HashSet<>()));
+            fronts.add(new Front(origin, aim, 3, server.getGameTime(), sequence, FRONT_RANGE, 0, FRONT_DAMAGE, new HashSet<>()));
             sound("rupture_front", origin);
+        }
+        if (combo == Move.RUPTURE_TRIO) {
+            if (time >= RUPTURE_TRIO_LINK) continueCombo(chain == combo.steps.size()
+                    ? "rupture trio complete" : "next rupture");
+            return;
         }
         if (time >= RUPTURE_LINK && ruptureVictim != null && players.contains(ruptureVictim)) {
             target = ruptureVictim;
@@ -727,8 +817,12 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         if (time < DASH_END && !settled) return;
         if (phaseTwo) inkSplash(server, players, position(), DASH_INK_RADIUS,
                 dashTravel > 0 ? DASH_INK_DAMAGE : 0, contacts.getFirst());
-        if (dashTravel >= DASH_MIN_TRAVEL && canLink(Move.HOOK, players)) start(Move.HOOK, "dash reached hook range");
-        else pause("dash ended out of hook range");
+        boolean hookReach = combo == Move.DOUBLE_PURSUIT
+                ? Move.HOOK.inRange(distanceTo(target)) && hasLineOfSight(target)
+                : canLink(Move.HOOK, players);
+        if (dashTravel < DASH_MIN_TRAVEL || !hookReach) pause("dash ended out of hook range");
+        else if (combo == Move.DOUBLE_PURSUIT) continueCombo("pursuit dash reached hook range");
+        else start(Move.HOOK, "dash reached hook range");
     }
 
     private boolean lockCombatJump(List<ServerPlayer> players, float time) {
@@ -895,7 +989,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             Vec3 edge = front.origin.add(front.direction.scale(distance));
             Vec3 side = new Vec3(-front.direction.z, 0, front.direction.x);
             if (!clear(front.origin, edge)) return true;
-            double width = slam ? FRONT_WIDTH : slashWidth(front.kind, distance / range);
+            double width = slam ? FRONT_WIDTH : BerengarCombat.inkWidth(front.kind, distance / range);
             if (slam) {
                 for (int i = -3; i <= 3; i++) {
                     Vec3 point = edge.add(side.scale(width * i / 3));
@@ -907,23 +1001,20 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 Vec3 at = player.getBoundingBox().getCenter();
                 Vec3 offset = at.subtract(front.origin);
                 double along = offset.dot(front.direction);
-                if (along < front.minimumAlong || !BerengarCombat.frontContact(distance, speed, width, slam ? 1.15 : 1.75,
+                if (along < front.minimumAlong || !BerengarCombat.frontContact(distance, speed, width, slam ? 1.15 : INK_HEIGHT,
                         along, offset.dot(side), offset.y) || !clear(front.origin, at)) continue;
                 if (slam && now - lastWaveHit.getOrDefault(player.getUUID(), -100L) < 10) continue;
                 if (strike(player, front.damage, front.hits, edge.subtract(front.direction))) {
                     sound(slam ? "rupture_hit" : "ink_hit", at);
                     if (slam) {
+                        lastWaveHit.put(player.getUUID(), now);
                         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 45, 0), this);
-                        if (clip.equals("rupture") && ruptureVictim == null) ruptureVictim = player;
+                        if (clip.equals("rupture") && sequence == front.cast && ruptureVictim == null) ruptureVictim = player;
                     }
                 }
             }
             return false;
         });
-    }
-
-    private static double slashWidth(int kind, double progress) {
-        return 1.6 * (.76 + .30 * progress) * (kind == 2 ? 1.14 : .94);
     }
 
     private void ring(ServerLevel server, Vec3 origin, double radius, int count) {
@@ -1007,7 +1098,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         state.putString("previous", previousClip);
         state.putFloat("previousTime", previousSeconds);
         state.putFloat("time", clipTime());
-        state.putFloat("rate", BerengarCombat.clipRate(clip, intro, rangedSeries(), capturedSeries, clipTime()));
+        state.putFloat("rate", clipRate(clipTime()));
         state.putLong("sequence", sequence);
         state.putBoolean("phaseTwo", phaseTwo);
         entityData.set(STATE, state);
