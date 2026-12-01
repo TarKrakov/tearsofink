@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.entity.berengar;
 
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
 /** Samples the exported bind rig and animation channels in model units. */
@@ -79,6 +80,26 @@ public final class BerengarPose {
             parts.put(bone, previous.part(bone).blend(next.part(bone), weight));
         }
         return new BerengarPose(parts);
+    }
+
+    private static BerengarPose rawPose(String clip, float time) {
+        if (clip.equals("series")) return series(time);
+        BerengarPose pose = sample(clip, time);
+        float flight = switch (clip) {
+            case "leap_start" -> Mth.clamp((time - 1) / .15f, 0, 1);
+            case "leap_loop" -> 1;
+            case "leap_land" -> 1 - Mth.clamp(time / BerengarTuning.LEAP_IMPACT, 0, 1);
+            default -> 0;
+        };
+        return pose.offsetRootY(10 * flight);
+    }
+
+    static BerengarPose transition(String clip, float time, String before, float from) {
+        BerengarPose next = rawPose(clip, time);
+        if (clip.equals("hook_miss") && before.equals("hook") && time < BerengarTuning.HOOK_MISS_REJOIN + .13f)
+            return rawPose(before, from).blend(next, (time - BerengarTuning.HOOK_MISS_REJOIN) / .13f);
+        if (time >= .18f || clip.equals("leap_loop") || clip.equals("death")) return next;
+        return rawPose(before, from).blend(next, time / .18f);
     }
 
     public BerengarPose blend(BerengarPose next, float weight) {

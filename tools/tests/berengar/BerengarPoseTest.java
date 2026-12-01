@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.entity.berengar;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -10,6 +11,7 @@ public final class BerengarPoseTest {
         combat();
         secondPass();
         inkPressure();
+        renderingAcrossPackets();
         require(BerengarExport.CLIPS.size() == 16, "clip count");
         for (var clip : BerengarExport.CLIPS.values()) {
             for (var track : clip.tracks()) {
@@ -156,6 +158,64 @@ public final class BerengarPoseTest {
         require(BerengarTuning.HOOK_DAMAGE + BerengarTuning.HOOK_INK_DAMAGE
                 + 2 * BerengarTuning.SLASH_DAMAGE + BerengarTuning.DOUBLE_DAMAGE < 32,
                 "captured chain base damage ceiling");
+    }
+
+    private static void renderingAcrossPackets() {
+        var playback = new BerengarPlayback();
+        var effects = new CompoundTag();
+        var old = packet("hook", "dash", .8f, .65f, 4);
+        playback.advance(old, effects);
+        var outgoing = playback.frame();
+        Vector3f lastHook = position(outgoing.pose(1).transform("r_sword"));
+
+        var incoming = packet("series", "hook", .65f, .05f, 5);
+        var burst = new CompoundTag();
+        burst.putInt("burstAge", 0);
+        incoming.putBoolean("phaseTwo", true);
+        // Delivery before the entity tick used to select the new clip with the previous cursor.
+        var mixedPose = BerengarPose.transition(incoming.getString("clip"), outgoing.time(1), "hook", .65f);
+        require(lastHook.distance(position(mixedPose.transform("r_sword"))) > 8, "old mixed frame visibly jumps");
+        require(playback.frame() == outgoing && !outgoing.phaseTwo() && outgoing.effects() == effects,
+                "a packet available between ticks cannot change a render snapshot");
+
+        playback.advance(incoming, burst);
+        var series = playback.frame();
+        require(series.clip().equals("series") && series.time(0) == .05f && series.phaseTwo()
+                && series.effects() == burst, "clip, playhead and appearance change together");
+        for (String bone : BerengarExport.BONES.keySet())
+            require(outgoing.pose(1).part(bone).equals(series.pose(0).part(bone)),
+                    "incoming tick starts at the displayed pose of " + bone);
+
+        Vector3f settled = position(series.pose(1).transform("r_sword"));
+        playback.advance(packet("series", "hook", .65f, .1f, 5), burst);
+        require(settled.equals(position(playback.frame().pose(0).transform("r_sword"))),
+                "ordinary tracking resumes without a second jump");
+
+        var interrupted = playback.frame();
+        playback.advance(packet("rupture", "series", .15f, 0, 6), effects);
+        require(interrupted.pose(1).part("hand_r").equals(playback.frame().pose(0).part("hand_r")),
+                "switch during an active blend starts at the actual mixed pose");
+
+        var beforeGap = playback.frame();
+        playback.advance(packet("dash", "idle", .15f, .2f, 9), effects);
+        require(beforeGap.pose(1).part("main").equals(playback.frame().pose(0).part("main")),
+                "skipped transitions start from the last displayed pose");
+
+        var late = new BerengarPlayback();
+        late.advance(packet("death", "idle", .5f, 7.3f, 30), effects);
+        require(late.frame().pose(0).part("main").equals(BerengarPose.sample("death", 7.3f).part("main")),
+                "late tracking starts at the authoritative death pose");
+    }
+
+    private static CompoundTag packet(String clip, String previous, float previousTime, float time, long sequence) {
+        var tag = new CompoundTag();
+        tag.putString("clip", clip);
+        tag.putString("previous", previous);
+        tag.putFloat("previousTime", previousTime);
+        tag.putFloat("time", time);
+        tag.putLong("sequence", sequence);
+        tag.putFloat("rate", 2);
+        return tag;
     }
 
     private static AABB playerBox(Vec3 feet) {

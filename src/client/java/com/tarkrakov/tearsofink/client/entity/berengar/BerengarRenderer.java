@@ -35,7 +35,11 @@ public final class BerengarRenderer extends EntityRenderer<BerengarEntity> {
     public static LayerDefinition layer() { return BerengarModel.layer(); }
 
     @Override public ResourceLocation getTextureLocation(BerengarEntity boss) {
-        return boss.phaseTwo() ? BerengarPhaseTwoVisuals.PHASE_TWO_TEXTURE : BASE;
+        return texture(boss.phaseTwo());
+    }
+
+    private static ResourceLocation texture(boolean phaseTwo) {
+        return phaseTwo ? BerengarPhaseTwoVisuals.PHASE_TWO_TEXTURE : BASE;
     }
 
     @Override public boolean shouldRender(BerengarEntity boss, Frustum frustum, double x, double y, double z) {
@@ -45,19 +49,20 @@ public final class BerengarRenderer extends EntityRenderer<BerengarEntity> {
 
     @Override public void render(BerengarEntity boss, float yaw, float partial, PoseStack stack,
                                  MultiBufferSource buffers, int light) {
-        var effects = boss.visualEffects();
+        var frame = boss.visualFrame(partial);
+        var effects = frame.effects();
         var swords = effects.getList("swords", Tag.TAG_COMPOUND);
-        var texture = getTextureLocation(boss);
-        float time = boss.visualTime(partial);
-        float darken = boss.visualClip().equals("death") ? Mth.clamp((time - 6.62f) / 1.28f, 0, 1) : 0;
+        var texture = texture(frame.phaseTwo());
+        float time = frame.time();
+        float darken = frame.clip().equals("death") ? Mth.clamp((time - 6.62f) / 1.28f, 0, 1) : 0;
         int color = Mth.floor(Mth.lerp(darken, 255, 18));
-        int alpha = boss.visualClip().equals("death") ? Mth.floor(255 * Mth.clamp((8.65f - time) / .72f, 0, 1)) : 255;
+        int alpha = frame.clip().equals("death") ? Mth.floor(255 * Mth.clamp((8.65f - time) / .72f, 0, 1)) : 255;
         float scale = BerengarTuning.SCALE;
         stack.pushPose();
         stack.mulPose(Axis.YP.rotationDegrees(180 - Mth.rotLerp(partial, boss.yRotO, boss.getYRot())));
         stack.scale(-scale, -scale, scale);
         stack.translate(0, -1.5, 0);
-        model.apply(boss.visualPose(partial), !swords.isEmpty());
+        model.apply(frame.pose(), !swords.isEmpty());
         if (alpha > 0) model.root().render(stack, buffers.getBuffer(alpha == 255
                         ? RenderType.entityCutoutNoCull(texture) : RenderType.entityTranslucent(texture)),
                 light, OverlayTexture.NO_OVERLAY, alpha << 24 | color << 16 | color << 8 | color);

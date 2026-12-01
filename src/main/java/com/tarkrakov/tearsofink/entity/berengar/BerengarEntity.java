@@ -85,8 +85,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private Vec3 slashDirection = new Vec3(0, 0, 1);
     private long burstTick = Long.MIN_VALUE;
     private boolean fighting, intro, phaseTwo, pendingPhase, pendingLethal, inDamage, finaleComplete, finaleLanding, hooked;
-    private float clientPrevious, clientSeconds;
-    private long sequence, clientSequence = -1;
+    private final BerengarPlayback playback = new BerengarPlayback();
+    private long sequence;
 
     private record Motion(Vec3 position, Vec3 step, Vec3 velocity) {}
     private record InkBurst(Vec3 origin, float radius, long start) {}
@@ -115,44 +115,14 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         this.encounter = encounter;
     }
 
-    public String visualClip() {
-        var tag = entityData.get(STATE);
-        return tag.isEmpty() ? "idle" : tag.getString("clip");
+    public record VisualFrame(String clip, float time, BerengarPose pose, boolean phaseTwo, CompoundTag effects) {}
+
+    public VisualFrame visualFrame(float partial) {
+        BerengarPlayback.Frame frame = playback.frame();
+        return new VisualFrame(frame.clip(), frame.time(partial), frame.pose(partial), frame.phaseTwo(), frame.effects());
     }
 
-    public float visualTime(float partial) {
-        return Mth.lerp(partial, clientPrevious, clientSeconds);
-    }
-
-    public BerengarPose visualPose(float partial) {
-        var tag = entityData.get(STATE);
-        float time = visualTime(partial);
-        if (tag.isEmpty()) return BerengarPose.sample("idle", time);
-        return pose(visualClip(), time, tag.getString("previous"), tag.getFloat("previousTime"));
-    }
-
-    public boolean phaseTwo() { return entityData.get(STATE).getBoolean("phaseTwo"); }
-    public CompoundTag visualEffects() { return entityData.get(EFFECTS); }
-
-    private void updateClient() {
-        CompoundTag tag = entityData.get(STATE);
-        if (tag.isEmpty()) {
-            clientPrevious = clientSeconds;
-            clientSeconds += .05f;
-            return;
-        }
-        float serverTime = tag.getFloat("time");
-        long serial = tag.getLong("sequence");
-        if (serial != clientSequence) {
-            clientPrevious = clientSeconds = serverTime;
-            clientSequence = serial;
-        } else {
-            clientPrevious = clientSeconds;
-            float step = tag.contains("rate") ? tag.getFloat("rate") / 20 : .05f;
-            clientSeconds += Mth.clamp(step + (serverTime - clientSeconds) * .18f, .015f, step + .04f);
-            clientSeconds = Math.min(clientSeconds, Math.max(clientPrevious, serverTime + 2 * step));
-        }
-    }
+    public boolean phaseTwo() { return level().isClientSide ? playback.frame().phaseTwo() : phaseTwo; }
 
     @Override public void beginFight(int players) {
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(partyHealth(players));
@@ -238,7 +208,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     @Override public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel server)) {
-            updateClient();
+            playback.advance(entityData.get(STATE), entityData.get(EFFECTS));
             return;
         }
         if (finaleLanding) {
@@ -532,26 +502,6 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
 
     private boolean crossed(float time, float event) { return BerengarCombat.crossed(oldSeconds, time, event); }
 
-    private static BerengarPose rawPose(String clip, float time) {
-        if (clip.equals("series")) return BerengarPose.series(time);
-        BerengarPose pose = BerengarPose.sample(clip, time);
-        float flight = switch (clip) {
-            case "leap_start" -> Mth.clamp((time - 1) / .15f, 0, 1);
-            case "leap_loop" -> 1;
-            case "leap_land" -> 1 - Mth.clamp(time / LEAP_IMPACT, 0, 1);
-            default -> 0;
-        };
-        return pose.offsetRootY(10 * flight);
-    }
-
-    private static BerengarPose pose(String clip, float time, String before, float from) {
-        BerengarPose next = rawPose(clip, time);
-        if (clip.equals("hook_miss") && before.equals("hook") && time < HOOK_MISS_REJOIN + .13f)
-            return rawPose(before, from).blend(next, (time - HOOK_MISS_REJOIN) / .13f);
-        if (time >= .18f || clip.equals("leap_loop") || clip.equals("death")) return next;
-        return rawPose(before, from).blend(next, time / .18f);
-    }
-
     private void face(Vec3 position) {
         Vec3 direction = horizontal(position.subtract(position()));
         if (direction.lengthSqr() < 1e-6) return;
@@ -635,7 +585,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             float progress = Mth.clamp((at - oldSeconds) / Math.max(.001f, time - oldSeconds), 0, 1);
             Vec3 origin = sliceOrigin.lerp(position(), progress);
             Matrix4f body = BerengarBladeSweep.frame(origin, Mth.rotLerp(progress, sliceYaw, getYRot()));
-            BerengarPose pose = pose(clip, at, previousClip, previousSeconds);
+            BerengarPose pose = BerengarPose.transition(clip, at, previousClip, previousSeconds);
             for (int blade = 0; blade < BLADES.length; blade++) {
                 if (!pull && strike < 2 && strike != blade) continue;
                 Matrix4f sword = new Matrix4f(body).mul(pose.transform(BLADES[blade]));
@@ -710,7 +660,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private Matrix4f swordTransform(String bone, float time) {
         return new Matrix4f().rotateY((float) Math.toRadians(180 - getYRot()))
                 .scale(-SCALE / 16, -SCALE / 16, SCALE / 16).translate(0, -24, 0)
-                .mul(pose(clip, time, previousClip, previousSeconds).transform(bone));
+                .mul(BerengarPose.transition(clip, time, previousClip, previousSeconds).transform(bone));
     }
 
     private Vec3 transformPoint(Matrix4f matrix, float x, float y, float z) {
