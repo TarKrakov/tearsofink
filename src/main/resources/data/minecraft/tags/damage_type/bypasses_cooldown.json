@@ -1,6 +1,7 @@
 {
-	"replace": false,
-	"values": [
-		"tears-of-ink:bleeding"
-	]
+  "replace": false,
+  "values": [
+    "tears-of-ink:bleeding",
+    "tears-of-ink:berengar_strike"
+  ]
 }
