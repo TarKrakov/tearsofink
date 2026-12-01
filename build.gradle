@@ -173,3 +173,5 @@ processResources {
 }
 
 apply from: "gradle/thirsty.gradle"
+
+apply from: "gradle/berengar.gradle"

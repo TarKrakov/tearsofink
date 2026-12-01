@@ -1,0 +1,100 @@
+// Adapt the author exports at build time. The runtime pose sampler is shared
+// by the renderer and the dedicated server.
+def model = file('blockbench/world_boss_berengar.java')
+def animations = file('blockbench/world_boss_berengar.animation.json')
+def projectRig = file('blockbench/world_boss_berengar.bbmodel')
+def atlas = file('blockbench/berengar_texture.png')
+def commonOutput = layout.buildDirectory.dir('generated/berengar/common')
+def clientOutput = layout.buildDirectory.dir('generated/berengar/client')
+def exports = tasks.register('compileBerengarExports') {
+    inputs.files(model, animations, projectRig, atlas)
+    outputs.dirs(commonOutput, clientOutput)
+    doLast {
+        def source = model.getText('UTF-8')
+        def animation = new groovy.json.JsonSlurper().parse(animations)
+        def rig = new groovy.json.JsonSlurper().parse(projectRig)
+        def authorClips = rig.animations.collectEntries { [(it.name): it] }
+        def embeddedAtlas = rig.textures.find { it.name == atlas.name }?.source
+        if (!embeddedAtlas?.startsWith('data:image/png;base64,')
+                || !Arrays.equals(atlas.bytes, embeddedAtlas.split(',', 2)[1].decodeBase64()))
+            throw new GradleException('Berengar base atlas differs from the embedded Blockbench PNG')
+        def geometry = source =~ /(?s)public static LayerDefinition createBodyLayer\(\) \{.*?\n\t\}/
+        if (!geometry.find() || !(animation instanceof String))
+            throw new GradleException('Unexpected Berengar Blockbench export format')
+
+        def client = new File(clientOutput.get().asFile, 'com/tarkrakov/tearsofink/client/entity/berengar')
+        client.mkdirs()
+        new File(client, 'BerengarGeometry.java').setText('''package com.tarkrakov.tearsofink.client.entity.berengar;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.*;
+final class BerengarGeometry {
+''' + geometry.group() + '\n}\n', 'UTF-8')
+
+        def bones = [:]
+        (source =~ /(?s)PartDefinition (\w+) = (\w+)\.addOrReplaceChild\("[^"]+",.*?PartPose\.(offsetAndRotation|offset)\(([^)]+)\)\);/).each {
+            bones[it[1]] = [it[2], it[4] + (it[3] == 'offset' ? ',0,0,0' : '')]
+        }
+        def clips = []
+        def factories = []
+        (animation =~ /(?s)AnimationDefinition (\w+) = AnimationDefinition.Builder.withLength\(([^)]+)\)(\.looping\(\))?(.*?)\.build\(\);/).each { clip ->
+            def author = authorClips.remove(clip[1])
+            if (author == null || Float.parseFloat(clip[2]) != author.length.floatValue()
+                    || (clip[3] != null) != (author.loop == 'loop'))
+                throw new GradleException("Berengar clip does not match Blockbench: ${clip[1]}")
+            def tracks = []
+            (clip[4] =~ /(?s)\.addAnimation\("([^"]+)", new AnimationChannel\(AnimationChannel.Targets.(\w+),\s*(.*?)\n\s*\)\)/).each { channel ->
+                int axis = ['POSITION', 'ROTATION', 'SCALE'].indexOf(channel[2])
+                if (!bones.containsKey(channel[1]) || axis < 0)
+                    throw new GradleException("Unknown channel in Berengar export: ${channel[1]}/${channel[2]}")
+                def keys = (channel[3] =~ /new Keyframe\(([^,]+), KeyframeAnimations\.\w+\(([^)]+)\), AnimationChannel.Interpolations.(\w+)\)/).collect { frame ->
+                    if (!(frame[3] in ['LINEAR', 'CATMULLROM']))
+                        throw new GradleException("Unknown Berengar interpolation: ${frame[3]}")
+                    "{${frame[1]},${frame[2]},${frame[3] == 'CATMULLROM' ? 1 : 0}}"
+                }
+                if (!keys || keys.size() != channel[3].count('new Keyframe('))
+                    throw new GradleException("Invalid Berengar keys: ${clip[1]}/${channel[1]}")
+                tracks.add("new Track(\"${channel[1]}\", ${axis}, new float[][]{${keys.join(',')}})")
+            }
+            if (!tracks || tracks.size() != clip[4].count('.addAnimation('))
+                throw new GradleException("Invalid Berengar channels: ${clip[1]}")
+            factories.add("private static Track[] ${clip[1]}() { return new Track[]{\n${tracks.join(',\n')}\n}; }")
+            clips.add("Map.entry(\"${clip[1]}\", new Clip(${clip[2]}, ${clip[3] != null}, ${clip[1]}()))")
+        }
+        if (clips.size() != 16 || !authorClips.isEmpty()) throw new GradleException('Expected 16 Berengar clips')
+        def common = new File(commonOutput.get().asFile, 'com/tarkrakov/tearsofink/entity/berengar')
+        common.mkdirs()
+        def bind = bones.collect { name, bone ->
+            "Map.entry(\"${name}\", new Bone(\"${bone[0]}\", ${bone[1]}))"
+        }
+        new File(common, 'BerengarExport.java').setText('''package com.tarkrakov.tearsofink.entity.berengar;
+import java.util.Map;
+final class BerengarExport {
+    record Bone(String parent, float x, float y, float z, float pitch, float yaw, float roll) {}
+    record Track(String bone, int channel, float[][] keys) {}
+    record Clip(float duration, boolean loop, Track[] tracks) {}
+''' + 'static final Map<String, Bone> BONES = Map.ofEntries(\n' + bind.join(',\n')
+            + ');\nstatic final Map<String, Clip> CLIPS = Map.ofEntries(\n' + clips.join(',\n')
+            + ');\n' + factories.join('\n') + '\n}\n', 'UTF-8')
+    }
+}
+sourceSets.main.java.srcDir(commonOutput)
+sourceSets.client.java.srcDir(clientOutput)
+tasks.named('compileJava') { dependsOn exports }
+tasks.named('compileClientJava') { dependsOn exports }
+tasks.withType(Jar).configureEach {
+    if (name in ['sourcesJar', 'clientSourcesJar']) dependsOn exports
+}
+processResources {
+    from(atlas) { into 'assets/tears-of-ink/textures/entity' }
+}
+
+def berengarChecks = sourceSets.create('berengarChecks') {
+    java.srcDir('tools/tests/berengar')
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+}
+def verifyBerengarPose = tasks.register('verifyBerengarPose', JavaExec) {
+    classpath = berengarChecks.runtimeClasspath
+    mainClass = 'com.tarkrakov.tearsofink.entity.berengar.BerengarPoseTest'
+}
+tasks.named('check') { dependsOn verifyBerengarPose }
