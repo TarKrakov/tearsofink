@@ -27,6 +27,12 @@ final class BerengarCombat {
         return previous < instant && now >= instant;
     }
 
+    static Vec3 slashAim(Vec3 boss, Vec3 target, int strike) {
+        Vec3 across = new Vec3(target.z - boss.z, 0, boss.x - target.x).normalize();
+        // The narrow downward strokes pass on either side of the body's forward axis.
+        return target.add(across.scale(strike == 1 ? -BLADE_AIM_OFFSET : BLADE_AIM_OFFSET));
+    }
+
     static Vec3 arc(Vec3 from, Vec3 to, double progress) {
         return from.lerp(to, progress).add(0, 11.6 * progress * (1 - progress), 0);
     }

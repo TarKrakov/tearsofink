@@ -9,7 +9,7 @@ public final class BerengarTuning {
     static final float SLASH_DAMAGE = 13, DOUBLE_DAMAGE = 17, HOOK_DAMAGE = 3;
     static final float DASH_DAMAGE = 5, RUPTURE_DAMAGE = 15, FRONT_DAMAGE = 13, LEAP_DAMAGE = 19;
     static final float EMPOWER_DAMAGE = 5, INK_DAMAGE = 11;
-    static final double MELEE_REACH = 5.3, HOOK_REACH = 6.7, LEAP_REACH = 15;
+    static final double MELEE_REACH = 4.7, HOOK_REACH = 6.7, LEAP_REACH = 15;
     static final double RUPTURE_RADIUS = 6.5, FRONT_RANGE = 16, FRONT_WIDTH = 2.3;
     static final double LEAP_RADIUS = 4.4, EMPOWER_RADIUS = 6.5, DASH_SPEED = .54;
     static final double WALK_SPEED = .20, RUN_SPEED = .32, FRONT_SPEED = .62;
@@ -20,6 +20,7 @@ public final class BerengarTuning {
     static final float RUPTURE_IMPACT = 2.65f, LEAP_IMPACT = .25f, EMPOWER_IMPACT = .80f;
     public static final float SWORD_RELEASE = 2.70f;
     public static final float DEATH_COMPLETE = 9.35f;
+    static final double BLADE_AIM_OFFSET = 1.05;
     static final double RUPTURE_REACH = 12, DASH_REACH = 17;
     static final double LEAP_MINIMUM = 6, DASH_MINIMUM = 5, INK_MINIMUM = 6;
     static final float ALT_SERIES_CHANCE = .28f, INK_DASH_CHANCE = .50f;

@@ -53,6 +53,16 @@ public final class BerengarPoseTest {
             require(window.spans(window.open() - .05f, window.close() + .05f), "missed tick spans contact");
             require(!window.spans(window.close(), window.close() + .05f), "closed window stays closed");
         }
+        for (int strike = 0; strike < 3; strike++) {
+            Vec3 target = new Vec3(0, 0, 3.3);
+            Vec3 direction = BerengarCombat.slashAim(Vec3.ZERO, target, strike);
+            float yaw = (float) Math.atan2(-direction.x, direction.z);
+            Matrix4f frame = new Matrix4f().rotateY((float) Math.PI - yaw)
+                    .scale(-BerengarTuning.SCALE / 16, -BerengarTuning.SCALE / 16, BerengarTuning.SCALE / 16)
+                    .translate(0, -24, 0);
+            var box = new net.minecraft.world.phys.AABB(-.46, 0, 2.84, .46, 1.95, 3.76);
+            require(canCutTarget(strike, frame, box), "authored stroke can hit a centered player: " + strike);
+        }
         Vec3 from = new Vec3(0, 5, 0), to = new Vec3(8, 5, 0);
         require(BerengarCombat.arc(from, to, 0).equals(from) && BerengarCombat.arc(from, to, 1).equals(to)
                 && BerengarCombat.arc(from, to, .5).y > 7.5, "jump starts and ends on the floor");
@@ -63,6 +73,27 @@ public final class BerengarPoseTest {
                 && BerengarTuning.DEATH_COMPLETE > 7.5f, "death release and held finish");
         require(BerengarCombat.crossed(2.65f, 2.75f, BerengarTuning.SWORD_RELEASE)
                 && !BerengarCombat.crossed(2.75f, 2.80f, BerengarTuning.SWORD_RELEASE), "release occurs once");
+    }
+
+    private static boolean canCutTarget(int strike, Matrix4f frame, net.minecraft.world.phys.AABB box) {
+        var contact = BerengarCombat.slash(strike);
+        for (int sword = 0; sword < 2; sword++) {
+            if (strike < 2 && sword != strike) continue;
+            for (float time = contact.open(); time <= contact.close(); time += .005f) {
+                Matrix4f blade = new Matrix4f(frame).mul(
+                        BerengarPose.series(time).transform(sword == 0 ? "r_sword" : "l_sword"));
+                for (float[] cube : BerengarExport.CUTTING_BOXES[sword]) {
+                    for (int longitudinal = 0; longitudinal <= 16; longitudinal++) {
+                        for (int height = 0; height <= 2; height++) {
+                            var point = blade.transformPosition(0, cube[1] + cube[4] * height / 2,
+                                    cube[2] + cube[5] * longitudinal / 16, new Vector3f());
+                            if (box.contains(point.x, point.y, point.z)) return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static Vector3f position(Matrix4f transform) {

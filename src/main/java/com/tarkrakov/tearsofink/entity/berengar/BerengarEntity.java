@@ -451,7 +451,11 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             float offset = .75f * strike;
             var window = BerengarCombat.slash(strike);
             if (time < offset || oldSeconds >= window.close()) continue;
-            if (target != null && players.contains(target) && time < offset + .25f) face(target.position());
+            if (target != null && players.contains(target) && time < offset + .25f) {
+                face(move == Move.INK_SERIES ? target.position() : BerengarCombat.slashAim(position(), target.position(), strike));
+                if (move == Move.SERIES && time > offset + .10f && distanceTo(target) > 3.2)
+                    groundMove(aim.scale(.085));
+            }
             if (crossed(time, offset + .39f)) sound(switch (strike) {
                 case 0 -> "slash_right";
                 case 1 -> "slash_left";
