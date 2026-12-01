@@ -309,7 +309,7 @@ public final class PantheonCombat {
         enforcePlayers(level);
         mob.setInvulnerable(false);
         session.trial.activate().accept(mob);
-        if (mob instanceof OrionEntity orion) orion.beginFight(entrants.size());
+        if (mob instanceof TrialBoss boss) boss.beginFight(entrants.size());
         announce(level, "fight");
     }
 
@@ -319,10 +319,10 @@ public final class PantheonCombat {
         Mob mob = target(level);
         if (level.players().stream().noneMatch(PantheonCombat::fighter)) {
             retain(level, Phase.RETAINED_FAILED, "party");
-        } else if (mob instanceof OrionEntity orion && orion.lethalPending()) {
+        } else if (mob instanceof TrialBoss boss && boss.lethalPending()) {
             // The end of the lethal tick is the arbitration point. Party defeat wins ties.
             phase(level, Phase.FINALE, TRANSITION_TIMEOUT);
-            if (persist(level)) orion.beginFinale();
+            if (persist(level)) boss.beginFinale();
         } else if (session.deathTick != Long.MIN_VALUE) {
             if (level.getGameTime() > session.deathTick) retain(level, Phase.RETAINED_WON, "won");
         } else if (mob == null || !mob.isAlive() || !inside(mob)) {
@@ -333,24 +333,28 @@ public final class PantheonCombat {
     private static void tickFinale(ServerLevel level) {
         enforcePlayers(level);
         Mob mob = target(level);
-        if (mob instanceof OrionEntity orion && !orion.finaleComplete()) return;
-        // FINALE is durable before the animation begins. A restart finishes this same bloom.
+        if (mob instanceof TrialBoss boss && !boss.finaleComplete()) return;
+        // FINALE is durable before the animation begins. Recovery completes the saved victory scene.
         clearOwned(level);
-        if (PantheonArena.ready(ORION_BLOOM_V1)) {
+        var victory = victoryScene(session.trial);
+        if (PantheonArena.ready(victory)) {
             retain(level, Phase.RETAINED_WON, "won");
         } else if (!PantheonArena.preparing()) {
             if (PantheonArena.failure() != null) {
                 failClosed(level, "finale: " + PantheonArena.failure());
                 return;
             }
-            String problem = PantheonArena.changeScene(level, ORION_BLOOM_V1);
+            String problem = PantheonArena.changeScene(level, victory);
             if (problem != null) failClosed(level, problem);
         }
     }
 
     private static PantheonArenaScenes.Scene sceneFor(Session current) {
-        return current.phase == Phase.RETAINED_WON && current.trial.scene() == ORION_BATTLEFIELD_V1
-                ? ORION_BLOOM_V1 : current.trial.scene();
+        return current.phase == Phase.RETAINED_WON ? victoryScene(current.trial) : current.trial.scene();
+    }
+
+    private static PantheonArenaScenes.Scene victoryScene(PantheonTrial trial) {
+        return trial.scene() == ORION_BATTLEFIELD_V1 ? ORION_BLOOM_V1 : trial.scene();
     }
 
     private static void retain(ServerLevel level, Phase result, String reason) {
@@ -483,8 +487,8 @@ public final class PantheonCombat {
         return registeredFighter(player) && PantheonTemple.isTemple(player.level()) && eligible(player) && inside(player);
     }
 
-    public static List<ServerPlayer> opponents(OrionEntity orion) {
-        if (!(orion.level() instanceof ServerLevel level) || !combatant(orion)) return List.of();
+    public static List<ServerPlayer> opponents(Mob boss) {
+        if (!(boss.level() instanceof ServerLevel level) || !combatant(boss)) return List.of();
         return level.players().stream().filter(PantheonCombat::fighter).toList();
     }
 
@@ -492,6 +496,11 @@ public final class PantheonCombat {
         if (!isTrialTarget(orion)) return false;
         return at.x >= -40.25 && at.x <= 40.25 && at.z >= 46.25 && at.z <= 126.75
                 && at.y >= 80 && at.y < 102;
+    }
+
+    public static boolean canMoveBerengar(Mob boss, Vec3 at) {
+        return isTrialTarget(boss) && Math.abs(at.x) <= 39 && at.z >= 47 && at.z <= 125
+                && at.y >= 80 && at.y < 96;
     }
 
     private static boolean eligible(ServerPlayer player) {
@@ -649,8 +658,8 @@ public final class PantheonCombat {
                 + " / eliminated " + session.eliminated.size() + " " + session.eliminated
                 + (session.reason.isEmpty() ? "" : " / " + session.reason);
         ServerLevel temple = source.getServer().getLevel(PantheonTemple.DIMENSION);
-        if (temple != null && session != null && target(temple) instanceof OrionEntity orion)
-            state += " / " + orion.combatStatus();
+        if (temple != null && session != null && target(temple) instanceof TrialBoss boss)
+            state += " / " + boss.combatStatus();
         String text = state + " / scene " + PantheonArena.sceneStatus()
                 + (lastResult == null ? "" : " / last " + lastResult);
         source.sendSuccess(() -> Component.literal(text), false);
@@ -733,8 +742,9 @@ public final class PantheonCombat {
             }
             reconciling = session != null || PantheonAltar.hasTransfer();
             if (!reconciling && (PantheonArena.selected() == ORION_BATTLEFIELD_V1
-                    || PantheonArena.selected() == ORION_BLOOM_V1))
-                throw new IOException("Orion arena has no session journal");
+                    || PantheonArena.selected() == ORION_BLOOM_V1
+                    || PantheonArena.selected() == BERENGAR_BATTLEFIELD))
+                throw new IOException("Trial arena has no session journal");
         } catch (Exception ex) {
             recoveryError = ex.toString();
             TearsOfInk.LOGGER.error("Cannot read the Pantheon recovery journal", ex);

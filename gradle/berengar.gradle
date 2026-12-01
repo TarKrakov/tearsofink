@@ -34,6 +34,17 @@ final class BerengarGeometry {
         (source =~ /(?s)PartDefinition (\w+) = (\w+)\.addOrReplaceChild\("[^"]+",.*?PartPose\.(offsetAndRotation|offset)\(([^)]+)\)\);/).each {
             bones[it[1]] = [it[2], it[4] + (it[3] == 'offset' ? ',0,0,0' : '')]
         }
+        def bladeBoxes = ['r_sword', 'l_sword'].collect { blade ->
+            // Blockbench emits all cubes belonging to the bone before its PartPose.
+            def definition = (source =~ /(?s)PartDefinition ${blade} = [^;]+;/)
+            if (!definition.find()) throw new GradleException("Missing Berengar blade: ${blade}")
+            def boxes = (definition.group() =~ /\.addBox\(([^,]+), ([^,]+), ([^,]+), ([^,]+), ([^,]+), ([^,]+), new CubeDeformation/)
+                .collect { row -> row[1..6] }
+                .findAll { row -> Float.parseFloat(row[0]) == -.5f && Float.parseFloat(row[2]) < -30 }
+                .collect { row -> '{' + row.join(',') + '}' }
+            if (boxes.size() < 2) throw new GradleException("Missing cutting geometry: ${blade}")
+            '{' + boxes.join(',') + '}'
+        }
         def clips = []
         def factories = []
         (animation =~ /(?s)AnimationDefinition (\w+) = AnimationDefinition.Builder.withLength\(([^)]+)\)(\.looping\(\))?(.*?)\.build\(\);/).each { clip ->
@@ -74,7 +85,7 @@ final class BerengarExport {
     record Clip(float duration, boolean loop, Track[] tracks) {}
 ''' + 'static final Map<String, Bone> BONES = Map.ofEntries(\n' + bind.join(',\n')
             + ');\nstatic final Map<String, Clip> CLIPS = Map.ofEntries(\n' + clips.join(',\n')
-            + ');\n' + factories.join('\n') + '\n}\n', 'UTF-8')
+            + ');\nstatic final float[][][] CUTTING_BOXES = {' + bladeBoxes.join(',') + '};\n' + factories.join('\n') + '\n}\n', 'UTF-8')
     }
 }
 sourceSets.main.java.srcDir(commonOutput)

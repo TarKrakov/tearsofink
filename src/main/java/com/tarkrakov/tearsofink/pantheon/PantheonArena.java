@@ -133,7 +133,7 @@ final class PantheonArena {
                     .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
                     .then(Commands.literal("reset").executes(ctx -> request(ctx.getSource(), NEUTRAL)));
             for (Scene scene : Scene.values()) {
-                if (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1) continue;
+                if (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD) continue;
                 arena.then(Commands.literal(scene.id()).executes(ctx -> request(ctx.getSource(), scene)));
             }
             dispatcher.register(Commands.literal("tearsofink").requires(source -> source.hasPermission(2))
@@ -238,7 +238,8 @@ final class PantheonArena {
             BlockState[] states = new BlockState[presets.length];
             boolean changes = false;
             for (Scene preset : presets) {
-                boolean orion = preset == ORION_BATTLEFIELD_V1 || preset == ORION_BLOOM_V1;
+                boolean orion = preset == ORION_BATTLEFIELD_V1 || preset == ORION_BLOOM_V1
+                        || preset == BERENGAR_BATTLEFIELD;
                 BlockState state = neutral;
                 if (orion && (battleFree || remove)) {
                     BlockState stripped = remove ? Blocks.AIR.defaultBlockState() : neutral;
@@ -455,7 +456,7 @@ final class PantheonArena {
                     fail(level, "запись отклонена в " + pos.toShortString());
                     return;
                 }
-                if (target.hasBlockEntity() && !markDecor(level, pos, target, cell.removableLantern())) {
+                if (target.hasBlockEntity() && !markDecor(level, pos, target, cell.removableLantern(), active.target)) {
                     fail(level, "не создана декорация в " + pos.toShortString());
                     return;
                 }
@@ -498,7 +499,7 @@ final class PantheonArena {
     }
 
     private static boolean ownsDecorState(BlockState state, Scene scene) {
-        return (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1)
+        return (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD)
                 && (state.is(ModBlocks.BATTLEFIELD_BANNER) || state.is(ModBlocks.BATTLEFIELD_SCENE)
                 || state.is(ModBlocks.BATTLEFIELD_RELIC_PATCH));
     }
@@ -507,7 +508,9 @@ final class PantheonArena {
         var entity = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
         if (!state.hasBlockEntity()) return entity == null;
         if (removableLantern && state.is(ModBlocks.INK_LANTERN)) return entity instanceof LanternBeaconBlockEntity;
-        if (entity == null || !ORION_PLAN.equals(entity.getAttached(SCENE_DECOR))) return false;
+        if (entity == null) return false;
+        String plan = entity.getAttached(SCENE_DECOR);
+        if (!ORION_PLAN.equals(plan) && !BERENGAR_BATTLEFIELD.id().equals(plan)) return false;
         if (state.is(ModBlocks.BATTLEFIELD_BANNER)) return entity instanceof BattlefieldBannerBlockEntity;
         if (state.is(ModBlocks.BATTLEFIELD_RELIC_PATCH)) return entity instanceof BattlefieldRelicPatchBlockEntity
                 && Arrays.equals(entity.getUpdateTag(chunk.getLevel().registryAccess()).getIntArray("Contacts"),
@@ -517,7 +520,7 @@ final class PantheonArena {
                         OrionBattlefield.contacts(state));
     }
 
-    private static boolean markDecor(ServerLevel level, BlockPos pos, BlockState state, boolean removableLantern) {
+    private static boolean markDecor(ServerLevel level, BlockPos pos, BlockState state, boolean removableLantern, Scene target) {
         var entity = level.getBlockEntity(pos);
         if (removableLantern && state.is(ModBlocks.INK_LANTERN)) return entity instanceof LanternBeaconBlockEntity;
         if (state.is(ModBlocks.BATTLEFIELD_RELIC_PATCH) && entity instanceof BattlefieldRelicPatchBlockEntity patch)
@@ -526,7 +529,7 @@ final class PantheonArena {
             scene.configure(OrionBattlefield.contacts(state));
         else if (!state.is(ModBlocks.BATTLEFIELD_BANNER) || !(entity instanceof BattlefieldBannerBlockEntity))
             return false;
-        entity.setAttached(SCENE_DECOR, ORION_PLAN);
+        entity.setAttached(SCENE_DECOR, target == BERENGAR_BATTLEFIELD ? target.id() : ORION_PLAN);
         entity.setChanged();
         level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
         return true;

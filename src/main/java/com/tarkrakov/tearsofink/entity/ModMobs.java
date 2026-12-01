@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.entity;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.orion.OrionEntity;
+import com.tarkrakov.tearsofink.entity.berengar.BerengarEntity;
 import com.tarkrakov.tearsofink.world.ModBiomes;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -82,6 +83,10 @@ public final class ModMobs {
 			EntityType.Builder.<com.tarkrakov.tearsofink.entity.patrol.PaleBoltEntity>of(com.tarkrakov.tearsofink.entity.patrol.PaleBoltEntity::new, MobCategory.MISC)
 					.sized(0.5f, 0.5f).clientTrackingRange(4).updateInterval(20).build("pale_bolt"));
 
+    public static final EntityType<BerengarEntity> BERENGAR = Registry.register(BuiltInRegistries.ENTITY_TYPE,
+            TearsOfInk.id("berengar"), EntityType.Builder.of(BerengarEntity::new, MobCategory.MISC)
+                    .sized(2.15f, 4.5f).clientTrackingRange(12).updateInterval(1).build("berengar"));
+
 	public static final EntityType<OrionEntity> ORION = Registry.register(BuiltInRegistries.ENTITY_TYPE,
 			TearsOfInk.id("orion"), EntityType.Builder.of(OrionEntity::new, MobCategory.MISC)
 					.sized(1.38f, 2.84f).clientTrackingRange(12).updateInterval(1).build("orion"));
@@ -104,6 +109,7 @@ public final class ModMobs {
         TrollEncounters.init();
         FabricDefaultAttributeRegistry.register(THIRSTY, ThirstyEntity.createAttributes());
         ThirstyEncounters.init();
+        FabricDefaultAttributeRegistry.register(BERENGAR, BerengarEntity.createAttributes());
 		FabricDefaultAttributeRegistry.register(ORION, OrionEntity.createAttributes());
 		FabricDefaultAttributeRegistry.register(CATERPILLAR, CaterpillarEntity.createAttributes());
 		FabricDefaultAttributeRegistry.register(PALE_OWL, PaleOwlEntity.createAttributes());

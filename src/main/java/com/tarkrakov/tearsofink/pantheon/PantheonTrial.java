@@ -3,9 +3,12 @@ package com.tarkrakov.tearsofink.pantheon;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.entity.ModMobs;
+import com.tarkrakov.tearsofink.entity.berengar.BerengarEncounter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -35,7 +38,24 @@ record PantheonTrial(ResourceLocation id, Supplier<Item> relic, PantheonArenaSce
             () -> ModItems.PANTHEON_TEST_RELIC, PantheonArenaScenes.Scene.ORION_BATTLEFIELD_V1,
             PantheonTemple.world(new BlockPos(58, 2, 86)), level -> ModMobs.ORION.create(level),
             target -> target.setNoAi(false), id -> {}, Mob::discard);
-    private static final List<PantheonTrial> REGISTERED = List.of(ORION);
+    private static final PantheonTrial BERENGAR = new PantheonTrial(TearsOfInk.id("berengar_trial"),
+            () -> ModItems.BERENGAR_TEST_RELIC, PantheonArenaScenes.Scene.BERENGAR_BATTLEFIELD,
+            PantheonTemple.world(new BlockPos(58, 2, 95)), level -> {
+                var boss = ModMobs.BERENGAR.create(level);
+                if (boss != null) boss.setEncounter(new BerengarEncounter() {
+                    @Override public List<ServerPlayer> opponents() {
+                        return PantheonCombat.opponents(boss);
+                    }
+                    @Override public boolean allows(Vec3 destination) {
+                        return PantheonCombat.canMoveBerengar(boss, destination);
+                    }
+                    @Override public Vec3 entranceLanding() {
+                        return Vec3.atBottomCenterOf(PantheonTemple.world(new BlockPos(58, 2, 86)));
+                    }
+                });
+                return boss;
+            }, target -> target.setNoAi(false), id -> {}, Mob::discard);
+    private static final List<PantheonTrial> REGISTERED = List.of(ORION, BERENGAR);
 
     static PantheonTrial forRelic(ItemStack stack) {
         for (PantheonTrial trial : REGISTERED) {

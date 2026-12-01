@@ -34,7 +34,7 @@ public final class AudioMixer {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("tearsofink-audio.json");
 
     public enum Group {
-        FOREST, MUSIC, OWLS, CATERPILLARS, DIARY, DEER, BOSS_MUSIC, MOROKS, TROLLS, THIRSTY;
+        FOREST, MUSIC, OWLS, CATERPILLARS, DIARY, DEER, BOSS_MUSIC, MOROKS, TROLLS, THIRSTY, BERENGAR;
         public String key() { return name().toLowerCase(Locale.ROOT); }
         public Component label() { return Component.translatable("mixer.tears-of-ink.group." + key()); }
     }
@@ -45,7 +45,7 @@ public final class AudioMixer {
     }
 
     // Explicit allowlist: Strider sounds and any unrelated/vanilla sounds never pass through this mixer.
-    private static final List<Entry> ENTRIES = List.of(
+    private static final List<Entry> BUILTIN_ENTRIES = List.of(
         new Entry(TearsOfInk.id("pale_forest_air"), Group.FOREST, SoundSource.AMBIENT, 0.0750f, "mixer.tears-of-ink.event.pale_forest_air"),
         new Entry(TearsOfInk.id("pale_forest_bark"), Group.FOREST, SoundSource.AMBIENT, 0.0750f, "subtitles.tears-of-ink.pale_forest_bark"),
         new Entry(TearsOfInk.id("pale_forest_branch"), Group.FOREST, SoundSource.AMBIENT, 0.0750f, "subtitles.tears-of-ink.pale_forest_branch"),
@@ -94,6 +94,13 @@ public final class AudioMixer {
         new Entry(TearsOfInk.id("diary_page_turn"), Group.DIARY, SoundSource.PLAYERS, 0.5000f, "subtitles.tears-of-ink.diary_page_turn"),
         new Entry(TearsOfInk.id("diary_quill_write"), Group.DIARY, SoundSource.PLAYERS, 0.5000f, "subtitles.tears-of-ink.diary_quill_write")
     );
+    private static final List<Entry> ENTRIES = java.util.stream.Stream.concat(
+            BUILTIN_ENTRIES.stream(),
+            com.tarkrakov.tearsofink.entity.berengar.BerengarSounds.CUES.stream().map(cue -> {
+                String name = "berengar_" + cue.name();
+                return new Entry(TearsOfInk.id(name), Group.BERENGAR, SoundSource.HOSTILE, cue.volume(),
+                        "subtitles.tears-of-ink." + name);
+            })).toList();
     private static final Map<ResourceLocation, Entry> BY_ID =
             ENTRIES.stream().collect(Collectors.toUnmodifiableMap(Entry::id, e -> e));
     private static final Map<Group, List<Entry>> BY_GROUP =

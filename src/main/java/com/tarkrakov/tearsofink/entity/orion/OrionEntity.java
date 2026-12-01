@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.entity.orion;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
+import com.tarkrakov.tearsofink.pantheon.TrialBoss;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -39,7 +40,7 @@ import java.util.UUID;
 
 import static com.tarkrakov.tearsofink.entity.orion.OrionCombat.*;
 
-public final class OrionEntity extends PathfinderMob {
+public final class OrionEntity extends PathfinderMob implements TrialBoss {
     private static final EntityDataAccessor<CompoundTag> PERFORMANCE =
             SynchedEntityData.defineId(OrionEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Integer> ACTION_TICKS =

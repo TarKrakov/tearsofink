@@ -625,5 +625,248 @@
       {"name": "tears-of-ink:thirsty_scream_02", "attenuation_distance": 40},
       {"name": "tears-of-ink:thirsty_scream_03", "attenuation_distance": 40}
     ]
+  },
+  "berengar_breath": {
+    "subtitle": "subtitles.tears-of-ink.berengar_breath",
+    "sounds": [
+      "tears-of-ink:berengar/breath_1",
+      "tears-of-ink:berengar/breath_2",
+      "tears-of-ink:berengar/breath_3"
+    ]
+  },
+  "berengar_breath_ink": {
+    "subtitle": "subtitles.tears-of-ink.berengar_breath_ink",
+    "sounds": [
+      "tears-of-ink:berengar/breath_ink_1",
+      "tears-of-ink:berengar/breath_ink_2",
+      "tears-of-ink:berengar/breath_ink_3"
+    ]
+  },
+  "berengar_step": {
+    "subtitle": "subtitles.tears-of-ink.berengar_step",
+    "sounds": [
+      "tears-of-ink:berengar/step_1",
+      "tears-of-ink:berengar/step_2",
+      "tears-of-ink:berengar/step_3",
+      "tears-of-ink:berengar/step_4"
+    ]
+  },
+  "berengar_run_step": {
+    "subtitle": "subtitles.tears-of-ink.berengar_run_step",
+    "sounds": [
+      "tears-of-ink:berengar/run_step_1",
+      "tears-of-ink:berengar/run_step_2",
+      "tears-of-ink:berengar/run_step_3",
+      "tears-of-ink:berengar/run_step_4"
+    ]
+  },
+  "berengar_slash_right": {
+    "subtitle": "subtitles.tears-of-ink.berengar_slash_right",
+    "sounds": [
+      "tears-of-ink:berengar/slash_right_1",
+      "tears-of-ink:berengar/slash_right_2"
+    ]
+  },
+  "berengar_slash_left": {
+    "subtitle": "subtitles.tears-of-ink.berengar_slash_left",
+    "sounds": [
+      "tears-of-ink:berengar/slash_left_1",
+      "tears-of-ink:berengar/slash_left_2"
+    ]
+  },
+  "berengar_slash_double": {
+    "subtitle": "subtitles.tears-of-ink.berengar_slash_double",
+    "sounds": [
+      "tears-of-ink:berengar/slash_double_1",
+      "tears-of-ink:berengar/slash_double_2"
+    ]
+  },
+  "berengar_blade_hit": {
+    "subtitle": "subtitles.tears-of-ink.berengar_blade_hit",
+    "sounds": [
+      "tears-of-ink:berengar/blade_hit_1",
+      "tears-of-ink:berengar/blade_hit_2",
+      "tears-of-ink:berengar/blade_hit_3"
+    ]
+  },
+  "berengar_hook_ready": {
+    "subtitle": "subtitles.tears-of-ink.berengar_hook_ready",
+    "sounds": [
+      "tears-of-ink:berengar/hook_ready_1",
+      "tears-of-ink:berengar/hook_ready_2"
+    ]
+  },
+  "berengar_hook_swing": {
+    "subtitle": "subtitles.tears-of-ink.berengar_hook_swing",
+    "sounds": [
+      "tears-of-ink:berengar/hook_swing_1",
+      "tears-of-ink:berengar/hook_swing_2"
+    ]
+  },
+  "berengar_hook_grab": {
+    "subtitle": "subtitles.tears-of-ink.berengar_hook_grab",
+    "sounds": [
+      "tears-of-ink:berengar/hook_grab_1",
+      "tears-of-ink:berengar/hook_grab_2"
+    ]
+  },
+  "berengar_roar": {
+    "subtitle": "subtitles.tears-of-ink.berengar_roar",
+    "sounds": [
+      "tears-of-ink:berengar/roar_1",
+      "tears-of-ink:berengar/roar_2"
+    ]
+  },
+  "berengar_roar_ink": {
+    "subtitle": "subtitles.tears-of-ink.berengar_roar_ink",
+    "sounds": [
+      "tears-of-ink:berengar/roar_ink_1",
+      "tears-of-ink:berengar/roar_ink_2"
+    ]
+  },
+  "berengar_rupture_impact": {
+    "subtitle": "subtitles.tears-of-ink.berengar_rupture_impact",
+    "sounds": [
+      "tears-of-ink:berengar/rupture_impact_1"
+    ]
+  },
+  "berengar_rupture_ring": {
+    "subtitle": "subtitles.tears-of-ink.berengar_rupture_ring",
+    "sounds": [
+      "tears-of-ink:berengar/rupture_ring_1"
+    ]
+  },
+  "berengar_rupture_front": {
+    "subtitle": "subtitles.tears-of-ink.berengar_rupture_front",
+    "sounds": [
+      "tears-of-ink:berengar/rupture_front_1"
+    ]
+  },
+  "berengar_rupture_hit": {
+    "subtitle": "subtitles.tears-of-ink.berengar_rupture_hit",
+    "sounds": [
+      "tears-of-ink:berengar/rupture_hit_1",
+      "tears-of-ink:berengar/rupture_hit_2"
+    ]
+  },
+  "berengar_leap_step": {
+    "subtitle": "subtitles.tears-of-ink.berengar_leap_step",
+    "sounds": [
+      "tears-of-ink:berengar/leap_step_1",
+      "tears-of-ink:berengar/leap_step_2"
+    ]
+  },
+  "berengar_leap_takeoff": {
+    "subtitle": "subtitles.tears-of-ink.berengar_leap_takeoff",
+    "sounds": [
+      "tears-of-ink:berengar/leap_takeoff_1",
+      "tears-of-ink:berengar/leap_takeoff_2"
+    ]
+  },
+  "berengar_leap_air": {
+    "subtitle": "subtitles.tears-of-ink.berengar_leap_air",
+    "sounds": [
+      "tears-of-ink:berengar/leap_air_1"
+    ]
+  },
+  "berengar_leap_land": {
+    "subtitle": "subtitles.tears-of-ink.berengar_leap_land",
+    "sounds": [
+      "tears-of-ink:berengar/leap_land_1",
+      "tears-of-ink:berengar/leap_land_2"
+    ]
+  },
+  "berengar_dash": {
+    "subtitle": "subtitles.tears-of-ink.berengar_dash",
+    "sounds": [
+      "tears-of-ink:berengar/dash_1",
+      "tears-of-ink:berengar/dash_2"
+    ]
+  },
+  "berengar_dash_hit": {
+    "subtitle": "subtitles.tears-of-ink.berengar_dash_hit",
+    "sounds": [
+      "tears-of-ink:berengar/dash_hit_1",
+      "tears-of-ink:berengar/dash_hit_2"
+    ]
+  },
+  "berengar_empower_voice": {
+    "subtitle": "subtitles.tears-of-ink.berengar_empower_voice",
+    "sounds": [
+      "tears-of-ink:berengar/empower_voice_1"
+    ]
+  },
+  "berengar_empower_build": {
+    "subtitle": "subtitles.tears-of-ink.berengar_empower_build",
+    "sounds": [
+      "tears-of-ink:berengar/empower_build_1"
+    ]
+  },
+  "berengar_empower_burst": {
+    "subtitle": "subtitles.tears-of-ink.berengar_empower_burst",
+    "sounds": [
+      "tears-of-ink:berengar/empower_burst_1"
+    ]
+  },
+  "berengar_ink_launch": {
+    "subtitle": "subtitles.tears-of-ink.berengar_ink_launch",
+    "sounds": [
+      "tears-of-ink:berengar/ink_launch_1",
+      "tears-of-ink:berengar/ink_launch_2"
+    ]
+  },
+  "berengar_ink_air": {
+    "subtitle": "subtitles.tears-of-ink.berengar_ink_air",
+    "sounds": [
+      "tears-of-ink:berengar/ink_air_1",
+      "tears-of-ink:berengar/ink_air_2"
+    ]
+  },
+  "berengar_ink_hit": {
+    "subtitle": "subtitles.tears-of-ink.berengar_ink_hit",
+    "sounds": [
+      "tears-of-ink:berengar/ink_hit_1",
+      "tears-of-ink:berengar/ink_hit_2"
+    ]
+  },
+  "berengar_death_effort": {
+    "subtitle": "subtitles.tears-of-ink.berengar_death_effort",
+    "sounds": [
+      "tears-of-ink:berengar/death_effort_1"
+    ]
+  },
+  "berengar_sword_throw_right": {
+    "subtitle": "subtitles.tears-of-ink.berengar_sword_throw_right",
+    "sounds": [
+      "tears-of-ink:berengar/sword_throw_right_1"
+    ]
+  },
+  "berengar_sword_throw_left": {
+    "subtitle": "subtitles.tears-of-ink.berengar_sword_throw_left",
+    "sounds": [
+      "tears-of-ink:berengar/sword_throw_left_1"
+    ]
+  },
+  "berengar_sword_land": {
+    "subtitle": "subtitles.tears-of-ink.berengar_sword_land",
+    "sounds": [
+      "tears-of-ink:berengar/sword_land_1",
+      "tears-of-ink:berengar/sword_land_2",
+      "tears-of-ink:berengar/sword_land_3",
+      "tears-of-ink:berengar/sword_land_4"
+    ]
+  },
+  "berengar_chest": {
+    "subtitle": "subtitles.tears-of-ink.berengar_chest",
+    "sounds": [
+      "tears-of-ink:berengar/chest_1",
+      "tears-of-ink:berengar/chest_2"
+    ]
+  },
+  "berengar_dissolve": {
+    "subtitle": "subtitles.tears-of-ink.berengar_dissolve",
+    "sounds": [
+      "tears-of-ink:berengar/dissolve_1"
+    ]
   }
 }

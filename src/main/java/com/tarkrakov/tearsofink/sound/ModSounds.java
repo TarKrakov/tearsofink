@@ -153,5 +153,8 @@ public final class ModSounds {
         return Registry.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createFixedRangeEvent(id, range));
     }
 
-	public static void init() { StriderSong.init(); }
+	public static void init() {
+        com.tarkrakov.tearsofink.entity.berengar.BerengarSounds.register();
+        StriderSong.init();
+    }
 }

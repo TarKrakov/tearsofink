@@ -58,6 +58,17 @@ final class BerengarModel {
         leftSword.visible = !swordsReleased;
     }
 
+    void renderSword(boolean left, com.mojang.blaze3d.vertex.PoseStack stack,
+                     com.mojang.blaze3d.vertex.VertexConsumer vertices, int light) {
+        ModelPart blade = left ? leftSword : rightSword;
+        blade.visible = true;
+        blade.setPos(0, 0, 0);
+        blade.setRotation(0, 0, 0);
+        blade.xScale = blade.yScale = blade.zScale = 1;
+        blade.render(stack, vertices, light, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+        blade.visible = false;
+    }
+
     private ModelPart add(ModelPart parent, String name) {
         ModelPart part = parent.getChild(name);
         joints.add(new Joint(name, part));

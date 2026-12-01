@@ -81,6 +81,23 @@ public final class BerengarPose {
         return new BerengarPose(parts);
     }
 
+    public BerengarPose blend(BerengarPose next, float weight) {
+        Map<String, Part> blended = new HashMap<>();
+        float eased = smooth(weight);
+        for (String bone : BerengarExport.BONES.keySet())
+            blended.put(bone, part(bone).blend(next.part(bone), eased));
+        return new BerengarPose(blended);
+    }
+
+    public BerengarPose offsetRootY(float amount) {
+        if (amount == 0) return this;
+        Map<String, Part> shifted = new HashMap<>(parts);
+        Part root = part("main");
+        shifted.put("main", new Part(root.x, root.y + amount, root.z, root.pitch, root.yaw, root.roll,
+                root.scaleX, root.scaleY, root.scaleZ));
+        return new BerengarPose(shifted);
+    }
+
     /** Local bone space to model space, with ModelPart's Z-Y-X rotation order. */
     public Matrix4f transform(String bone) {
         BerengarExport.Bone bind = BerengarExport.BONES.get(bone);
