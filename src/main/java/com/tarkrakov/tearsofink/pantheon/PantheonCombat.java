@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.pantheon;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.orion.OrionEntity;
+import com.tarkrakov.tearsofink.entity.berengar.BerengarEntity;
 import com.tarkrakov.tearsofink.mixin.PantheonPlayerListAccessor;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -113,9 +114,11 @@ public final class PantheonCombat {
             if (activeCombat() && PantheonTemple.isTemple(level)) enforcePlayers(level);
         });
         OrionMusic.init();
+        BerengarMusic.init();
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             tick(server);
             syncOrionMusic(server);
+            syncBerengarMusic(server);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> onArrival(handler.player));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> forfeit(handler.player));
@@ -239,6 +242,26 @@ public final class PantheonCombat {
             OrionMusic.sync(server, session.id, orion.musicStage(), opponents(orion));
         } else {
             OrionMusic.sync(server, null, OrionMusic.Stage.OFF, List.of());
+        }
+    }
+
+    private static void syncBerengarMusic(MinecraftServer server) {
+        ServerLevel level = server.getLevel(PantheonTemple.DIMENSION);
+        if (level != null && session != null && recoveryError == null && !reconciling
+                && (session.phase == Phase.FIGHT || session.phase == Phase.FINALE)
+                && target(level) instanceof BerengarEntity berengar) {
+            if (session.phase == Phase.FINALE) {
+                // Keep the music channel claimed while the warrior dies, including after his score has faded.
+                List<ServerPlayer> witnesses = level.players().stream()
+                        .filter(player -> session.members.contains(player.getUUID())
+                                && !session.eliminated.contains(player.getUUID())
+                                && eligible(player) && inside(player)).toList();
+                BerengarMusic.sync(server, session.id, BerengarMusic.Stage.FINALE, witnesses);
+            } else {
+                BerengarMusic.sync(server, session.id, berengar.musicStage(), opponents(berengar));
+            }
+        } else {
+            BerengarMusic.sync(server, null, BerengarMusic.Stage.OFF, List.of());
         }
     }
 

@@ -109,6 +109,11 @@ jobs:
           mkdir -p /tmp/toi-jaber-test
           javac -d /tmp/toi-jaber-test src/main/java/com/tarkrakov/tearsofink/compat/jaber/JaberPath.java tools/tests/JaberPathTest.java
           java -cp /tmp/toi-jaber-test JaberPathTest
+      - name: assemble and verify approved Berengar music inside game JAR
+        run: |
+          ./gradlew assemble
+          python3 tools/check_berengar_music.py
+          python3 tools/check_orion_music.py
       - name: build
         run: ./gradlew build
       - name: show Thirsty GameTest failure details

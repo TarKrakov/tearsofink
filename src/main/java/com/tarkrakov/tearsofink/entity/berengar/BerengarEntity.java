@@ -4,6 +4,7 @@ import static com.tarkrakov.tearsofink.entity.berengar.BerengarTuning.*;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
+import com.tarkrakov.tearsofink.pantheon.BerengarMusic;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -170,6 +171,15 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             }
         }
         super.setHealth(health);
+    }
+
+    /** Read-only score state; the phase flag changes at the burst, before the awakening clip ends. */
+    public BerengarMusic.Stage musicStage() {
+        if (pendingLethal || finaleLanding || clip.equals("death")) return BerengarMusic.Stage.FINALE;
+        if (!fighting) return BerengarMusic.Stage.OFF;
+        if (clip.equals("empower")) return BerengarMusic.Stage.AWAKENING;
+        if (pendingPhase) return BerengarMusic.Stage.FADING;
+        return phaseTwo ? BerengarMusic.Stage.SECOND : BerengarMusic.Stage.FIRST;
     }
 
     @Override public boolean lethalPending() { return pendingLethal; }

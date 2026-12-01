@@ -60,6 +60,8 @@ public final class AudioMixer {
         new Entry(TearsOfInk.id("pale_forest_memory_02"), Group.MUSIC, SoundSource.MUSIC, 0.0800f, "mixer.tears-of-ink.event.pale_forest_memory_02"),
         new Entry(TearsOfInk.id("orion_phase1"), Group.BOSS_MUSIC, SoundSource.MUSIC, 0.65f, "mixer.tears-of-ink.event.orion_phase1"),
         new Entry(TearsOfInk.id("orion_phase2"), Group.BOSS_MUSIC, SoundSource.MUSIC, 0.65f, "mixer.tears-of-ink.event.orion_phase2"),
+        new Entry(TearsOfInk.id("berengar_phase1"), Group.BOSS_MUSIC, SoundSource.MUSIC, 0.65f, "mixer.tears-of-ink.event.berengar_phase1"),
+        new Entry(TearsOfInk.id("berengar_phase2"), Group.BOSS_MUSIC, SoundSource.MUSIC, 0.65f, "mixer.tears-of-ink.event.berengar_phase2"),
         new Entry(TearsOfInk.id("caterpillar_blood_crawl"), Group.CATERPILLARS, SoundSource.NEUTRAL, 0.3500f, "subtitles.tears-of-ink.caterpillar_blood_crawl"),
         new Entry(TearsOfInk.id("caterpillar_ink_crawl"), Group.CATERPILLARS, SoundSource.NEUTRAL, 0.3000f, "subtitles.tears-of-ink.caterpillar_ink_crawl"),
         new Entry(TearsOfInk.id("caterpillar_pale_crawl"), Group.CATERPILLARS, SoundSource.NEUTRAL, 0.3500f, "subtitles.tears-of-ink.caterpillar_pale_crawl"),

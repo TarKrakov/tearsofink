@@ -49,6 +49,7 @@ public class TearsOfInkClient implements ClientModInitializer {
 		com.tarkrakov.tearsofink.client.armor.AuthoredArmorRenderer.init();
 		StriderSongClient.init();
 		com.tarkrakov.tearsofink.client.audio.OrionMusicClient.init();
+		com.tarkrakov.tearsofink.client.audio.BerengarMusicClient.init();
 		PaleForestAmbience.init();
 		com.tarkrakov.tearsofink.client.audio.AudioMixer.init();
 		// /inkfog — выключить/включить туман Чернильных Земель у себя (удобно строить)

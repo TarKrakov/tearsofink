@@ -15,6 +15,22 @@
       }
     ]
   },
+  "berengar_phase1": {
+    "sounds": [
+      {
+        "name": "tears-of-ink:berengar_phase1_intro",
+        "stream": true
+      }
+    ]
+  },
+  "berengar_phase2": {
+    "sounds": [
+      {
+        "name": "tears-of-ink:berengar_phase2_intro",
+        "stream": true
+      }
+    ]
+  },
   "shield_choir": {
     "sounds": [
       "tears-of-ink:shield_choir"
