@@ -443,6 +443,13 @@ public final class ThirstyEntity extends Monster {
         ignoreLeaves = throughLeaves;
         play(clip);
         step = Vec3.ZERO;
+        // A single entity-bound cue on a successful launch. Its source follows
+        // the hunter in flight, so listeners hear the actual approach.
+        if (!isSilent()) {
+            boolean pounce = action == Action.POUNCE;
+            level().playSound(null, this, pounce ? ModSounds.THIRSTY_POUNCE : ModSounds.THIRSTY_HOP,
+                    getSoundSource(), pounce ? .90f : .48f, .94f + random.nextFloat() * .12f);
+        }
     }
 
     private Arc arc(ServerLevel server, Vec3 aim, boolean throughLeaves) {

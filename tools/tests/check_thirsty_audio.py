@@ -12,8 +12,9 @@ import numpy as np
 
 ASSETS = Path("src/main/resources/assets/tears-of-ink")
 RATE = 44100
-DISTANCES = {"rasp": 20, "whistle": 24, "scream": 40}
-DURATION = {"rasp": (.75, 1.15), "whistle": (.65, 1.10), "scream": (1.18, 1.48)}
+DISTANCES = {"rasp": 20, "whistle": 24, "scream": 40, "pounce": 24, "hop": 14}
+DURATION = {"rasp": (.75, 1.15), "whistle": (.65, 1.10), "scream": (1.18, 1.48),
+            "pounce": (.70, .80), "hop": (.40, .48)}
 
 
 def decode(path):
@@ -72,7 +73,8 @@ def main():
         assert all(entry["subtitle"] in lang and "mixer.tears-of-ink.group.thirsty" in lang for lang in languages)
         assert f'register("{event}", {distance})' in registration
         assert f'id("{event}"), Group.THIRSTY, SoundSource.HOSTILE,' in mixer
-        names = [f"{event}_{i:02d}" for i in range(1, 4)]
+        count = 1 if kind in ("pounce", "hop") else 3
+        names = [f"{event}_{i:02d}" for i in range(1, count + 1)]
         assert entry["sounds"] == [{"name": "tears-of-ink:" + name, "attenuation_distance": distance} for name in names]
         clips[kind] = []
         for name in names:
@@ -83,12 +85,16 @@ def main():
             clips[kind].append(samples)
             files.append(path)
     assert len({path.read_bytes() for path in files}) == len(files), "Duplicated audio"
+    launch = entity.split("private void startFlight(", 1)[1].split("private Arc arc(", 1)[0]
+    assert "level().playSound(null, this," in launch and "action == Action.POUNCE" in launch
+    assert "ModSounds.THIRSTY_POUNCE : ModSounds.THIRSTY_HOP" in launch
+    assert launch.count("playSound(") == 1, "Flight cue must play once on successful launch"
     peak = check_pack(clips["scream"], *map(float, gain.groups()))
     if len(sys.argv) > 1:
         with ZipFile(sys.argv[1]) as jar:
             for path in files + [ASSETS / "sounds.json"]:
                 assert jar.read(str(path.relative_to("src/main/resources"))) == path.read_bytes(), path
-    print(f"Withered audio: nine original mono clips; five-member mix peak {peak:.3f}")
+    print(f"Withered audio: eleven original mono clips; five-member scream mix peak {peak:.3f}")
 
 
 if __name__ == "__main__":

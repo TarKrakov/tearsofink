@@ -89,6 +89,8 @@ public final class AudioMixer {
         new Entry(TearsOfInk.id("thirsty_rasp"), Group.THIRSTY, SoundSource.HOSTILE, .38f, "subtitles.tears-of-ink.thirsty_rasp"),
         new Entry(TearsOfInk.id("thirsty_whistle"), Group.THIRSTY, SoundSource.HOSTILE, .32f, "subtitles.tears-of-ink.thirsty_whistle"),
         new Entry(TearsOfInk.id("thirsty_scream"), Group.THIRSTY, SoundSource.HOSTILE, .90f, "subtitles.tears-of-ink.thirsty_scream"),
+        new Entry(TearsOfInk.id("thirsty_pounce"), Group.THIRSTY, SoundSource.HOSTILE, .90f, "subtitles.tears-of-ink.thirsty_pounce"),
+        new Entry(TearsOfInk.id("thirsty_hop"), Group.THIRSTY, SoundSource.HOSTILE, .48f, "subtitles.tears-of-ink.thirsty_hop"),
         new Entry(TearsOfInk.id("diary_page_turn"), Group.DIARY, SoundSource.PLAYERS, 0.5000f, "subtitles.tears-of-ink.diary_page_turn"),
         new Entry(TearsOfInk.id("diary_quill_write"), Group.DIARY, SoundSource.PLAYERS, 0.5000f, "subtitles.tears-of-ink.diary_quill_write")
     );

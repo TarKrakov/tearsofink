@@ -606,6 +606,18 @@
       {"name": "tears-of-ink:thirsty_whistle_03", "attenuation_distance": 24}
     ]
   },
+  "thirsty_pounce": {
+    "subtitle": "subtitles.tears-of-ink.thirsty_pounce",
+    "sounds": [
+      {"name": "tears-of-ink:thirsty_pounce_01", "attenuation_distance": 24}
+    ]
+  },
+  "thirsty_hop": {
+    "subtitle": "subtitles.tears-of-ink.thirsty_hop",
+    "sounds": [
+      {"name": "tears-of-ink:thirsty_hop_01", "attenuation_distance": 14}
+    ]
+  },
   "thirsty_scream": {
     "subtitle": "subtitles.tears-of-ink.thirsty_scream",
     "sounds": [
