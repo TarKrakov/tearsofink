@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "tears-of-ink:block/big_wall_main_old"
+  }
+}

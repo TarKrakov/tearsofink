@@ -1,0 +1,77 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "pane": "tears-of-ink:block/big_wall_reshetka",
+    "particle": "tears-of-ink:block/big_wall_reshetka"
+  },
+  "elements": [
+    {
+      "from": [
+        7,
+        0,
+        7
+      ],
+      "to": [
+        9,
+        16,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            0,
+            3,
+            16
+          ],
+          "texture": "#pane"
+        },
+        "east": {
+          "uv": [
+            1,
+            0,
+            3,
+            16
+          ],
+          "texture": "#pane"
+        },
+        "south": {
+          "uv": [
+            1,
+            0,
+            3,
+            16
+          ],
+          "texture": "#pane"
+        },
+        "west": {
+          "uv": [
+            1,
+            0,
+            3,
+            16
+          ],
+          "texture": "#pane"
+        },
+        "up": {
+          "uv": [
+            1,
+            0,
+            3,
+            2
+          ],
+          "texture": "#pane"
+        },
+        "down": {
+          "uv": [
+            1,
+            0,
+            3,
+            2
+          ],
+          "texture": "#pane"
+        }
+      }
+    }
+  ]
+}

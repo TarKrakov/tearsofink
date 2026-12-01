@@ -240,6 +240,25 @@ public final class ModBlocks {
 	public static final Block SANCTUM_BRICK = register("sanctum_brick",
 			new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICKS).mapColor(MapColor.COLOR_LIGHT_BLUE)));
 
+	// ===== Авторские строительные блоки Большой стены =====
+	public static final Block BIG_WALL_MAIN = register("big_wall_main", new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICKS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_MAIN_STAIRS = register("big_wall_main_stairs", new StairBlock(BIG_WALL_MAIN.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_STAIRS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_MAIN_SLAB = register("big_wall_main_slab", new SlabBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_SLAB).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_MAIN_WALL = register("big_wall_main_wall", new WallBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_WALL).mapColor(MapColor.COLOR_PURPLE).forceSolidOn()));
+	public static final Block BIG_WALL_MAIN_OLD = register("big_wall_main_old", new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICKS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_MAIN_OLD_STAIRS = register("big_wall_main_old_stairs", new StairBlock(BIG_WALL_MAIN_OLD.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_STAIRS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_MAIN_OLD_SLAB = register("big_wall_main_old_slab", new SlabBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_SLAB).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_MAIN_OLD_WALL = register("big_wall_main_old_wall", new WallBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_WALL).mapColor(MapColor.COLOR_PURPLE).forceSolidOn()));
+	public static final Block BIG_WALL_DOP = register("big_wall_dop", new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICKS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_DOP_STAIRS = register("big_wall_dop_stairs", new StairBlock(BIG_WALL_DOP.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_STAIRS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_DOP_SLAB = register("big_wall_dop_slab", new SlabBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_SLAB).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_DOP_WALL = register("big_wall_dop_wall", new WallBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_WALL).mapColor(MapColor.COLOR_PURPLE).forceSolidOn()));
+	public static final Block BIG_WALL_DOP_OLD = register("big_wall_dop_old", new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICKS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_DOP_OLD_STAIRS = register("big_wall_dop_old_stairs", new StairBlock(BIG_WALL_DOP_OLD.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_STAIRS).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_DOP_OLD_SLAB = register("big_wall_dop_old_slab", new SlabBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_SLAB).mapColor(MapColor.COLOR_PURPLE)));
+	public static final Block BIG_WALL_DOP_OLD_WALL = register("big_wall_dop_old_wall", new WallBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_WALL).mapColor(MapColor.COLOR_PURPLE).forceSolidOn()));
+	public static final Block BIG_WALL_RESHETKA = register("big_wall_reshetka", new BigWallGrateBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BARS).mapColor(MapColor.COLOR_PURPLE).noOcclusion()));
+
 	// ===== Производные формы всех пяти камней Санктума =====
 	public static final Block SANCTUM_FLOOR_TILE_STAIRS = register("sanctum_floor_tile_stairs", new StairBlock(SANCTUM_FLOOR_TILE.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_STAIRS).mapColor(MapColor.COLOR_LIGHT_BLUE)));
 	public static final Block SANCTUM_FLOOR_TILE_SLAB = register("sanctum_floor_tile_slab", new SlabBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICK_SLAB).mapColor(MapColor.COLOR_LIGHT_BLUE)));

@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "tears-of-ink:block/big_wall_main_slab"
+    },
+    "type=top": {
+      "model": "tears-of-ink:block/big_wall_main_slab_top"
+    },
+    "type=double": {
+      "model": "tears-of-ink:block/big_wall_main"
+    }
+  }
+}

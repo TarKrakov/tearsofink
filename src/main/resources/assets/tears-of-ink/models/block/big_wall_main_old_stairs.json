@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/stairs",
+  "textures": {
+    "bottom": "tears-of-ink:block/big_wall_main_old",
+    "top": "tears-of-ink:block/big_wall_main_old",
+    "side": "tears-of-ink:block/big_wall_main_old"
+  }
+}

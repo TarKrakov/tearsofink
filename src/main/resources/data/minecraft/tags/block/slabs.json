@@ -10,6 +10,10 @@
     "tears-of-ink:sanctum_tile_slab",
     "tears-of-ink:sanctum_carved_tile_slab",
     "tears-of-ink:sanctum_wall_slab",
-    "tears-of-ink:sanctum_brick_slab"
+    "tears-of-ink:sanctum_brick_slab",
+    "tears-of-ink:big_wall_main_slab",
+    "tears-of-ink:big_wall_main_old_slab",
+    "tears-of-ink:big_wall_dop_slab",
+    "tears-of-ink:big_wall_dop_old_slab"
   ]
 }

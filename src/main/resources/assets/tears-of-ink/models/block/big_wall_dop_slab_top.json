@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab_top",
+  "textures": {
+    "bottom": "tears-of-ink:block/big_wall_dop",
+    "top": "tears-of-ink:block/big_wall_dop",
+    "side": "tears-of-ink:block/big_wall_dop"
+  }
+}

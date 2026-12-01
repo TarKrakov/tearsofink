@@ -1,0 +1,47 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "north": "true"
+      },
+      "apply": {
+        "model": "tears-of-ink:block/big_wall_reshetka_north"
+      }
+    },
+    {
+      "when": {
+        "east": "true"
+      },
+      "apply": {
+        "model": "tears-of-ink:block/big_wall_reshetka_east"
+      }
+    },
+    {
+      "when": {
+        "south": "true"
+      },
+      "apply": {
+        "model": "tears-of-ink:block/big_wall_reshetka_south"
+      }
+    },
+    {
+      "when": {
+        "west": "true"
+      },
+      "apply": {
+        "model": "tears-of-ink:block/big_wall_reshetka_west"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "tears-of-ink:block/big_wall_reshetka_post"
+      }
+    }
+  ]
+}
