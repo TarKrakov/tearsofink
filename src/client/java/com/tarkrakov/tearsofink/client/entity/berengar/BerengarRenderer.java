@@ -92,7 +92,7 @@ public final class BerengarRenderer extends EntityRenderer<BerengarEntity> {
             translate(stack, origin.subtract(base));
             BerengarPhaseTwoVisuals.renderSlash(stack, buffers, direction,
                     BerengarPhaseTwoVisuals.Strike.values()[slash.getInt("kind")], BerengarTuning.SLASH_SIZE,
-                    (float)(distance / BerengarTuning.INK_RANGE), worldLight(boss, origin));
+                    (float)(distance / slash.getDouble("range")), worldLight(boss, origin));
             stack.popPose();
         }
         for (int i = 0; i < swords.size(); i++) {

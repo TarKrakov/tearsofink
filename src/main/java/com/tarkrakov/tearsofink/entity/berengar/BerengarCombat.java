@@ -73,6 +73,18 @@ final class BerengarCombat {
                 - 2 * Math.min(timesUsed, 6);
     }
 
+    static int recoveryTicks(boolean phaseTwo, int chain) {
+        return (phaseTwo ? PHASE_TWO_PAUSE : PHASE_ONE_PAUSE) + (chain >= 3 ? LONG_CHAIN_PAUSE : 0);
+    }
+
+    static boolean canRepeatOpener(boolean phaseTwo, long age) {
+        return age >= (phaseTwo ? PHASE_TWO_OPENER_REPEAT_DELAY : OPENER_REPEAT_DELAY);
+    }
+
+    static double inkMinimumTravel(boolean closeSeries) {
+        return closeSeries ? MELEE_REACH - INK_ORIGIN_OFFSET : 0;
+    }
+
     static boolean frontContact(double distance, double speed, double width, double height,
                                 double along, double lateral, double vertical) {
         return Math.abs(vertical) <= height && Math.abs(lateral) <= width + .26

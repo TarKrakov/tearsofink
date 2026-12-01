@@ -9,6 +9,7 @@ public final class BerengarPoseTest {
     public static void main(String[] args) {
         combat();
         secondPass();
+        inkPressure();
         require(BerengarExport.CLIPS.size() == 16, "clip count");
         for (var clip : BerengarExport.CLIPS.values()) {
             for (var track : clip.tracks()) {
@@ -139,6 +140,22 @@ public final class BerengarPoseTest {
                         playerBox(new Vec3(.8, 0, 4))), "both authored hook blades contact a standing player");
         require(!bladeHits("hook", 0, 0, BerengarTuning.HOOK_OPEN, BerengarTuning.HOOK_CLOSE,
                 playerBox(new Vec3(0, 0, -4))), "hook does not cover behind the boss");
+    }
+
+    private static void inkPressure() {
+        require(BerengarCombat.recoveryTicks(false, 1) == 18 && BerengarCombat.recoveryTicks(true, 1) == 11,
+                "short neutral recoveries");
+        require(BerengarCombat.recoveryTicks(true, 3) == 19, "long chain retains a punish window");
+        require(!BerengarCombat.canRepeatOpener(true, 51) && BerengarCombat.canRepeatOpener(true, 52),
+                "sole opener fallback has a real cooldown");
+        require(BerengarCombat.inkMinimumTravel(true) + BerengarTuning.INK_ORIGIN_OFFSET
+                == BerengarTuning.MELEE_REACH && BerengarCombat.inkMinimumTravel(false) == 0,
+                "supplemental shots leave the close contact to steel");
+        require(BerengarTuning.CLOSE_INK_DAMAGE < BerengarTuning.INK_DAMAGE
+                && BerengarTuning.CLOSE_INK_RANGE < BerengarTuning.INK_RANGE, "distinct dedicated ink series");
+        require(BerengarTuning.HOOK_DAMAGE + BerengarTuning.HOOK_INK_DAMAGE
+                + 2 * BerengarTuning.SLASH_DAMAGE + BerengarTuning.DOUBLE_DAMAGE < 32,
+                "captured chain base damage ceiling");
     }
 
     private static AABB playerBox(Vec3 feet) {

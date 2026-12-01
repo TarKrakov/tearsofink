@@ -13,6 +13,8 @@ public final class BerengarTuning {
     static final float RUPTURE_DAMAGE = 15 * DAMAGE_SCALE, FRONT_DAMAGE = 13 * DAMAGE_SCALE;
     static final float LEAP_DAMAGE = 19 * DAMAGE_SCALE, INK_DAMAGE = 11 * DAMAGE_SCALE;
     static final float EMPOWER_DAMAGE = 5, SLAM_INK_DAMAGE = 2;
+    static final float HOOK_INK_DAMAGE = 1, DASH_INK_DAMAGE = 2, CLOSE_INK_DAMAGE = 5;
+    static final float HOOK_INK_RADIUS = 2.4f, DASH_INK_RADIUS = 2.6f;
     static final double MELEE_REACH = 4.7, HOOK_REACH = 6, LEAP_REACH = 15;
     static final double RUPTURE_RADIUS = 6.5, FRONT_RANGE = 16, FRONT_WIDTH = 2.3;
     static final double LEAP_RADIUS = 4.4, EMPOWER_RADIUS = 6.5;
@@ -21,8 +23,9 @@ public final class BerengarTuning {
     static final double DASH_SPEED = .78, DASH_CAP = 7, DASH_STOP_DISTANCE = 3.75, DASH_MIN_TRAVEL = 1.15;
     static final float DASH_LAUNCH = .10f, DASH_END = 1f;
     public static final double INK_SPEED = .72, INK_RANGE = 24;
+    static final double CLOSE_INK_RANGE = 16, INK_ORIGIN_OFFSET = 1.3;
     public static final float SLASH_SIZE = 3.2f, EMPOWER_RADIUS_VISUAL = (float) EMPOWER_RADIUS;
-    static final int PHASE_ONE_PAUSE = 22, PHASE_TWO_PAUSE = 18, LONG_CHAIN_PAUSE = 8, CHAIN_BUDGET = 5;
+    static final int PHASE_ONE_PAUSE = 18, PHASE_TWO_PAUSE = 11, LONG_CHAIN_PAUSE = 8, CHAIN_BUDGET = 5;
     static final float COMBAT_RATE = 2f, SERIES_RATE = 1.28f, CAPTURE_OPENER_RATE = 1f;
     static final float RANGED_RATE = 1.45f;
     static final float SLASH_OPEN = .50f, SLASH_CLOSE = .60f, HOOK_OPEN = .55f, HOOK_CLOSE = .75f;
@@ -38,16 +41,18 @@ public final class BerengarTuning {
     static final double RUPTURE_REACH = 11, DASH_REACH = 15;
     static final double LEAP_MINIMUM = 6, DASH_MINIMUM = 5.1, INK_MINIMUM = 6.5;
     static final int HISTORY_DECAY_TICKS = 150;
+    static final int OPENER_REPEAT_DELAY = 64, PHASE_TWO_OPENER_REPEAT_DELAY = 52;
+    static final float PHASE_TWO_HOOK_MISS_END = 2.60f, PHASE_TWO_LEAP_LAND_END = 2.00f;
     public static final float SWORD_RELEASE = 2.70f;
     public static final float DEATH_COMPLETE = 9.35f;
 
     enum Move {
-        SERIES(0, MELEE_REACH, 7, 45, 37),
-        HOOK(2.6, HOOK_REACH, 6, 82, 68),
-        RUPTURE(0, RUPTURE_REACH, 5, 95, 78),
-        LEAP(LEAP_MINIMUM, LEAP_REACH, 5, 115, 93),
-        DASH(DASH_MINIMUM, DASH_REACH, 6, 92, 75),
-        INK_SERIES(INK_MINIMUM, INK_RANGE, 6, 128, 104);
+        SERIES(0, MELEE_REACH, 7, 45, 32),
+        HOOK(2.6, HOOK_REACH, 6, 82, 58),
+        RUPTURE(0, RUPTURE_REACH, 5, 95, 66),
+        LEAP(LEAP_MINIMUM, LEAP_REACH, 5, 115, 82),
+        DASH(DASH_MINIMUM, DASH_REACH, 6, 92, 65),
+        INK_SERIES(INK_MINIMUM, INK_RANGE, 6, 128, 91);
 
         final double minimum, maximum;
         final int weight, firstCooldown, secondCooldown;
