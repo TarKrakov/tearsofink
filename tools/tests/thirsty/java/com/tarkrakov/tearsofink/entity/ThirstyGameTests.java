@@ -226,11 +226,17 @@ public final class ThirstyGameTests implements FabricGameTest {
         ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(3, 1, 3));
         BlockPos top = test.absolutePos(new BlockPos(4, 7, 3));
         ThirstyPacks.of(level).get(mob.getUUID()).destination = top;
-        long start = level.getGameTime();
+        long[] climbStarted = {-1};
         boolean[] phased = {false}, crossed = {false};
         test.onEachTick(() -> {
+            if (mob.clip() == ThirstyEntity.Clip.CLIMB && climbStarted[0] < 0)
+                climbStarted[0] = mob.clipStart();
             if (mob.phasingUp()) {
-                check(test, level.getGameTime() - start >= 60, "Emergency phasing began before three seconds");
+                if (!phased[0]) {
+                    long elapsed = level.getGameTime() - climbStarted[0];
+                    check(test, climbStarted[0] >= 0 && elapsed >= ThirstyEntity.STUCK_ASCENT_TICKS
+                            && elapsed <= 20, "Blocked ascent did not recover promptly: " + elapsed);
+                }
                 phased[0] = true;
                 if (!level.noBlockCollision(mob, mob.getBoundingBox().deflate(.005))) crossed[0] = true;
             }
@@ -241,6 +247,35 @@ public final class ThirstyGameTests implements FabricGameTest {
             check(test, !mob.phasingUp() && !mob.noPhysics && level.noBlockCollision(mob, mob.getBoundingBox().deflate(.005)),
                     "Hunter did not restore ordinary collision at the exit");
             check(test, mob.getY() >= top.getY() - 1.1, "Hunter did not reach the upper surface");
+        });
+    }
+
+    @GameTest(template = ARENA, timeoutTicks = 100)
+    public void diagonalTrunkGripReachesTop(GameTestHelper test) {
+        arena(test);
+        for (int y = 1; y <= 5; y++) test.setBlock(4, y, 4, Blocks.OAK_LOG);
+        var level = test.getLevel();
+        BlockPos top = test.absolutePos(new BlockPos(4, 6, 4));
+        ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(3, 1, 3));
+        ThirstyPacks.of(level).get(mob.getUUID()).destination = top;
+        double[] highest = {mob.getY()};
+        boolean[] climbed = {false};
+        test.onEachTick(() -> {
+            if (mob.clip() == ThirstyEntity.Clip.CLIMB) climbed[0] = true;
+            if (climbed[0]) {
+                // A short controlled settling step is normal; a fall back
+                // down the trunk during the ascent is not.
+                check(test, mob.getY() >= highest[0] - .35, "Hunter lost its grip at the trunk corner");
+                highest[0] = Math.max(highest[0], mob.getY());
+            }
+            check(test, !mob.noPhysics, "Emergency movement leaked noclip");
+        });
+        test.succeedWhen(() -> {
+            check(test, climbed[0] && mob.getY() >= top.getY() - .05 && mob.onGround()
+                    && mob.blockPosition().equals(top) && !mob.phasingUp(),
+                    "Hunter did not reach stable footing above the diagonal trunk");
+            check(test, level.noBlockCollision(mob, mob.getBoundingBox().deflate(.005)),
+                    "Hunter left recovery while intersecting a solid block");
         });
     }
 
