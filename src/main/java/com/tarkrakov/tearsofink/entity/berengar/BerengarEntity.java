@@ -53,6 +53,10 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
     private final Map<UUID, Float> threat = new HashMap<>();
     private final Map<Move, Long> ready = new EnumMap<>(Move.class);
+    private final Map<Move, Long> usedAt = new EnumMap<>(Move.class);
+    private final Map<Move, Integer> uses = new EnumMap<>(Move.class);
+    private final Map<UUID, Motion> motion = new HashMap<>();
+    private final List<SlamBurst> slamBursts = new ArrayList<>();
     private final List<Set<UUID>> contacts = new ArrayList<>(List.of(new HashSet<>(), new HashSet<>(), new HashSet<>()));
     private final List<Front> fronts = new ArrayList<>();
     private final List<Sword> swords = new ArrayList<>();
@@ -61,13 +65,21 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private BerengarEncounter encounter;
     private ServerPlayer target;
     private ServerPlayer ruptureVictim;
-    private Move move, lastMove;
+    private Move move, lastMove, lastOpener;
     private int chain, tickInClip, jumpTick, jumpTicks;
-    private int strikes = 3;
+    private int pullRemaining, seriesHits, landedSlashes;
+    private double dashTravel;
+    private long dashStoppedAt;
+    private float sliceYaw;
+    private Vec3 sliceOrigin, pullDestination;
+    private ServerPlayer pulling;
+    private boolean capturedSeries, dashStopped, leapStruck;
+    private String decision = "waiting";
+    private long startedChain;
     private long readyAt, repathAt, lastDetour;
     private Path detour;
     private String clip = "idle", previousClip = "idle";
-    private float oldSeconds, previousSeconds;
+    private float oldSeconds, previousSeconds, elapsed, clipOffset;
     private Vec3 aim = new Vec3(0, 0, 1), jumpFrom, jumpTo;
     private Vec3 burstOrigin;
     private long burstTick = Long.MIN_VALUE;
@@ -75,6 +87,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private float clientPrevious, clientSeconds;
     private long sequence, clientSequence = -1;
 
+    private record Motion(Vec3 position, Vec3 step, Vec3 velocity) {}
+    private record SlamBurst(Vec3 origin, float radius, long start) {}
     private record Front(Vec3 origin, Vec3 direction, int kind, long start, Set<UUID> hits) {}
     private record Sword(Vec3 position, Vec3 previous, Vec3 velocity, Quaternionf rotation, Quaternionf previousRotation,
                          Vec3 axis, float spin, boolean landed, boolean left) {}
@@ -132,8 +146,9 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             clientSequence = serial;
         } else {
             clientPrevious = clientSeconds;
-            clientSeconds += Mth.clamp(.05f + (serverTime - clientSeconds) * .18f, .015f, .09f);
-            clientSeconds = Math.min(clientSeconds, Math.max(clientPrevious, serverTime + .10f));
+            float step = tag.contains("rate") ? tag.getFloat("rate") / 20 : .05f;
+            clientSeconds += Mth.clamp(step + (serverTime - clientSeconds) * .18f, .015f, step + .04f);
+            clientSeconds = Math.min(clientSeconds, Math.max(clientPrevious, serverTime + 2 * step));
         }
     }
 
@@ -188,7 +203,9 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     @Override public String combatStatus() {
         return "Berengar " + (phaseTwo ? 2 : 1) + " / " + clip + " / " + chain
                 + " / t=" + tickInClip + " / fronts=" + fronts.size() + " / swords=" + swords.size()
-                + " / landed=" + swords.stream().filter(Sword::landed).count();
+                + " / landed=" + swords.stream().filter(Sword::landed).count()
+                + " / move=" + move + " / decisions=" + uses + " / dash=" + String.format(java.util.Locale.ROOT, "%.2f", dashTravel)
+                + " / seriesHits=" + seriesHits + " / strokeMask=" + landedSlashes + " / " + decision;
     }
 
     @Override public void beginFinale() {
@@ -229,31 +246,41 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         if (!fighting && !clip.equals("death")) return;
         getNavigation().stop();
         tickInClip++;
-        float time = tickInClip / 20f;
+        float time = elapsed = clipTime();
+        sliceOrigin = position();
+        sliceYaw = getYRot();
         if (clip.equals("death")) {
             death(server, time);
         } else if (!pendingLethal && encounter != null) {
             List<ServerPlayer> players = encounter.opponents();
+            sampleMotion(players);
             for (var player : List.copyOf(bar.getPlayers())) if (!players.contains(player)) bar.removePlayer(player);
             for (var player : players) bar.addPlayer(player);
             bar.setProgress(getHealth() / getMaxHealth());
             if (pendingPhase && !clip.equals("leap_loop")) {
                 pendingPhase = false;
                 fronts.clear();
+                pulling = null;
                 cancelTravel();
                 move = null;
                 sound("empower_voice", position());
                 play("empower");
             } else if (!players.isEmpty()) {
                 tickFronts(server, players);
+                tickPull(players);
                 advance(server, players, time);
             }
         }
-        oldSeconds = tickInClip / 20f;
+        oldSeconds = clipTime();
         publish(server);
     }
 
     private void advance(ServerLevel server, List<ServerPlayer> players, float time) {
+        if (move != null && !players.contains(target) && !clip.equals("leap_loop")
+                && !clip.equals("leap_land")) {
+            pause("target left");
+            return;
+        }
         switch (clip) {
             case "empower" -> {
                 if (crossed(time, .42f)) sound("empower_build", position());
@@ -269,6 +296,10 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             }
             case "leap_start" -> {
                 if (crossed(time, .55f)) sound("leap_step", position());
+                if (!intro && crossed(time, LEAP_LOCK) && !lockCombatJump(players, time)) {
+                    pause("leap blocked");
+                    return;
+                }
                 if (time >= BerengarPose.duration(clip)) {
                     if (jumpTo == null) { pause(); return; }
                     jumpTick = 0;
@@ -282,13 +313,16 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             case "leap_land" -> {
                 if (crossed(time, LEAP_IMPACT) && supported(getBoundingBox())) {
                     sound("leap_land", position());
-                    if (!intro) radial(players, LEAP_RADIUS, LEAP_DAMAGE, .58, contacts.getFirst());
+                    if (!intro) {
+                        leapStruck = slam(server, players, LEAP_RADIUS, LEAP_DAMAGE, .58, LEAP_INK_RADIUS) != null;
+                    }
                     ring(server, position(), LEAP_RADIUS, 36);
                 }
                 if (time >= BerengarPose.duration(clip)) {
-                    if (!intro && phaseTwo && lastMove == Move.RUPTURE && canHook(players, 2)) {
-                        start(Move.HOOK);
-                    } else pause();
+                    boolean endingIntro = intro;
+                    if (!endingIntro && phaseTwo && leapStruck && lastMove == Move.RUPTURE && canLink(Move.HOOK, players)) {
+                        start(Move.HOOK, "rupture leap landed in hook reach");
+                    } else pause(endingIntro ? "intro complete" : "leap complete");
                     intro = false;
                 }
             }
@@ -319,7 +353,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             Move choice = choose(distance, now);
             if (choice != null) {
                 chain = 0;
-                start(choice);
+                startedChain = now;
+                start(choice, "range " + (int) distance);
                 return;
             }
         }
@@ -329,13 +364,14 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 sound(phaseTwo ? "breath_ink" : "breath", position());
             return;
         }
-        boolean run = distance > 10 || phaseTwo;
+        boolean run = distance > HOOK_REACH || phaseTwo || retreat() > .13;
         String locomotion = run ? "run" : "walk";
         if (!clip.equals(locomotion)) play(locomotion);
         else if (crossed(time, .35f + 2 * (int)(oldSeconds / 2))
                 || crossed(time, 1.35f + 2 * (int)(oldSeconds / 2)))
             sound(run ? "run_step" : "step", position());
-        Vec3 step = aim.scale(run ? RUN_SPEED : WALK_SPEED);
+        Vec3 pursuit = horizontal(target.position().add(prediction(5, 1.45)).subtract(position())).normalize();
+        Vec3 step = pursuit.scale(run ? RUN_SPEED : WALK_SPEED);
         if (!groundMove(step)) {
             if (now >= lastDetour) {
                 detour = getNavigation().createPath(target, 1);
@@ -357,63 +393,136 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private Move choose(double distance, long now) {
-        var options = new ArrayList<Move>();
+        Move best = null, repeat = null;
+        int score = Integer.MIN_VALUE;
+        double retreat = retreat();
         for (Move candidate : Move.values()) {
-            if (candidate.inRange(distance) && (phaseTwo || candidate != Move.INK_SERIES))
-                addChoices(options, candidate, candidate.weight, now);
+            if (!available(candidate, distance, now)) continue;
+            if (candidate == lastOpener) {
+                repeat = candidate;
+                continue;
+            }
+            long age = now - usedAt.getOrDefault(candidate, now - HISTORY_DECAY_TICKS);
+            int recent = age >= HISTORY_DECAY_TICKS ? 0 : uses.getOrDefault(candidate, 0);
+            int priority = BerengarCombat.priority(candidate, distance, retreat, age, recent);
+            if (priority > score) {
+                best = candidate;
+                score = priority;
+            }
         }
-        return options.isEmpty() ? null : options.get(random.nextInt(options.size()));
+        // Repeat only after a full recovery and after allowing pursuit to find a different range.
+        return best != null ? best : repeat != null && now - usedAt.getOrDefault(repeat, now) >= HISTORY_DECAY_TICKS
+                ? repeat : null;
     }
 
-    private void addChoices(List<Move> options, Move candidate, int weight, long now) {
-        if (ready.getOrDefault(candidate, 0L) > now) return;
-        for (int i = 0; i < (candidate == lastMove ? 1 : weight); i++) options.add(candidate);
+    private boolean available(Move candidate, double distance, long now) {
+        return candidate.inRange(distance) && (phaseTwo || candidate != Move.INK_SERIES)
+                && ready.getOrDefault(candidate, 0L) <= now && candidate.fits(chain);
     }
 
-    private void start(Move next) {
-        lastMove = move == null ? lastMove : move;
-        move = next;
-        detour = null;
-        chain++;
+    private boolean canLink(Move next, List<ServerPlayer> players) {
+        return target != null && players.contains(target) && hasLineOfSight(target)
+                && available(next, distanceTo(target), level().getGameTime());
+    }
+
+    private void start(Move next, String reason) {
         long now = level().getGameTime();
+        usedAt.put(next, now);
+        uses.merge(next, 1, Integer::sum);
+        if (chain == 0) lastOpener = next;
+        capturedSeries = next == Move.SERIES && move == Move.HOOK;
+        if (move != null) lastMove = move;
+        move = next;
+        chain++;
+        detour = null;
         ready.put(next, now + (phaseTwo ? next.secondCooldown : next.firstCooldown));
+        decision = reason;
         if (target != null) face(target.position());
-        TearsOfInk.LOGGER.debug("Berengar {} chose {} (chain {}, phase {})", getUUID(), next, chain, phaseTwo ? 2 : 1);
+        TearsOfInk.LOGGER.debug("Berengar {} chose {} (chain {}, phase {}): {}", getUUID(), next, chain, phaseTwo ? 2 : 1, reason);
         switch (next) {
             case SERIES, INK_SERIES -> {
-                strikes = phaseTwo && next == Move.SERIES && chain == 1 && random.nextFloat() < ALT_SERIES_CHANCE ? 2 : 3;
+                seriesHits = landedSlashes = 0;
                 play("series");
             }
             case HOOK -> { hooked = false; play("hook"); }
             case RUPTURE -> { ruptureVictim = null; play("rupture"); }
-            case DASH -> { play("dash"); sound("dash", position()); }
+            case DASH -> {
+                dashTravel = 0;
+                dashStopped = false;
+                play("dash");
+                sound("dash", position());
+            }
             case LEAP -> {
-                Vec3 lead = target == null ? position() : target.position().add(target.getDeltaMovement().scale(4));
-                if (prepareJump(lead)) play("leap_start");
-                else pause();
+                jumpTo = null;
+                leapStruck = false;
+                play("leap_start");
             }
         }
     }
 
-    private void pause() {
+    private void pause() { pause("recovery"); }
+
+    private void pause(String reason) {
         cancelTravel();
+        pulling = null;
         if (move != null) lastMove = move;
+        int recovery = intro ? 28 : clip.equals("empower") ? 16 : phaseTwo ? PHASE_TWO_PAUSE : PHASE_ONE_PAUSE;
+        if (chain >= 3) recovery += LONG_CHAIN_PAUSE;
+        if (chain > 0) TearsOfInk.LOGGER.debug("Berengar chain ended: {} moves, {} ticks, {}", chain,
+                level().getGameTime() - startedChain, reason);
         move = null;
         chain = 0;
-        readyAt = level().getGameTime() + (phaseTwo ? PHASE_TWO_PAUSE : PHASE_ONE_PAUSE);
+        decision = reason;
+        readyAt = level().getGameTime() + recovery;
         play("idle");
     }
 
     private void play(String next) { playFrom(next, 0); }
 
-    private void playFrom(String next, int initialTick) {
+    private void playFrom(String next, float offset) {
         previousClip = clip;
-        previousSeconds = tickInClip / 20f;
+        previousSeconds = elapsed;
         clip = next;
         sequence++;
-        tickInClip = initialTick;
-        oldSeconds = initialTick / 20f;
+        tickInClip = 0;
+        clipOffset = offset;
+        oldSeconds = elapsed = clipTime();
         for (int i = 0; i < contacts.size(); i++) contacts.set(i, new HashSet<>());
+    }
+
+    private boolean rangedSeries() { return clip.equals("series") && move == Move.INK_SERIES; }
+
+    private float clipTime() {
+        if (clip.equals("series") && capturedSeries) {
+            int opener = Math.round(SLASH_OPEN * 20 / CAPTURE_OPENER_RATE);
+            return tickInClip <= opener ? tickInClip * CAPTURE_OPENER_RATE / 20
+                    : SLASH_OPEN + (tickInClip - opener) * SERIES_RATE / 20;
+        }
+        return clipOffset + tickInClip * BerengarCombat.clipRate(clip, intro, rangedSeries(), false, 0) / 20;
+    }
+
+    private void sampleMotion(List<ServerPlayer> players) {
+        for (ServerPlayer player : players) {
+            Vec3 at = player.position();
+            Motion former = motion.get(player.getUUID());
+            Vec3 step = former == null ? Vec3.ZERO : at.subtract(former.position);
+            if (step.lengthSqr() > 2.25) step = Vec3.ZERO;
+            Vec3 velocity = former == null ? step : former.velocity.lerp(step, .40);
+            motion.put(player.getUUID(), new Motion(at, step, velocity));
+        }
+        if (level().getGameTime() % TARGET_SAMPLE_TICKS == 0)
+            motion.keySet().removeIf(id -> players.stream().noneMatch(player -> player.getUUID().equals(id)));
+    }
+
+    private Vec3 velocity() {
+        Motion sample = target == null ? null : motion.get(target.getUUID());
+        return sample == null ? Vec3.ZERO : sample.velocity;
+    }
+
+    private Vec3 prediction(double ticks, double cap) { return BerengarCombat.lead(velocity(), ticks, cap); }
+
+    private double retreat() {
+        return target == null ? 0 : velocity().dot(horizontal(target.position().subtract(position())).normalize());
     }
 
     private boolean crossed(float time, float event) { return BerengarCombat.crossed(oldSeconds, time, event); }
@@ -432,6 +541,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
 
     private static BerengarPose pose(String clip, float time, String before, float from) {
         BerengarPose next = rawPose(clip, time);
+        if (clip.equals("hook_miss") && before.equals("hook") && time < HOOK_MISS_REJOIN + .13f)
+            return rawPose(before, from).blend(next, (time - HOOK_MISS_REJOIN) / .13f);
         if (time >= .18f || clip.equals("leap_loop") || clip.equals("death")) return next;
         return rawPose(before, from).blend(next, time / .18f);
     }
@@ -447,108 +558,132 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private void series(List<ServerPlayer> players, float time) {
-        for (int strike = 0; strike < strikes; strike++) {
+        for (int strike = 0; strike < 3; strike++) {
             float offset = .75f * strike;
             var window = BerengarCombat.slash(strike);
             if (time < offset || oldSeconds >= window.close()) continue;
-            if (target != null && players.contains(target) && time < offset + .25f) {
-                face(move == Move.INK_SERIES ? target.position() : BerengarCombat.slashAim(position(), target.position(), strike));
-                if (move == Move.SERIES && time > offset + .10f && distanceTo(target) > 3.2)
-                    groundMove(aim.scale(.085));
+            if (target != null && players.contains(target) && oldSeconds < offset + SLASH_LOCK) {
+                Vec3 predicted = target.position().add(prediction(rangedSeries() ? 5 : 3, 1.25));
+                face(rangedSeries() ? predicted : BerengarCombat.slashAim(position(), predicted, strike));
+                if (!rangedSeries() && time > offset + .10f && distanceTo(target) > PULL_RANGE) {
+                    groundMove(horizontal(predicted.subtract(position())).normalize().scale(.14));
+                } else if (capturedSeries && strike == 0 && distanceTo(target) < 3) {
+                    groundMove(horizontal(position().subtract(target.position())).normalize().scale(.09));
+                }
             }
-            if (crossed(time, offset + .39f)) sound(switch (strike) {
+            if (crossed(time, offset + .35f)) sound(switch (strike) {
                 case 0 -> "slash_right";
                 case 1 -> "slash_left";
                 default -> "slash_double";
             }, position());
-            if (move == Move.INK_SERIES && crossed(time, offset + SLASH_OPEN)) {
+            if (rangedSeries() && crossed(time, offset + SLASH_OPEN)) {
                 Vec3 origin = position().add(aim.scale(1.3)).add(0, 1.65, 0);
                 fronts.add(new Front(origin, aim, strike, level().getGameTime(), contacts.get(strike)));
                 sound("ink_launch", origin);
             }
-            float from = Math.max(oldSeconds, window.open());
-            float to = Math.min(time, window.close());
-            if (window.spans(oldSeconds, time)) blades(players, from, to, strike, false);
+            if (window.spans(oldSeconds, time)) blades(players, time, window, strike, false);
         }
-        if (time < (strikes == 3 ? BerengarPose.SERIES_LENGTH : 1.50f)) return;
-        if (strikes == 2 && target != null && players.contains(target)) start(Move.RUPTURE);
-        else if (move == Move.INK_SERIES && phaseTwo && chain + 3 <= CHAIN_BUDGET
-                && target != null && players.contains(target) && distanceTo(target) <= 15
-                && distanceTo(target) > DASH_MINIMUM && random.nextFloat() < INK_DASH_CHANCE) start(Move.DASH);
-        else pause();
+        // Exit before the double only from an independent series with a viable rupture.
+        if (phaseTwo && !capturedSeries && move == Move.SERIES && chain == 1
+                && crossed(time, 1.50f) && seriesHits > 0 && canLink(Move.RUPTURE, players)) {
+            start(Move.RUPTURE, "second cut passed after a hit");
+            return;
+        }
+        if (time < BerengarPose.SERIES_LENGTH) return;
+        if (rangedSeries() && canLink(Move.DASH, players) && retreat() > .06) {
+            start(Move.DASH, "target retreating from ink");
+        } else pause("series complete");
     }
 
     private void hook(List<ServerPlayer> players, float time) {
+        if (oldSeconds < HOOK_LOCK && target != null) face(target.position().add(prediction(4, 1.3)));
         if (crossed(time, .31f)) sound("hook_ready", position());
         if (crossed(time, .52f)) sound("hook_swing", position());
-        float from = Math.max(oldSeconds, HOOK_OPEN);
-        float to = Math.min(time, HOOK_CLOSE);
-        if (to >= from) blades(players, from, to, 0, true);
-        if (crossed(time, HOOK_CLOSE) && !hooked) {
-            playFrom("hook_miss", BerengarCombat.hookMissStartTick());
-        } else if (hooked && time >= 1.02f) {
-            start(Move.SERIES);
-        }
+        var window = new BerengarCombat.Window(HOOK_OPEN, HOOK_CLOSE);
+        if (window.spans(oldSeconds, time)) blades(players, time, window, 0, true);
+        if (hooked) start(Move.SERIES, "hook captured");
+        else if (crossed(time, HOOK_CLOSE)) playFrom("hook_miss", HOOK_MISS_REJOIN);
     }
 
-    private boolean canHook(List<ServerPlayer> players, int reserved) {
-        return chain + reserved <= CHAIN_BUDGET && target != null && players.contains(target)
-                && distanceTo(target) <= HOOK_REACH && hasLineOfSight(target)
-                && ready.getOrDefault(Move.HOOK, 0L) <= level().getGameTime();
-    }
-
-    private void blades(List<ServerPlayer> players, float from, float to, int strike, boolean pull) {
+    private void blades(List<ServerPlayer> players, float time, BerengarCombat.Window window, int strike, boolean pull) {
         Set<UUID> hit = contacts.get(strike);
-        for (int blade = 0; blade < BLADES.length; blade++) {
-            if (!pull && strike < 2 && strike != blade) continue;
-            Matrix4f before = swordTransform(BLADES[blade], from);
-            Matrix4f after = swordTransform(BLADES[blade], to);
-            for (float[] cube : BerengarExport.CUTTING_BOXES[blade]) {
-                int slices = Math.max(1, (int) Math.ceil(cube[5] / 3.2f));
-                for (int point = 0; point <= slices; point++) {
-                    float z = cube[2] + cube[5] * point / slices;
-                    for (int edge = 0; edge < 3; edge++) {
-                        float y = cube[1] + cube[4] * edge / 2;
-                        Vec3 a = transformPoint(before, 0, y, z);
-                        Vec3 b = transformPoint(after, 0, y, z);
-                        checkBladeSegment(players, strike, pull, hit, a, b);
+        float from = Math.max(oldSeconds, window.open());
+        float to = Math.min(time, window.close());
+        int samples = Math.max(1, (int)Math.ceil((to - from) / .008f));
+        for (int i = 0; i <= samples; i++) {
+            float at = Mth.lerp((float)i / samples, from, to);
+            float progress = Mth.clamp((at - oldSeconds) / Math.max(.001f, time - oldSeconds), 0, 1);
+            Vec3 origin = sliceOrigin.lerp(position(), progress);
+            Matrix4f body = BerengarBladeSweep.frame(origin, Mth.rotLerp(progress, sliceYaw, getYRot()));
+            BerengarPose pose = pose(clip, at, previousClip, previousSeconds);
+            for (int blade = 0; blade < BLADES.length; blade++) {
+                if (!pull && strike < 2 && strike != blade) continue;
+                Matrix4f sword = new Matrix4f(body).mul(pose.transform(BLADES[blade]));
+                for (float[] cube : BerengarExport.CUTTING_BOXES[blade]) {
+                    for (ServerPlayer player : players) {
+                        if (hit.contains(player.getUUID()) || (pull && hooked)) continue;
+                        Motion motionSample = motion.get(player.getUUID());
+                        Vec3 shift = motionSample == null ? Vec3.ZERO : motionSample.step.scale(progress - 1);
+                        AABB box = player.getBoundingBox().move(shift).inflate(pull ? HOOK_TOLERANCE : SLASH_TOLERANCE);
+                        Vec3 contact = BerengarBladeSweep.contact(sword, cube, box);
+                        if (contact == null || !clear(origin.add(0, 1.3, 0), contact)
+                                || !clear(origin.add(0, 1.3, 0), box.getCenter())) continue;
+                        if (!strike(player, pull ? HOOK_DAMAGE : strike == 2 ? DOUBLE_DAMAGE : SLASH_DAMAGE,
+                                hit, origin)) continue;
+                        if (!pull) {
+                            seriesHits++;
+                            landedSlashes |= 1 << strike;
+                            sound("blade_hit", player.position());
+                        } else if (beginPull(player)) {
+                            sound("hook_grab", player.position());
+                        }
                     }
                 }
             }
         }
     }
 
-    private void checkBladeSegment(List<ServerPlayer> players, int strike, boolean pull, Set<UUID> hit, Vec3 a, Vec3 b) {
-        for (ServerPlayer player : players) {
-            if (hit.contains(player.getUUID()) || (pull && hooked)) continue;
-            AABB box = player.getBoundingBox().inflate(.16);
-            Vec3 contact = box.contains(a) ? a : box.clip(a, b).orElse(null);
-            if (contact == null || !clear(position().add(0, 1.3, 0), player.getBoundingBox().getCenter())
-                    || !clear(position().add(0, 1.3, 0), contact)) continue;
-            if (!strike(player, pull ? HOOK_DAMAGE : strike == 2 ? DOUBLE_DAMAGE : SLASH_DAMAGE,
-                    hit, position())) continue;
-            if (!pull) sound("blade_hit", player.position());
-            else if (pull(player)) sound("hook_grab", player.position());
-        }
+    private boolean beginPull(ServerPlayer player) {
+        Vec3 direction = horizontal(player.position().subtract(position())).normalize();
+        Vec3 endpoint = position().add(direction.scale(Math.min(PULL_RANGE,
+                horizontal(player.position().subtract(position())).length())));
+        Vec3 path = horizontal(endpoint.subtract(player.position()));
+        if (direction.lengthSqr() == 0 || !safePull(player, path)) return false;
+        hooked = true;
+        target = pulling = player;
+        pullDestination = endpoint;
+        pullRemaining = PULL_TICKS;
+        applyPull(player);
+        return true;
     }
 
-    private boolean pull(ServerPlayer player) {
-        Vec3 destination = position().add(aim.scale(2.4));
-        Vec3 step = horizontal(destination.subtract(player.position()));
-        Vec3 impulse = step.normalize().scale(Math.min(1.65, step.length() * .58));
-        for (double fraction : new double[]{1, .68, .34}) {
-            Vec3 delta = impulse.scale(fraction);
-            Vec3 next = player.position().add(delta);
-            AABB box = player.getBoundingBox().move(delta);
-            if (!encounter.allows(next) || !clear(player.position().add(0, .45, 0), next.add(0, .45, 0))
-                    || !level().noCollision(player, box) || !supported(box)) continue;
-            hooked = true;
-            target = player;
-            player.push(delta.x, .08, delta.z);
-            player.hurtMarked = true;
-            return true;
+    private void tickPull(List<ServerPlayer> players) {
+        if (pulling == null) return;
+        if (!players.contains(pulling) || pullRemaining <= 0 || pendingLethal) {
+            pulling = null;
+            return;
         }
-        return false;
+        applyPull(pulling);
+    }
+
+    private void applyPull(ServerPlayer player) {
+        Vec3 path = horizontal(pullDestination.subtract(player.position()));
+        Vec3 step = path.normalize().scale(Math.min(PULL_MAX_SPEED, path.length() * .52));
+        if (path.lengthSqr() < .045 || !safePull(player, step)) {
+            pulling = null;
+            return;
+        }
+        player.setDeltaMovement(step.x, Math.min(.035, player.getDeltaMovement().y), step.z);
+        player.hurtMarked = true;
+        pullRemaining--;
+    }
+
+    private boolean safePull(ServerPlayer player, Vec3 delta) {
+        Vec3 end = player.position().add(delta);
+        AABB box = player.getBoundingBox().move(delta);
+        return encounter.allows(end) && !getBoundingBox().inflate(.12).intersects(box)
+                && clear(player.position().add(0, .45, 0), end.add(0, .45, 0))
+                && level().noCollision(player, box) && supported(box);
     }
 
     private Matrix4f swordTransform(String bone, float time) {
@@ -570,34 +705,75 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         if (crossed(time, 1.33f)) sound(phaseTwo ? "roar_ink" : "roar", position());
         if (crossed(time, RUPTURE_IMPACT) && supported(getBoundingBox())) {
             sound("rupture_impact", position());
-            ruptureVictim = radial(players, RUPTURE_RADIUS, RUPTURE_DAMAGE, .88, contacts.getFirst());
+            ruptureVictim = slam(server, players, RUPTURE_RADIUS, RUPTURE_DAMAGE, .88, RUPTURE_INK_RADIUS);
             ring(server, position(), RUPTURE_RADIUS, 55);
             sound("rupture_ring", position());
             Vec3 origin = position().add(0, .55, 0);
             fronts.add(new Front(origin, aim, 3, server.getGameTime(), new HashSet<>()));
             sound("rupture_front", origin);
         }
-        if (time < BerengarPose.duration(clip) || fronts.stream().anyMatch(f -> f.kind == 3)) return;
-        if (ruptureVictim != null && players.contains(ruptureVictim)) {
+        if (time >= RUPTURE_LINK && ruptureVictim != null && players.contains(ruptureVictim)) {
             target = ruptureVictim;
-            start(Move.LEAP);
-        } else pause();
+            start(Move.LEAP, "rupture hit confirmed");
+        } else if (time >= BerengarPose.duration(clip) && fronts.stream().noneMatch(f -> f.kind == 3)) {
+            pause("rupture missed");
+        }
     }
 
     private void dash(List<ServerPlayer> players, float time) {
-        if (time >= .25f && time <= .71f && groundMove(aim.scale(DASH_SPEED))) {
-            for (ServerPlayer player : players) {
-                if (getBoundingBox().inflate(.42, 0, .42).intersects(player.getBoundingBox())
-                        && clear(position().add(0, 1, 0), player.getBoundingBox().getCenter())
-                        && strike(player, DASH_DAMAGE, contacts.getFirst(), position())) {
-                    sound("dash_hit", player.position());
+        if (crossed(time, DASH_LAUNCH) && target != null) {
+            face(target.position().add(prediction(6, 2)));
+        }
+        if (!dashStopped && time >= DASH_LAUNCH && oldSeconds < DASH_END) {
+            double remaining = DASH_CAP - dashTravel;
+            double step = Math.min(DASH_SPEED, remaining);
+            Vec3 start = position();
+            // The smaller checks also stop a charge before it can jump across a narrow player box.
+            int slices = 4;
+            for (int i = 0; i < slices && step > 0; i++) {
+                Vec3 delta = aim.scale(step / slices);
+                if (target != null && distanceTo(target) <= DASH_STOP_DISTANCE) break;
+                AABB body = getBoundingBox().move(delta);
+                ServerPlayer contact = players.stream().filter(player -> body.intersects(player.getBoundingBox()))
+                        .findFirst().orElse(null);
+                if (contact != null) {
+                    if (clear(position().add(0, 1, 0), contact.getBoundingBox().getCenter())
+                            && strike(contact, DASH_DAMAGE, contacts.getFirst(), position())) {
+                        sound("dash_hit", contact.position());
+                    }
+                    break;
                 }
+                if (!groundMove(delta)) break;
+            }
+            double traveled = position().distanceTo(start);
+            dashTravel += traveled;
+            if (traveled + .01 < step || dashTravel >= DASH_CAP - .01) {
+                dashStopped = true;
+                dashStoppedAt = level().getGameTime();
             }
         }
-        if (time >= BerengarPose.duration(clip)) {
-            if (canHook(players, 2) && random.nextFloat() < (phaseTwo ? SECOND_DASH_HOOK_CHANCE : FIRST_DASH_HOOK_CHANCE)) start(Move.HOOK);
-            else pause();
+        boolean settled = dashStopped && level().getGameTime() > dashStoppedAt;
+        if (time < DASH_END && !settled) return;
+        if (dashTravel >= DASH_MIN_TRAVEL && canLink(Move.HOOK, players)) start(Move.HOOK, "dash reached hook range");
+        else pause("dash ended out of hook range");
+    }
+
+    private boolean lockCombatJump(List<ServerPlayer> players, float time) {
+        if (target == null || !players.contains(target) || !hasLineOfSight(target)) return false;
+        int preparation = (int)Math.ceil((BerengarPose.duration("leap_start") - time) * 20 / COMBAT_RATE);
+        int travel = BerengarCombat.jumpTicks(distanceTo(target));
+        // Include most of the remaining commitment time while keeping a readable lead cap.
+        Vec3 wanted = target.position().add(prediction(preparation + travel + 2, MAX_TARGET_LEAD));
+        Vec3 projected = horizontal(wanted.subtract(position()));
+        Vec3 lateral = new Vec3(-projected.z, 0, projected.x).normalize();
+        for (Vec3 candidate : List.of(wanted, wanted.add(lateral.scale(1.6)), wanted.subtract(lateral.scale(1.6)),
+                position().add(projected.scale(.75)))) {
+            if (prepareJump(candidate)) {
+                face(jumpTo);
+                return true;
+            }
         }
+        return false;
     }
 
     private boolean prepareJump(Vec3 wanted) {
@@ -605,11 +781,11 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         Vec3 distance = horizontal(wanted.subtract(origin));
         double length = Math.min(LEAP_REACH, distance.length());
         Vec3 endpoint = origin.add(distance.normalize().scale(length));
-        int ticks = Mth.clamp((int)(13 + length * .74), 14, 25);
+        int ticks = intro ? Mth.clamp((int)(13 + length * .74), 14, 25) : BerengarCombat.jumpTicks(length);
         if (length < 1.8 || !encounter.allows(endpoint)
                 || !supported(getBoundingBox().move(endpoint.subtract(origin)))) return false;
         for (int tick = 1; tick <= ticks * 2; tick++) {
-            Vec3 step = BerengarCombat.arc(origin, endpoint, tick / (ticks * 2.0));
+            Vec3 step = jumpPosition(origin, endpoint, tick / (ticks * 2.0));
             if (!encounter.allows(step) || !level().noCollision(this, getBoundingBox().move(step.subtract(origin))))
                 return false;
         }
@@ -618,15 +794,24 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         return true;
     }
 
+    private Vec3 jumpPosition(Vec3 from, Vec3 to, double progress) {
+        return intro ? BerengarCombat.arc(from, to, progress) : BerengarCombat.combatArc(from, to, progress);
+    }
+
     private void fly() {
+        if (jumpTo == null) {
+            if (supported(getBoundingBox())) play("leap_land");
+            return;
+        }
         jumpTick++;
-        Vec3 next = BerengarCombat.arc(jumpFrom, jumpTo, Math.min(1, jumpTick / (double) jumpTicks));
+        Vec3 next = jumpPosition(jumpFrom, jumpTo, Math.min(1, jumpTick / (double) jumpTicks));
         if (jumpTick == jumpTicks / 2) sound("leap_air", position());
         boolean moved = moveBody(next.subtract(position()), false);
         if (!moved || jumpTick >= jumpTicks) {
             setNoGravity(false);
             setDeltaMovement(Vec3.ZERO);
-            play("leap_land");
+            if (intro || supported(getBoundingBox())) play("leap_land");
+            else jumpTo = null;
         }
     }
 
@@ -683,6 +868,34 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         return victim;
     }
 
+    private ServerPlayer slam(ServerLevel server, List<ServerPlayer> players, double radius, float damage,
+                              double impulse, float inkRadius) {
+        if (phaseTwo) {
+            slamBursts.add(new SlamBurst(position(), inkRadius, server.getGameTime()));
+            ring(server, position(), inkRadius, 32);
+            sound("empower_burst", position());
+        }
+        ServerPlayer victim = null;
+        Set<UUID> hit = contacts.getFirst();
+        for (ServerPlayer player : players) {
+            Vec3 offset = player.position().subtract(position());
+            double range = offset.horizontalDistanceSqr();
+            boolean physical = range <= radius * radius;
+            boolean ink = phaseTwo && range <= inkRadius * inkRadius;
+            if (Math.abs(offset.y) > 2 || !(physical || ink)
+                    || !clear(position().add(0, .7, 0), player.getBoundingBox().getCenter())) continue;
+            if (!strike(player, (physical ? damage : 0) + (ink ? SLAM_INK_DAMAGE : 0), hit, position())) continue;
+            if (physical) {
+                Vec3 away = horizontal(offset).normalize().scale(impulse);
+                player.push(away.x, .19, away.z);
+                player.hurtMarked = true;
+            }
+            if (victim == null || distanceTo(player) < distanceTo(victim)) victim = player;
+            if (clip.equals("rupture")) lastWaveHit.put(player.getUUID(), server.getGameTime());
+        }
+        return victim;
+    }
+
     private void tickFronts(ServerLevel server, List<ServerPlayer> players) {
         long now = server.getGameTime();
         fronts.removeIf(front -> {
@@ -713,7 +926,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                     sound(slam ? "rupture_hit" : "ink_hit", at);
                     if (slam) {
                         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 45, 0), this);
-                        if (ruptureVictim == null) ruptureVictim = player;
+                        if (clip.equals("rupture") && ruptureVictim == null) ruptureVictim = player;
                     }
                 }
             }
@@ -805,7 +1018,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         state.putString("clip", clip);
         state.putString("previous", previousClip);
         state.putFloat("previousTime", previousSeconds);
-        state.putFloat("time", tickInClip / 20f);
+        state.putFloat("time", clipTime());
+        state.putFloat("rate", BerengarCombat.clipRate(clip, intro, rangedSeries(), capturedSeries, clipTime()));
         state.putLong("sequence", sequence);
         state.putBoolean("phaseTwo", phaseTwo);
         entityData.set(STATE, state);
@@ -815,6 +1029,16 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             vec(effects, "burst", burstOrigin);
             effects.putInt("burstAge", (int) age);
         }
+        slamBursts.removeIf(burst -> !fighting || server.getGameTime() - burst.start >= 28);
+        var bursts = new net.minecraft.nbt.ListTag();
+        for (SlamBurst burst : slamBursts) {
+            var tag = new CompoundTag();
+            vec(tag, "origin", burst.origin);
+            tag.putFloat("radius", burst.radius);
+            tag.putInt("ticks", (int)(server.getGameTime() - burst.start));
+            bursts.add(tag);
+        }
+        effects.put("slams", bursts);
         var slash = new net.minecraft.nbt.ListTag();
         for (Front front : fronts) {
             if (front.kind == 3) continue;

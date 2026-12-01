@@ -37,14 +37,45 @@ final class BerengarCombat {
         return from.lerp(to, progress).add(0, 11.6 * progress * (1 - progress), 0);
     }
 
+    static float clipRate(String clip, boolean intro, boolean ranged, boolean captured, float time) {
+        if (intro) return 1;
+        return switch (clip) {
+            case "series" -> ranged ? RANGED_RATE : captured && time < SLASH_OPEN - .001f
+                    ? CAPTURE_OPENER_RATE : SERIES_RATE;
+            case "hook", "hook_miss", "rupture", "dash", "leap_start", "leap_loop", "leap_land" -> COMBAT_RATE;
+            default -> 1;
+        };
+    }
+
+    static int jumpTicks(double length) {
+        return Math.clamp((int) Math.ceil(length / LEAP_MAX_STEP), LEAP_MIN_TICKS, LEAP_MAX_TICKS);
+    }
+
+    static Vec3 combatArc(Vec3 from, Vec3 to, double progress) {
+        return from.lerp(to, progress).add(0, LEAP_ARC * progress * (1 - progress), 0);
+    }
+
+    static Vec3 lead(Vec3 velocity, double ticks, double cap) {
+        Vec3 offset = new Vec3(velocity.x * ticks, 0, velocity.z * ticks);
+        return offset.lengthSqr() > cap * cap ? offset.normalize().scale(cap) : offset;
+    }
+
+    static int priority(Move move, double distance, double retreat, long ticksSinceUse, int timesUsed) {
+        int context = switch (move) {
+            case SERIES -> distance <= 3.65 ? 8 : 3;
+            case HOOK -> distance >= 3.2 && distance < 5.25 ? 8 : 0;
+            case RUPTURE -> distance <= RUPTURE_RADIUS ? 5 : 2;
+            case LEAP -> retreat > .13 ? 9 : 3;
+            case DASH -> retreat > .11 && distance < 12 ? 9 : 2;
+            case INK_SERIES -> distance > 10 ? 7 : 2;
+        };
+        return move.weight + context + (int)Math.min(11, ticksSinceUse / 12)
+                - 2 * Math.min(timesUsed, 6);
+    }
+
     static boolean frontContact(double distance, double speed, double width, double height,
                                 double along, double lateral, double vertical) {
         return Math.abs(vertical) <= height && Math.abs(lateral) <= width + .26
                 && along >= distance - speed - .27 && along <= distance + .35;
-    }
-
-    static int hookMissStartTick() {
-        // The end of both motions is within one game tick: .75 in hook, .7333 in hook_miss.
-        return 15;
     }
 }

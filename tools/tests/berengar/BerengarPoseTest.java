@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.entity.berengar;
 
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -7,6 +8,7 @@ import org.joml.Vector3f;
 public final class BerengarPoseTest {
     public static void main(String[] args) {
         combat();
+        secondPass();
         require(BerengarExport.CLIPS.size() == 16, "clip count");
         for (var clip : BerengarExport.CLIPS.values()) {
             for (var track : clip.tracks()) {
@@ -47,7 +49,7 @@ public final class BerengarPoseTest {
         require(BerengarTuning.partyHealth(1) == 470 && BerengarTuning.partyHealth(2) == 615
                 && BerengarTuning.partyHealth(500) <= 1024, "party health");
         require(BerengarTuning.PHASE_RECOVERY == .5f, "heal to half of maximum");
-        require(BerengarCombat.hookMissStartTick() / 20f >= .733f, "miss begins after the common swing");
+        require(BerengarTuning.HOOK_MISS_REJOIN >= .733f, "miss begins after the common swing");
         for (int strike = 0; strike < 3; strike++) {
             var window = BerengarCombat.slash(strike);
             require(window.spans(window.open() - .05f, window.close() + .05f), "missed tick spans contact");
@@ -92,6 +94,64 @@ public final class BerengarPoseTest {
                     }
                 }
             }
+        }
+        return false;
+    }
+
+    private static void secondPass() {
+        for (String clip : new String[]{"hook", "hook_miss", "dash", "rupture", "leap_start", "leap_loop", "leap_land"}) {
+            require(BerengarCombat.clipRate(clip, false, false, false, 0) >= 2, "accelerated " + clip);
+            require(BerengarCombat.clipRate(clip, true, false, false, 0) == 1, "original intro " + clip);
+        }
+        require(BerengarCombat.clipRate("empower", false, false, false, 0) == 1
+                && BerengarCombat.clipRate("death", false, false, false, 0) == 1, "accepted clip timing");
+        require((.75f - (BerengarTuning.SLASH_CLOSE - BerengarTuning.SLASH_OPEN)) * 20
+                / BerengarTuning.SERIES_RATE >= 10, "minimum real-tick separation of melee windows");
+        require(BerengarTuning.SLASH_OPEN * 20 / BerengarTuning.CAPTURE_OPENER_RATE >= 10,
+                "capture and first cut use regular hurt cooldown");
+        require(BerengarTuning.DASH_CAP <= 7 && BerengarTuning.DASH_SPEED < .8, "dash physical cap");
+        require(BerengarTuning.Move.DASH.fits(2) && !BerengarTuning.Move.DASH.fits(3), "reserve dash successors");
+        require(BerengarTuning.Move.RUPTURE.fits(3) && !BerengarTuning.Move.RUPTURE.fits(4), "reserve rupture leap");
+        require(BerengarCombat.priority(BerengarTuning.Move.LEAP, 10, .2, 100, 0)
+                > BerengarCombat.priority(BerengarTuning.Move.LEAP, 10, 0, 100, 0), "retreat increases leap priority");
+        require(BerengarCombat.jumpTicks(15) < 25 && 15.0 / BerengarCombat.jumpTicks(15)
+                <= BerengarTuning.LEAP_MAX_STEP, "faster flight still bounded");
+        require(BerengarCombat.lead(new Vec3(.4, 1, .2), 20, 5).length() <= 5.0001, "lead capped");
+        require(BerengarTuning.HOOK_DAMAGE + 2 * BerengarTuning.SLASH_DAMAGE + BerengarTuning.DOUBLE_DAMAGE < 31,
+                "hook chain damage before defense");
+        require(BerengarTuning.LEAP_DAMAGE + BerengarTuning.SLAM_INK_DAMAGE < 15, "combined phase-two landing damage");
+
+        Vec3 capture = new Vec3(0, 0, BerengarTuning.PULL_RANGE);
+        AABB player = playerBox(capture);
+        for (int strike = 0; strike < 3; strike++) {
+            Vec3 look = BerengarCombat.slashAim(Vec3.ZERO, capture, strike);
+            float yaw = (float)Math.toDegrees(Math.atan2(-look.x, look.z));
+            var window = BerengarCombat.slash(strike);
+            int sword = strike == 1 ? 1 : 0;
+            require(bladeHits("series", sword, yaw, window.open(), window.close(),
+                    player.inflate(BerengarTuning.SLASH_TOLERANCE)), "runtime cuboid contact after capture " + strike);
+            require(!bladeHits("series", sword, yaw, window.open(), window.close(),
+                    player.move(2.5, 0, 0)), "sidestep after lock " + strike);
+        }
+        require(bladeHits("hook", 0, 0, BerengarTuning.HOOK_OPEN, BerengarTuning.HOOK_CLOSE,
+                        playerBox(new Vec3(-.8, 0, 4)))
+                && bladeHits("hook", 1, 0, BerengarTuning.HOOK_OPEN, BerengarTuning.HOOK_CLOSE,
+                        playerBox(new Vec3(.8, 0, 4))), "both authored hook blades contact a standing player");
+        require(!bladeHits("hook", 0, 0, BerengarTuning.HOOK_OPEN, BerengarTuning.HOOK_CLOSE,
+                playerBox(new Vec3(0, 0, -4))), "hook does not cover behind the boss");
+    }
+
+    private static AABB playerBox(Vec3 feet) {
+        return new AABB(-.3, 0, -.3, .3, 1.8, .3).move(feet);
+    }
+
+    private static boolean bladeHits(String clip, int sword, float yaw, float from, float to, AABB player) {
+        for (float time = from; time <= to; time += .005f) {
+            var pose = clip.equals("series") ? BerengarPose.series(time) : BerengarPose.sample(clip, time);
+            Matrix4f frame = BerengarBladeSweep.frame(Vec3.ZERO, yaw)
+                    .mul(pose.transform(sword == 0 ? "r_sword" : "l_sword"));
+            for (float[] cube : BerengarExport.CUTTING_BOXES[sword])
+                if (BerengarBladeSweep.contact(frame, cube, player) != null) return true;
         }
         return false;
     }

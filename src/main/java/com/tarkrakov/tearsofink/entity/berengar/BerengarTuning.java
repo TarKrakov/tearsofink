@@ -1,38 +1,53 @@
 package com.tarkrakov.tearsofink.entity.berengar;
 
-/** First playtest settings. Windows are seconds on the authored clips. */
+/** Second playtest settings. Contact times are in authored clip seconds. */
 public final class BerengarTuning {
     private BerengarTuning() {}
+
     public static final float SCALE = .83f;
     static final float HEALTH = 470, ARMOR = 8, TOUGHNESS = 3;
     static final float PHASE_THRESHOLD = .30f, PHASE_RECOVERY = .50f;
-    static final float SLASH_DAMAGE = 13, DOUBLE_DAMAGE = 17, HOOK_DAMAGE = 3;
-    static final float DASH_DAMAGE = 5, RUPTURE_DAMAGE = 15, FRONT_DAMAGE = 13, LEAP_DAMAGE = 19;
-    static final float EMPOWER_DAMAGE = 5, INK_DAMAGE = 11;
-    static final double MELEE_REACH = 4.7, HOOK_REACH = 6.7, LEAP_REACH = 15;
+    static final float DAMAGE_SCALE = 2f / 3;
+    static final float SLASH_DAMAGE = 13 * DAMAGE_SCALE, DOUBLE_DAMAGE = 17 * DAMAGE_SCALE;
+    static final float HOOK_DAMAGE = 3 * DAMAGE_SCALE, DASH_DAMAGE = 5 * DAMAGE_SCALE;
+    static final float RUPTURE_DAMAGE = 15 * DAMAGE_SCALE, FRONT_DAMAGE = 13 * DAMAGE_SCALE;
+    static final float LEAP_DAMAGE = 19 * DAMAGE_SCALE, INK_DAMAGE = 11 * DAMAGE_SCALE;
+    static final float EMPOWER_DAMAGE = 5, SLAM_INK_DAMAGE = 2;
+    static final double MELEE_REACH = 4.7, HOOK_REACH = 6, LEAP_REACH = 15;
     static final double RUPTURE_RADIUS = 6.5, FRONT_RANGE = 16, FRONT_WIDTH = 2.3;
-    static final double LEAP_RADIUS = 4.4, EMPOWER_RADIUS = 6.5, DASH_SPEED = .54;
-    static final double WALK_SPEED = .20, RUN_SPEED = .32, FRONT_SPEED = .62;
+    static final double LEAP_RADIUS = 4.4, EMPOWER_RADIUS = 6.5;
+    static final float RUPTURE_INK_RADIUS = 5.4f, LEAP_INK_RADIUS = 5f;
+    static final double WALK_SPEED = .22, RUN_SPEED = .35, FRONT_SPEED = .62;
+    static final double DASH_SPEED = .78, DASH_CAP = 7, DASH_STOP_DISTANCE = 3.75, DASH_MIN_TRAVEL = 1.15;
+    static final float DASH_LAUNCH = .10f, DASH_END = 1f;
     public static final double INK_SPEED = .72, INK_RANGE = 24;
     public static final float SLASH_SIZE = 3.2f, EMPOWER_RADIUS_VISUAL = (float) EMPOWER_RADIUS;
-    static final int PHASE_ONE_PAUSE = 28, PHASE_TWO_PAUSE = 16, CHAIN_BUDGET = 5;
+    static final int PHASE_ONE_PAUSE = 22, PHASE_TWO_PAUSE = 18, LONG_CHAIN_PAUSE = 8, CHAIN_BUDGET = 5;
+    static final float COMBAT_RATE = 2f, SERIES_RATE = 1.28f, CAPTURE_OPENER_RATE = 1f;
+    static final float RANGED_RATE = 1.45f;
     static final float SLASH_OPEN = .50f, SLASH_CLOSE = .60f, HOOK_OPEN = .55f, HOOK_CLOSE = .75f;
     static final float RUPTURE_IMPACT = 2.65f, LEAP_IMPACT = .25f, EMPOWER_IMPACT = .80f;
+    static final float LEAP_LOCK = .60f, RUPTURE_LINK = 3.15f;
+    static final double LEAP_MAX_STEP = .95, LEAP_ARC = 8.4, MAX_TARGET_LEAD = 5.0;
+    static final int LEAP_MIN_TICKS = 10, LEAP_MAX_TICKS = 17;
+    static final float HOOK_LOCK = .40f, SLASH_LOCK = .27f;
+    static final float HOOK_MISS_REJOIN = .733333f;
+    static final int PULL_TICKS = 5, TARGET_SAMPLE_TICKS = 12;
+    static final double PULL_RANGE = 3.35, PULL_MAX_SPEED = .62, BLADE_AIM_OFFSET = 1.05;
+    static final double HOOK_TOLERANCE = .13, SLASH_TOLERANCE = .075;
+    static final double RUPTURE_REACH = 11, DASH_REACH = 15;
+    static final double LEAP_MINIMUM = 6, DASH_MINIMUM = 5.1, INK_MINIMUM = 6.5;
+    static final int HISTORY_DECAY_TICKS = 150;
     public static final float SWORD_RELEASE = 2.70f;
     public static final float DEATH_COMPLETE = 9.35f;
-    static final double BLADE_AIM_OFFSET = 1.05;
-    static final double RUPTURE_REACH = 12, DASH_REACH = 17;
-    static final double LEAP_MINIMUM = 6, DASH_MINIMUM = 5, INK_MINIMUM = 6;
-    static final float ALT_SERIES_CHANCE = .28f, INK_DASH_CHANCE = .50f;
-    static final float FIRST_DASH_HOOK_CHANCE = .52f, SECOND_DASH_HOOK_CHANCE = .78f;
 
     enum Move {
-        SERIES(0, MELEE_REACH, 5, 45, 45),
-        HOOK(0, HOOK_REACH, 3, 90, 65),
-        RUPTURE(0, RUPTURE_REACH, 3, 135, 100),
-        LEAP(LEAP_MINIMUM, LEAP_REACH, 2, 135, 100),
-        DASH(DASH_MINIMUM, DASH_REACH, 2, 90, 65),
-        INK_SERIES(INK_MINIMUM, INK_RANGE, 4, 145, 145);
+        SERIES(0, MELEE_REACH, 7, 45, 37),
+        HOOK(2.6, HOOK_REACH, 6, 82, 68),
+        RUPTURE(0, RUPTURE_REACH, 5, 95, 78),
+        LEAP(LEAP_MINIMUM, LEAP_REACH, 5, 115, 93),
+        DASH(DASH_MINIMUM, DASH_REACH, 6, 92, 75),
+        INK_SERIES(INK_MINIMUM, INK_RANGE, 6, 128, 104);
 
         final double minimum, maximum;
         final int weight, firstCooldown, secondCooldown;
@@ -45,7 +60,19 @@ public final class BerengarTuning {
             this.secondCooldown = secondCooldown;
         }
 
-        boolean inRange(double distance) { return distance > minimum && distance <= maximum; }
+        boolean inRange(double distance) { return distance >= minimum && distance <= maximum; }
+
+        int continuationSlots() {
+            return switch (this) {
+                case DASH -> 2;
+                case HOOK, RUPTURE -> 1;
+                default -> 0;
+            };
+        }
+
+        boolean fits(int techniquesAlreadyStarted) {
+            return techniquesAlreadyStarted + 1 + continuationSlots() <= CHAIN_BUDGET;
+        }
     }
 
     static float partyHealth(int players) {
