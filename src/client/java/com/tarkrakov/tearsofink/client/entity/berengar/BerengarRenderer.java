@@ -72,16 +72,6 @@ public final class BerengarRenderer extends EntityRenderer<BerengarEntity> {
                     (effects.getInt("burstAge") + partial) / 28, worldLight(boss, origin));
             stack.popPose();
         }
-        var impacts = effects.getList("impacts", Tag.TAG_COMPOUND);
-        for (int i = 0; i < impacts.size(); i++) {
-            var burst = impacts.getCompound(i);
-            Vec3 origin = BerengarEntity.readVec(burst, "origin");
-            stack.pushPose();
-            translate(stack, origin.subtract(base));
-            BerengarPhaseTwoVisuals.renderBurst(stack, buffers, burst.getFloat("radius"),
-                    (burst.getInt("age") + partial) / 28, worldLight(boss, origin));
-            stack.popPose();
-        }
         var slashes = effects.getList("slashes", Tag.TAG_COMPOUND);
         for (int i = 0; i < slashes.size(); i++) {
             var slash = slashes.getCompound(i);

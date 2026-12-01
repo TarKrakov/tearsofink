@@ -47,20 +47,6 @@ public final class BerengarPoseTest {
         require(BerengarTuning.partyHealth(1) == 470 && BerengarTuning.partyHealth(2) == 615
                 && BerengarTuning.partyHealth(500) <= 1024, "party health");
         require(BerengarTuning.PHASE_RECOVERY == .5f, "heal to half of maximum");
-        for (String clip : new String[]{"series", "hook", "hook_miss", "rupture", "dash", "leap_start", "leap_loop", "leap_land", "walk", "run"})
-            require(BerengarCombat.clipRate(clip, false) == 2, "combat clip speed doubled: " + clip);
-        require(BerengarCombat.clipRate("death", false) == 1 && BerengarCombat.clipRate("empower", false) == 1
-                && BerengarCombat.clipRate("leap_loop", true) == 1, "approved finale, transition and entrance unchanged");
-        require(Math.abs(BerengarTuning.SLASH_DAMAGE * 1.5f - 13) < .001f
-                && Math.abs(BerengarTuning.LEAP_DAMAGE * 1.5f - 19) < .001f, "combat damage reduced by factor 1.5");
-        require(BerengarCombat.dashTravel(0, 1, 2) > 13
-                && BerengarCombat.dashTravel(.92f, 1, 2) == 0, "long dash only within movement window");
-        require(BerengarCombat.flightTicks(15, false) < BerengarCombat.flightTicks(15, true), "shorter attack flight");
-        Vec3 forward = new Vec3(0, 0, 1);
-        require(BerengarCombat.groundContact(Vec3.ZERO, forward, new Vec3(0, 0, 4), 5.3, 1.05, 1.8), "center gap");
-        require(!BerengarCombat.groundContact(Vec3.ZERO, forward, new Vec3(0, 0, -2), 5.3, 1.05, 1.8), "no rear contact");
-        require(!BerengarCombat.groundContact(Vec3.ZERO, forward, new Vec3(3.5, 0, 3), 5.3, 1.05, 1.8), "side escape");
-        require(!BerengarCombat.groundContact(Vec3.ZERO, forward, new Vec3(0, 3, 3), 5.3, 1.05, 1.8), "vertical escape");
         require(BerengarCombat.hookMissStartTick() / 20f >= .733f, "miss begins after the common swing");
         for (int strike = 0; strike < 3; strike++) {
             var window = BerengarCombat.slash(strike);

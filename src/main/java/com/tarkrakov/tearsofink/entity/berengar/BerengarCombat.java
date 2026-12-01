@@ -27,31 +27,6 @@ final class BerengarCombat {
         return previous < instant && now >= instant;
     }
 
-    static int clipRate(String clip, boolean intro) {
-        return intro || clip.equals("death") || clip.equals("empower") || clip.equals("idle") ? 1 : COMBAT_RATE;
-    }
-
-    /** Bounded supplemental ground corridor under the downward sweep; no rear contact. */
-    static boolean groundContact(Vec3 boss, Vec3 direction, Vec3 feet,
-                                 double reach, double halfWidth, double height) {
-        Vec3 offset = feet.subtract(boss);
-        double along = offset.dot(direction);
-        double lateral = Math.abs(offset.dot(new Vec3(-direction.z, 0, direction.x)));
-        return along >= 0 && Math.abs(offset.y) <= height
-                && offset.horizontalDistanceSqr() <= reach * reach
-                && lateral <= halfWidth + .20 * along;
-    }
-
-    static double dashTravel(float from, float to, int rate) {
-        float portion = Math.max(0, Math.min(to, DASH_CLOSE) - Math.max(from, DASH_OPEN));
-        return DASH_SPEED * portion / (.05 * rate);
-    }
-
-    static int flightTicks(double length, boolean intro) {
-        return intro ? Math.clamp((int)(13 + length * .74), 14, 25)
-                : Math.clamp((int)(6 + length * .45), 7, 13);
-    }
-
     static Vec3 slashAim(Vec3 boss, Vec3 target, int strike) {
         Vec3 across = new Vec3(target.z - boss.z, 0, boss.x - target.x).normalize();
         // The narrow downward strokes pass on either side of the body's forward axis.
