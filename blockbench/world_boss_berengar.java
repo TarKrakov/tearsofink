@@ -6,6 +6,7 @@
 public class world_boss_berengar<T extends Entity> extends EntityModel<T> {
 	// This layer location should be baked with EntityRendererProvider.Context in the entity renderer and passed into this model's constructor
 	public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(new ResourceLocation("modid", "world_boss_berengar"), "main");
+	private final ModelPart main;
 	private final ModelPart head_with_neck;
 	private final ModelPart head;
 	private final ModelPart body_main;
@@ -28,23 +29,24 @@ public class world_boss_berengar<T extends Entity> extends EntityModel<T> {
 	private final ModelPart l_sword;
 
 	public world_boss_berengar(ModelPart root) {
-		this.head_with_neck = root.getChild("head_with_neck");
+		this.main = root.getChild("main");
+		this.head_with_neck = this.main.getChild("head_with_neck");
 		this.head = this.head_with_neck.getChild("head");
-		this.body_main = root.getChild("body_main");
+		this.body_main = this.main.getChild("body_main");
 		this.body_1 = this.body_main.getChild("body_1");
 		this.body_3 = this.body_main.getChild("body_3");
 		this.body_2 = this.body_main.getChild("body_2");
-		this.leg_r = root.getChild("leg_r");
+		this.leg_r = this.main.getChild("leg_r");
 		this.leg_r_1 = this.leg_r.getChild("leg_r_1");
 		this.leg_r_2 = this.leg_r.getChild("leg_r_2");
-		this.leg_l = root.getChild("leg_l");
+		this.leg_l = this.main.getChild("leg_l");
 		this.leg_l_1 = this.leg_l.getChild("leg_l_1");
 		this.leg_l_2 = this.leg_l.getChild("leg_l_2");
-		this.hand_r = root.getChild("hand_r");
+		this.hand_r = this.main.getChild("hand_r");
 		this.hand_r_1 = this.hand_r.getChild("hand_r_1");
 		this.hand_r_2 = this.hand_r.getChild("hand_r_2");
 		this.r_sword = this.hand_r_2.getChild("r_sword");
-		this.hand_l = root.getChild("hand_l");
+		this.hand_l = this.main.getChild("hand_l");
 		this.hand_l_1 = this.hand_l.getChild("hand_l_1");
 		this.hand_l_2 = this.hand_l.getChild("hand_l_2");
 		this.l_sword = this.hand_l_2.getChild("l_sword");
@@ -54,7 +56,9 @@ public class world_boss_berengar<T extends Entity> extends EntityModel<T> {
 		MeshDefinition meshdefinition = new MeshDefinition();
 		PartDefinition partdefinition = meshdefinition.getRoot();
 
-		PartDefinition head_with_neck = partdefinition.addOrReplaceChild("head_with_neck", CubeListBuilder.create(), PartPose.offset(1.5F, -63.0F, 2.0F));
+		PartDefinition main = partdefinition.addOrReplaceChild("main", CubeListBuilder.create(), PartPose.offset(1.0833F, 24.0F, 5.25F));
+
+		PartDefinition head_with_neck = main.addOrReplaceChild("head_with_neck", CubeListBuilder.create(), PartPose.offset(0.4167F, -81.0F, -3.25F));
 
 		PartDefinition cube_r1 = head_with_neck.addOrReplaceChild("cube_r1", CubeListBuilder.create().texOffs(200, 115).addBox(-6.0F, -8.0F, 1.0F, 9.0F, 10.0F, 5.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(1.0F, 3.0F, -3.0F, 0.3927F, 0.0F, 0.0F));
 
@@ -66,7 +70,7 @@ public class world_boss_berengar<T extends Entity> extends EntityModel<T> {
 
 		PartDefinition cube_r2 = head.addOrReplaceChild("cube_r2", CubeListBuilder.create().texOffs(162, 130).addBox(-8.0F, -8.0F, -4.0F, 12.0F, 12.0F, 12.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(2.25F, -2.0F, -4.0F, 0.3927F, 0.0F, 0.0F));
 
-		PartDefinition body_main = partdefinition.addOrReplaceChild("body_main", CubeListBuilder.create(), PartPose.offset(1.0F, -45.0F, 5.5F));
+		PartDefinition body_main = main.addOrReplaceChild("body_main", CubeListBuilder.create(), PartPose.offset(-0.0833F, -63.0F, 0.25F));
 
 		PartDefinition body_1 = body_main.addOrReplaceChild("body_1", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 
@@ -82,27 +86,27 @@ public class world_boss_berengar<T extends Entity> extends EntityModel<T> {
 
 		PartDefinition cube_r6 = body_2.addOrReplaceChild("cube_r6", CubeListBuilder.create().texOffs(68, 118).addBox(-8.0F, -8.5F, -5.5F, 16.0F, 17.0F, 11.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, -6.0F, 0.0F, -0.1309F, 0.0F, 0.0F));
 
-		PartDefinition leg_r = partdefinition.addOrReplaceChild("leg_r", CubeListBuilder.create(), PartPose.offset(-10.0F, -30.0F, 6.5F));
+		PartDefinition leg_r = main.addOrReplaceChild("leg_r", CubeListBuilder.create(), PartPose.offset(-11.0833F, -48.0F, 1.25F));
 
 		PartDefinition leg_r_1 = leg_r.addOrReplaceChild("leg_r_1", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 
-		PartDefinition cube_r7 = leg_r_1.addOrReplaceChild("cube_r7", CubeListBuilder.create().texOffs(140, 157).addBox(3.0F, -9.0F, -8.5F, 5.0F, 30.0F, 12.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(-9.0F, 5.0F, 0.0F, -0.3054F, 0.0F, 0.0F));
+		PartDefinition cube_r7 = leg_r_1.addOrReplaceChild("cube_r7", CubeListBuilder.create().texOffs(140, 157).addBox(3.0F, -9.0F, -8.5F, 5.0F, 25.0F, 12.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(-9.0F, 5.0F, 0.0F, -0.3054F, 0.0F, 0.0F));
 
-		PartDefinition leg_r_2 = leg_r.addOrReplaceChild("leg_r_2", CubeListBuilder.create().texOffs(122, 118).addBox(-4.0F, 3.0F, -5.0F, 8.0F, 27.0F, 12.0F, new CubeDeformation(0.0F))
-		.texOffs(76, 184).addBox(4.0F, 4.0F, -4.0F, 4.0F, 22.0F, 10.0F, new CubeDeformation(0.0F))
-		.texOffs(174, 154).addBox(-8.0F, 4.0F, -4.0F, 4.0F, 22.0F, 10.0F, new CubeDeformation(0.0F)), PartPose.offset(-4.0F, 24.0F, -8.5F));
+		PartDefinition leg_r_2 = leg_r.addOrReplaceChild("leg_r_2", CubeListBuilder.create().texOffs(122, 118).addBox(-4.0F, -8.0F, -5.0F, 8.0F, 26.0F, 12.0F, new CubeDeformation(0.0F))
+		.texOffs(76, 184).addBox(4.0F, -7.0F, -4.0F, 4.0F, 21.0F, 10.0F, new CubeDeformation(0.0F))
+		.texOffs(174, 154).addBox(-8.0F, -7.0F, -4.0F, 4.0F, 21.0F, 10.0F, new CubeDeformation(0.0F)), PartPose.offset(-4.0F, 30.0F, -8.5F));
 
-		PartDefinition leg_l = partdefinition.addOrReplaceChild("leg_l", CubeListBuilder.create(), PartPose.offset(12.0F, -30.0F, 6.5F));
+		PartDefinition leg_l = main.addOrReplaceChild("leg_l", CubeListBuilder.create(), PartPose.offset(10.9167F, -48.0F, 1.25F));
 
 		PartDefinition leg_l_1 = leg_l.addOrReplaceChild("leg_l_1", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 
-		PartDefinition cube_r8 = leg_l_1.addOrReplaceChild("cube_r8", CubeListBuilder.create().texOffs(166, 88).addBox(-8.0F, -9.0F, -8.5F, 5.0F, 30.0F, 12.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(9.0F, 5.0F, 0.0F, -0.3054F, 0.0F, 0.0F));
+		PartDefinition cube_r8 = leg_l_1.addOrReplaceChild("cube_r8", CubeListBuilder.create().texOffs(166, 88).addBox(-8.0F, -9.0F, -8.5F, 5.0F, 25.0F, 12.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(9.0F, 5.0F, 0.0F, -0.3054F, 0.0F, 0.0F));
 
-		PartDefinition leg_l_2 = leg_l.addOrReplaceChild("leg_l_2", CubeListBuilder.create().texOffs(0, 146).addBox(-4.0F, 3.0F, -5.0F, 8.0F, 27.0F, 12.0F, new CubeDeformation(0.0F))
-		.texOffs(104, 184).addBox(-8.0F, 4.0F, -4.0F, 4.0F, 22.0F, 10.0F, new CubeDeformation(0.0F))
-		.texOffs(0, 185).addBox(4.0F, 4.0F, -4.0F, 4.0F, 22.0F, 10.0F, new CubeDeformation(0.0F)), PartPose.offset(4.0F, 24.0F, -8.5F));
+		PartDefinition leg_l_2 = leg_l.addOrReplaceChild("leg_l_2", CubeListBuilder.create().texOffs(0, 146).addBox(-4.0F, -2.0F, -5.0F, 8.0F, 26.0F, 12.0F, new CubeDeformation(0.0F))
+		.texOffs(104, 184).addBox(-8.0F, -1.0F, -4.0F, 4.0F, 21.0F, 10.0F, new CubeDeformation(0.0F))
+		.texOffs(0, 185).addBox(4.0F, -1.0F, -4.0F, 4.0F, 21.0F, 10.0F, new CubeDeformation(0.0F)), PartPose.offset(4.0F, 24.0F, -8.5F));
 
-		PartDefinition hand_r = partdefinition.addOrReplaceChild("hand_r", CubeListBuilder.create(), PartPose.offset(-14.0F, -56.5F, 5.5F));
+		PartDefinition hand_r = main.addOrReplaceChild("hand_r", CubeListBuilder.create(), PartPose.offset(-15.0833F, -74.5F, 0.25F));
 
 		PartDefinition hand_r_1 = hand_r.addOrReplaceChild("hand_r_1", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 
@@ -128,7 +132,7 @@ public class world_boss_berengar<T extends Entity> extends EntityModel<T> {
 		.texOffs(208, 198).addBox(4.5F, -7.0086F, -2.8695F, 2.0F, 13.0F, 3.0F, new CubeDeformation(0.0F))
 		.texOffs(76, 173).addBox(-2.5F, -2.5086F, 11.1305F, 5.0F, 5.0F, 2.0F, new CubeDeformation(0.0F)), PartPose.offsetAndRotation(0.0F, 13.6993F, -8.9537F, -0.4363F, 0.0F, 0.0F));
 
-		PartDefinition hand_l = partdefinition.addOrReplaceChild("hand_l", CubeListBuilder.create(), PartPose.offset(16.0F, -56.5F, 5.5F));
+		PartDefinition hand_l = main.addOrReplaceChild("hand_l", CubeListBuilder.create(), PartPose.offset(14.9167F, -74.5F, 0.25F));
 
 		PartDefinition hand_l_1 = hand_l.addOrReplaceChild("hand_l_1", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 
@@ -164,11 +168,6 @@ public class world_boss_berengar<T extends Entity> extends EntityModel<T> {
 
 	@Override
 	public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
-		head_with_neck.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
-		body_main.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
-		leg_r.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
-		leg_l.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
-		hand_r.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
-		hand_l.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+		main.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 	}
 }
