@@ -1,4 +1,5 @@
 {
+  "message.tears-of-ink.pet_travel_incomplete": "Не все питомцы смогли пройти (%s). Проверь место отправления и попробуй снова.",
   "key.tears-of-ink.loadout": "Сменить комплект оружия",
   "gui.tears-of-ink.loadout.reserve": "Запасной комплект",
   "gui.tears-of-ink.loadout.active_label": "Активный комплект",

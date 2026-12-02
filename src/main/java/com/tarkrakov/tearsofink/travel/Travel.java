@@ -279,7 +279,7 @@ public final class Travel {
 			to = ModDimensions.onGround(overworld, s.getX(), s.getZ());
 			p.sendSystemMessage(Component.translatable("message.tears-of-ink.mirror_no_home").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
 		}
-		p.teleportTo(overworld, to.x, to.y, to.z, p.getYRot(), p.getXRot());
+		PetTravel.teleport(p, overworld, to, p.getYRot(), p.getXRot());
 		arriveEffects(p);
 	}
 
@@ -322,7 +322,7 @@ public final class Travel {
 			to = arrival.pos();
 			yaw = arrival.yaw();
 		}
-		p.teleportTo(request.level(), to.x, to.y, to.z, yaw, 0f);
+		PetTravel.teleport(p, request.level(), to, yaw, 0f);
 		arriveEffects(p);
 		return true;
 	}

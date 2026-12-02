@@ -248,7 +248,7 @@ public final class Prologue {
 		BlockPos a = v.arrival();
 		BlockPos g = v.guidePos();
 		float yaw = (float) (Math.atan2(g.getZ() - a.getZ(), g.getX() - a.getX()) * 180 / Math.PI) - 90f;
-		p.teleportTo(level, a.getX() + 0.5, a.getY(), a.getZ() + 0.5, yaw, 0f);
+		com.tarkrakov.tearsofink.travel.PetTravel.teleport(p, level, Vec3.atBottomCenterOf(a), yaw, 0f);
 		level.playSound(null, a, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 0.5f);
 		return true;
 	}
@@ -267,7 +267,7 @@ public final class Prologue {
 		LandsTravel t = Travel.get(p);
 		if (t.stage() < LandsTravel.STAGE_ENTERED) Travel.set(p, t.withStage(LandsTravel.STAGE_ENTERED));
 		Vec3 to = arrival.pos();
-		p.teleportTo(lands, to.x, to.y, to.z, arrival.yaw(), 0f);
+		com.tarkrakov.tearsofink.travel.PetTravel.teleport(p, lands, to, arrival.yaw(), 0f);
 		lands.playSound(null, BlockPos.containing(to), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 0.6f);
 	}
 }

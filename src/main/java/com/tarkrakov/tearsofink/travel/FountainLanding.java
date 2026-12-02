@@ -76,7 +76,7 @@ final class FountainLanding {
 		return level.noCollision(player, body) && level.getEntities(player, body, entity -> entity.isAlive() && entity.isPickable()).isEmpty();
 	}
 
-	private static boolean hazard(BlockState state) {
+	static boolean hazard(BlockState state) {
 		return state.is(BlockTags.FIRE) || state.is(BlockTags.CAMPFIRES) || state.is(Blocks.MAGMA_BLOCK)
 				|| state.is(Blocks.CACTUS) || state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.WITHER_ROSE)
 				|| state.is(Blocks.POWDER_SNOW) || state.is(Blocks.POINTED_DRIPSTONE)

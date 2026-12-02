@@ -1,4 +1,5 @@
 {
+  "message.tears-of-ink.pet_travel_incomplete": "Some pets could not follow (%s). Check the departure area and try again.",
   "key.tears-of-ink.loadout": "Swap weapon loadouts",
   "gui.tears-of-ink.loadout.reserve": "Reserve loadout",
   "gui.tears-of-ink.loadout.active_label": "Active loadout",

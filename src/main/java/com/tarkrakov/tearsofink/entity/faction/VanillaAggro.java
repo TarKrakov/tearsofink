@@ -25,6 +25,7 @@ public final class VanillaAggro {
 			if (!(entity instanceof Monster monster) || entity instanceof FactionMember) return;
 			if (entity instanceof Creeper || entity instanceof NeutralMob) return;
 			if (level.dimension() != ModDimensions.INK_LANDS) return;
+			if (com.tarkrakov.tearsofink.travel.PetTravel.isOwned(monster)) return;
 			((MobAccessor) monster).tearsofink$targetSelector().addGoal(PRIORITY,
 					new NearestAttackableTargetGoal<>(monster, LivingEntity.class, 10, true, false, VanillaAggro::isFactionTarget));
 		});

@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.TamableAnimal;
+import com.tarkrakov.tearsofink.travel.PetTravel;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -65,6 +66,7 @@ public final class BattlefieldFaunaBoundary {
                 if (!mob.isAlive() || mob.hasCustomName() || mob.isPersistenceRequired()
                         || mob.isNoAi() || mob.isLeashed() || mob.isPassenger()
                         || mob instanceof TamableAnimal tame && tame.isTame()
+                        || PetTravel.isOwned(mob)
                         || field.openness(mob.getBlockX(), mob.getBlockZ()) <= .045d) continue;
                 Vec3 destination = safeOutside(level, field, mob);
                 if (destination == null) continue; // no loaded destination yet
