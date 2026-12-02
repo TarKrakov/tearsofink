@@ -94,7 +94,7 @@ for id in archived:
     recipe=json.loads((archive/(id+".json")).read_text())
     assert recipe["result"]["id"]=="tears-of-ink:"+id
     assert not (root/(id+".json")).exists()
-for folder in (root, root.parent/"loot_table"):
+for folder in (root, root.parent/"loot_table", root.parent/"advancement"/"recipes"):
     for path in folder.rglob("*.json"):
         data=json.loads(path.read_text())
         def strings(value):
