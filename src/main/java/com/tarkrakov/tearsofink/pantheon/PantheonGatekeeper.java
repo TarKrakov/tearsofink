@@ -7,9 +7,13 @@ import com.tarkrakov.tearsofink.prologue.PersonalSlots;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -33,6 +37,14 @@ public final class PantheonGatekeeper {
     private PantheonGatekeeper() {}
 
     static void init() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> {
+            var key = Commands.literal("key").requires(source -> source.hasPermission(2))
+                    .executes(ctx -> grantDebugKey(ctx.getSource(), ctx.getSource().getPlayerOrException()))
+                    .then(Commands.argument("player", EntityArgument.player())
+                            .executes(ctx -> grantDebugKey(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"))));
+            dispatcher.register(Commands.literal("tearsofink").requires(source -> source.hasPermission(2))
+                    .then(Commands.literal("pantheon").then(key)));
+        });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (server.getTickCount() % 20 != 0) return;
             for (ServerPlayer player : server.getPlayerList().getPlayers()) restoreKey(player);
@@ -71,6 +83,14 @@ public final class PantheonGatekeeper {
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
                 world instanceof ServerLevel server && isKeeper(server, entity)
                         ? InteractionResult.FAIL : InteractionResult.PASS);
+    }
+
+    private static int grantDebugKey(CommandSourceStack source, ServerPlayer player) {
+        player.setAttached(MET, true);
+        restoreKey(player);
+        PantheonTemple.ensureInstallation(player.server);
+        source.sendSuccess(() -> Component.literal("Ключ Святилища выдан: " + player.getScoreboardName()), true);
+        return 1;
     }
 
     private static boolean isKeeper(ServerLevel level, Entity entity) {
