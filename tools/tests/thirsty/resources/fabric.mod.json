@@ -6,6 +6,6 @@
   "mixins": ["toi-armor-tests.mixins.json"],
   "depends": {"tears-of-ink": "*", "fabric-gametest-api-v1": "*"},
   "entrypoints": {
-    "fabric-gametest": ["com.tarkrakov.tearsofink.entity.ThirstyGameTests", "com.tarkrakov.tearsofink.prologue.DiaryGameTests", "com.tarkrakov.tearsofink.item.ArmorProgressionGameTests"]
+    "fabric-gametest": ["com.tarkrakov.tearsofink.entity.ThirstyGameTests", "com.tarkrakov.tearsofink.prologue.DiaryGameTests", "com.tarkrakov.tearsofink.item.ArmorProgressionGameTests", "com.tarkrakov.tearsofink.weapon.forge.AscensionPaymentGameTests"]
   }
 }

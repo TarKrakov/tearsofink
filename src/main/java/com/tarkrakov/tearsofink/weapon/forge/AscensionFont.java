@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.hunt.HunterType;
 import com.tarkrakov.tearsofink.pantheon.PantheonTemple;
+import com.tarkrakov.tearsofink.prologue.FateProgress;
 import com.tarkrakov.tearsofink.hunt.HunterWeaponItem;
 import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
@@ -265,37 +266,60 @@ public final class AscensionFont {
 		};
 	}
 
+	private record Price(Item material, int pigment, int count) {}
+
+	private static Price price(ItemStack gear, int tier) {
+		boolean armor = gear.getItem() instanceof OrdinaryArmorItem;
+		if (armor) return new Price(resource(gear), tier == 0 ? ARMOR_CONTRAST_PIGMENT : ARMOR_RUBRICS_PIGMENT,
+				tier == 0 ? 0 : ARMOR_RUBRICS_RESOURCE);
+		return new Price(resource(gear), PIGMENT_COST[tier], RESOURCE_COST[tier]);
+	}
+
+	private static int tier(ItemStack gear) {
+		return gear.getItem() instanceof OrdinaryArmorItem armor ? armor.tier(gear).ordinal() : Gear.tier(gear);
+	}
+
+	/** The caller validates the font before attempting the inventory transaction. */
+	static boolean tryUpgrade(ServerPlayer player, ItemStack gear) {
+		if (gear != player.getMainHandItem() || !accepts(gear)) return false;
+		int current = tier(gear);
+		if (current >= Gear.TIERS - 1) return false;
+		Price cost = price(gear, current);
+		if (!player.getAbilities().instabuild) {
+			if (count(player, ModItems.PIGMENT) < cost.pigment()
+					|| (cost.count() > 0 && count(player, cost.material()) < cost.count())) return false;
+			take(player, ModItems.PIGMENT, cost.pigment());
+			take(player, cost.material(), cost.count());
+		}
+		if (gear.getItem() instanceof OrdinaryArmorItem armor) {
+			armor.setTier(gear, OrdinaryArmorItem.Tier.values()[current + 1]);
+		} else {
+			Gear.setTier(gear, current + 1);
+		}
+		player.getInventory().setChanged();
+		return true;
+	}
+
 	private static void ascend(ServerPlayer p, ItemStack weapon, BlockPos c) {
-		OrdinaryArmorItem armor = weapon.getItem() instanceof OrdinaryArmorItem item ? item : null;
-		int tier = armor == null ? Gear.tier(weapon) : armor.tier(weapon).ordinal();
+		int tier = tier(weapon);
 		if (tier >= Gear.TIERS - 1) {
 			p.displayClientMessage(Component.translatable("font.tears-of-ink.max").withStyle(ChatFormatting.GRAY), true);
 			return;
 		}
-		Item res = resource(weapon);
-		int pig = armor == null ? PIGMENT_COST[tier] : tier == 0 ? ARMOR_CONTRAST_PIGMENT : ARMOR_RUBRICS_PIGMENT;
-		int need = armor == null ? RESOURCE_COST[tier] : tier == 0 ? 0 : ARMOR_RUBRICS_RESOURCE;
-		boolean creative = p.getAbilities().instabuild;
-		if (!creative && (count(p, ModItems.PIGMENT) < pig || (need > 0 && count(p, res) < need))) {
-			var cost = need == 0 ? Component.translatable("font.tears-of-ink.pigment_cost", pig)
-					: Component.translatable("font.tears-of-ink.cost", pig, need, new ItemStack(res).getHoverName());
+		if (!tryUpgrade(p, weapon)) {
+			Price price = price(weapon, tier);
+			var cost = price.count() == 0 ? Component.translatable("font.tears-of-ink.pigment_cost", price.pigment())
+					: Component.translatable("font.tears-of-ink.cost", price.pigment(), price.count(),
+							new ItemStack(price.material()).getHoverName());
 			p.displayClientMessage(cost.withStyle(ChatFormatting.RED), true);
 			p.playNotifySound(SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.3f, 1.6f);
 			return;
 		}
-		if (!creative) {
-			take(p, ModItems.PIGMENT, pig);
-			take(p, res, need);
-		}
-		if (armor != null) {
-			armor.setTier(weapon, OrdinaryArmorItem.Tier.values()[tier + 1]);
-			com.tarkrakov.tearsofink.prologue.FateProgress.mark(p,
-					com.tarkrakov.tearsofink.prologue.FateProgress.Goal.FONT,
-					com.tarkrakov.tearsofink.prologue.FateProgress.Goal.GEAR);
+		if (Gear.ours(weapon)) {
+			FateProgress.mark(p, FateProgress.Goal.FONT, FateProgress.Goal.GEAR, FateProgress.Goal.CONTRAST);
+			if (tier + 1 >= 2) FateProgress.mark(p, FateProgress.Goal.RUBRICS);
 		} else {
-			Gear.setTier(weapon, tier + 1);
-			com.tarkrakov.tearsofink.prologue.FateProgress.mark(p, com.tarkrakov.tearsofink.prologue.FateProgress.Goal.FONT, com.tarkrakov.tearsofink.prologue.FateProgress.Goal.GEAR, com.tarkrakov.tearsofink.prologue.FateProgress.Goal.CONTRAST);
-			if (tier + 1 >= 2) com.tarkrakov.tearsofink.prologue.FateProgress.mark(p, com.tarkrakov.tearsofink.prologue.FateProgress.Goal.RUBRICS);
+			FateProgress.mark(p, FateProgress.Goal.FONT, FateProgress.Goal.GEAR);
 		}
 		ServerLevel level = p.serverLevel();
 		boolean ink = activeFor(level).get(c).color == INK;
