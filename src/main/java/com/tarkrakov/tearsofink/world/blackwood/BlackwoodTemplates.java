@@ -53,21 +53,31 @@ final class BlackwoodTemplates {
         int bottom() { return cells.getFirst().y(); }
     }
 
-    private final Map<Kind, Map<Long, Column>> templates = new java.util.EnumMap<>(Kind.class);
+    private record Template(Column[] columns, byte[] foundation) {}
+
+    private final Template[] templates = new Template[Kind.values().length];
 
     BlackwoodTemplates() {
-        for (Kind kind : Kind.values()) templates.put(kind, load(kind));
+        for (Kind kind : Kind.values()) templates[kind.ordinal()] = load(kind);
     }
 
-    Column at(Kind kind, int x, int z) { return templates.get(kind).get(key(x, z)); }
+    Column at(Kind kind, int x, int z) { return templates[kind.ordinal()].columns[x * kind.depth + z]; }
 
-    static long key(int x, int z) { return ((long) x << 32) | (z & 0xFFFFFFFFL); }
+    int foundationDistance(BlackwoodPlan.Piece piece, int x, int z) {
+        int margin = BlackwoodTerrain.WALL_MARGIN;
+        Kind kind = piece.kind();
+        if (x < -margin || x >= piece.width() + margin || z < -margin || z >= kind.depth + margin) return margin;
+        // The clipped straight panels join a neighbor on each end. Use their end slice for the shoulder.
+        int anchor = Math.clamp(x, 0, piece.width() - 1);
+        return Math.max(Math.abs(anchor - x), templates[kind.ordinal()].foundation[
+                (anchor + piece.first()) * (kind.depth + 2 * margin) + z + margin]);
+    }
 
     static boolean closingGrate(int x, int y, int z) {
         return x >= 33 && x <= 47 && y >= 0 && y <= 5 && (z == 7 || z == 16);
     }
 
-    private static Map<Long, Column> load(Kind kind) {
+    private static Template load(Kind kind) {
         try (var stream = BlackwoodTemplates.class.getResourceAsStream("/data/tears-of-ink/structure/" + kind.name + ".nbt")) {
             if (stream == null) throw new IOException("Missing template " + kind.name);
             byte[] original = stream.readAllBytes();
@@ -81,7 +91,7 @@ final class BlackwoodTemplates {
                 if (state.isAir()) throw new IOException("Invalid authored state in " + kind.name);
                 for (Rotation rotation : Rotation.values()) states[i][rotation.ordinal()] = state.rotate(rotation);
             }
-            var columns = new HashMap<Long, List<Cell>>();
+            var columns = new HashMap<Integer, List<Cell>>();
             var positions = new java.util.HashSet<BlockPos>();
             var blocks = root.getList("blocks", Tag.TAG_COMPOUND);
             int lanterns = 0, grates = 0;
@@ -104,19 +114,37 @@ final class BlackwoodTemplates {
                     }
                     lanterns++;
                 }
-                columns.computeIfAbsent(key(x, z), ignored -> new ArrayList<>()).add(new Cell(y, state, entity, grate));
+                columns.computeIfAbsent(x * kind.depth + z, ignored -> new ArrayList<>()).add(new Cell(y, state, entity, grate));
             }
             if (blocks.size() != kind.blocks || lanterns != kind.lanterns || grates != (kind == Kind.GATE ? 180 : 0)) {
                 throw new IOException("Unexpected template contents in " + kind.name);
             }
-            var result = new HashMap<Long, Column>();
-            columns.forEach((key, cells) -> {
+            var result = new Column[kind.width * kind.depth];
+            columns.forEach((index, cells) -> {
                 cells.sort(java.util.Comparator.comparingInt(Cell::y));
-                result.put(key, new Column(List.copyOf(cells)));
+                result[index] = new Column(List.copyOf(cells));
             });
-            return Map.copyOf(result);
+            return new Template(result, foundation(kind, result));
         } catch (Exception error) {
             throw new IllegalStateException("Cannot load " + kind.name, error);
         }
+    }
+
+    private static byte[] foundation(Kind kind, Column[] columns) {
+        int margin = BlackwoodTerrain.WALL_MARGIN;
+        int depth = kind.depth + 2 * margin;
+        var distances = new byte[kind.width * depth];
+        java.util.Arrays.fill(distances, (byte) margin);
+        for (int x = 0; x < kind.width; x++) for (int z = 0; z < kind.depth; z++) {
+            Column column = columns[x * kind.depth + z];
+            if (column == null || column.bottom() != 0) continue;
+            for (int nx = Math.max(0, x - margin + 1); nx < Math.min(kind.width, x + margin); nx++) {
+                for (int nz = z - margin + 1; nz < z + margin; nz++) {
+                    int index = nx * depth + nz + margin;
+                    distances[index] = (byte) Math.min(distances[index], Math.max(Math.abs(x - nx), Math.abs(z - nz)));
+                }
+            }
+        }
+        return distances;
     }
 }

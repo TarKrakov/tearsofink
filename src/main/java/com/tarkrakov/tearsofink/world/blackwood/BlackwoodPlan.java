@@ -36,7 +36,16 @@ public final class BlackwoodPlan {
 
     record Piece(Kind kind, BlockPos origin, int first, int width, Rotation rotation) {
         BlockPos at(int x, int y, int z) { return origin.offset(turn(new BlockPos(x, y, z), rotation)); }
-        BlockPos local(int x, int z) { return turn(new BlockPos(x - origin.getX(), 0, z - origin.getZ()), inverse(rotation)); }
+
+        BlockPos local(int x, int z) {
+            int dx = x - origin.getX(), dz = z - origin.getZ();
+            return switch (rotation) {
+                case NONE -> new BlockPos(dx, 0, dz);
+                case CLOCKWISE_90 -> new BlockPos(dz, 0, -dx);
+                case CLOCKWISE_180 -> new BlockPos(-dx, 0, -dz);
+                case COUNTERCLOCKWISE_90 -> new BlockPos(-dz, 0, dx);
+            };
+        }
 
         BlackwoodTemplates.Column column(BlackwoodTemplates templates, BlockPos local) {
             int x = local.getX(), z = local.getZ();
@@ -55,6 +64,14 @@ public final class BlackwoodPlan {
     record Bounds(int minX, int minZ, int maxX, int maxZ) {
         boolean intersects(Bounds other) {
             return minX <= other.maxX && maxX >= other.minX && minZ <= other.maxZ && maxZ >= other.minZ;
+        }
+
+        Bounds expand(int by) {
+            return new Bounds(minX - by, minZ - by, maxX + by, maxZ + by);
+        }
+
+        boolean contains(int x, int z) {
+            return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
         }
     }
 
@@ -90,11 +107,17 @@ public final class BlackwoodPlan {
             }
             if (z < 0 && z >= ARENA_BACK && Math.abs(x - 40) <= ARENA_HALF) return y;
             if (z >= ARENA_BACK || z < joinZ) return Integer.MIN_VALUE;
-            double t = (double) (ARENA_BACK - z) / (ARENA_BACK - joinZ);
-            double axis = Mth.lerp(t * t, 40, joinX);
+            double t = approachProgress(z);
+            double axis = approachAxis(t);
             if (Math.abs(x - axis) > 3.2) return Integer.MIN_VALUE;
             return (int) Math.round(Mth.lerp(t, y, joinY));
         }
+
+        double approachProgress(int z) {
+            return (double) (ARENA_BACK - z) / (ARENA_BACK - joinZ);
+        }
+
+        double approachAxis(double t) { return Mth.lerp(t * t, 40, joinX); }
     }
 
     private record Road(int road, int side, int center, double distance) {}
@@ -104,25 +127,31 @@ public final class BlackwoodPlan {
     private record Draft(Kind kind, BlockPos origin, int first, int width, Rotation rotation, Road road) {}
 
     private final int x, z, half;
+    private final boolean graded;
     private final List<Piece> pieces;
     private final List<Gate> gates;
     private final Map<Long, List<Piece>> piecesByChunk;
     private final Map<Long, List<Gate>> approachesByChunk;
     private final Map<Long, List<BlockPos>> gratesByChunk;
 
-    private BlackwoodPlan(int x, int z, int half, List<Piece> pieces, List<Gate> gates) {
+    private BlackwoodPlan(int x, int z, int half, List<Piece> pieces, List<Gate> gates, boolean graded) {
         this.x = x;
         this.z = z;
         this.half = half;
+        this.graded = graded;
         this.pieces = List.copyOf(pieces);
         validateLoop();
         this.gates = gates.stream().sorted(Comparator.comparingInt(Gate::road)).toList();
         var indexedPieces = new HashMap<Long, List<Piece>>();
         var indexedGates = new HashMap<Long, List<Gate>>();
-        for (Piece piece : pieces) index(indexedPieces, piece, piece.bounds(0, 0, piece.width - 1, piece.kind.depth - 1));
+        for (Piece piece : pieces) {
+            var bounds = piece.bounds(0, 0, piece.width - 1, piece.kind.depth - 1);
+            index(indexedPieces, piece, bounds.expand(graded ? BlackwoodTerrain.WALL_MARGIN : 1));
+        }
         for (Gate gate : gates) {
             int low = Math.min(40 - ARENA_HALF, gate.joinX - 6), high = Math.max(40 + ARENA_HALF, gate.joinX + 6);
-            index(indexedGates, gate, gate.piece.bounds(low, gate.joinZ, high, INNER_END));
+            var bounds = gate.piece.bounds(low, gate.joinZ, high, INNER_END);
+            index(indexedGates, gate, bounds.expand(graded ? BlackwoodTerrain.ARENA_MARGIN : 1));
         }
         indexedPieces.replaceAll((key, value) -> List.copyOf(value));
         indexedGates.replaceAll((key, value) -> List.copyOf(value));
@@ -184,6 +213,7 @@ public final class BlackwoodPlan {
     List<Piece> pieces() { return pieces; }
     List<Piece> pieces(long chunk) { return piecesByChunk.getOrDefault(chunk, List.of()); }
     List<Gate> approaches(long chunk) { return approachesByChunk.getOrDefault(chunk, List.of()); }
+    boolean graded() { return graded; }
     Map<Long, List<BlockPos>> grates() { return gratesByChunk; }
     Set<Long> affectedChunks() {
         var result = new java.util.HashSet<>(piecesByChunk.keySet());
@@ -203,9 +233,8 @@ public final class BlackwoodPlan {
         }
     }
 
-    static BlackwoodPlan create(InkLandsLayout layout, RoadTerrain terrain, TempleNetwork temples,
-                                net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager structures) {
-        Square square = choose(layout, temples, heraldBounds(layout, structures));
+    static BlackwoodPlan create(InkLandsLayout layout, RoadTerrain terrain, TempleNetwork temples, List<Bounds> heralds) {
+        Square square = choose(layout, temples, heralds);
         var drafts = new ArrayList<Draft>();
         for (int side = 0; side < 4; side++) {
             Rotation turn = TURNS[side];
@@ -244,7 +273,7 @@ public final class BlackwoodPlan {
             pieces.add(piece);
             if (draft.road != null) gates.add(new Gate(draft.road.road, piece, joins[i][0], joins[i][1], joins[i][2]));
         }
-        return new BlackwoodPlan(square.x, square.z, square.half, pieces, gates);
+        return new BlackwoodPlan(square.x, square.z, square.half, pieces, gates, true);
     }
 
     private static int[] smooth(int[] preferred, int[][] joins, int min, int max) {
@@ -309,7 +338,7 @@ public final class BlackwoodPlan {
         }
     }
 
-    private static List<Bounds> heraldBounds(InkLandsLayout layout,
+    static List<Bounds> heraldBounds(InkLandsLayout layout,
             net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager structures) {
         var result = new ArrayList<Bounds>();
         var shape = BloodHerald.layout(structures);
@@ -432,11 +461,13 @@ public final class BlackwoodPlan {
 
     private static boolean approachIntersects(Piece gate, double[] join, Bounds bound) {
         int joinX = (int) Math.round(join[0]), joinZ = (int) Math.round(join[1]);
-        if (!gate.bounds(Math.min(40, joinX) - 4, joinZ, Math.max(40, joinX) + 4, ARENA_BACK).intersects(bound)) return false;
+        var approach = new Gate(-1, gate, joinX, 0, joinZ);
+        int outerWidth = (int) Math.ceil(BlackwoodTerrain.roadHalfWidth(approach, 1));
+        if (!gate.bounds(Math.min(40, joinX) - outerWidth, joinZ, Math.max(40, joinX) + outerWidth, ARENA_BACK).intersects(bound)) return false;
         for (int z = joinZ; z < ARENA_BACK; z++) {
-            double t = (double) (ARENA_BACK - z) / (ARENA_BACK - joinZ);
-            int x = (int) Math.round(Mth.lerp(t * t, 40, joinX));
-            if (gate.bounds(x - 4, z, x + 4, z).intersects(bound)) return true;
+            double t = approach.approachProgress(z);
+            double x = approach.approachAxis(t), width = BlackwoodTerrain.roadHalfWidth(approach, t);
+            if (gate.bounds(Mth.floor(x - width), z, Mth.ceil(x + width), z).intersects(bound)) return true;
         }
         return false;
     }
@@ -500,13 +531,10 @@ public final class BlackwoodPlan {
         return StructureTemplate.transform(pos, net.minecraft.world.level.block.Mirror.NONE, rotation, BlockPos.ZERO);
     }
 
-    private static Rotation inverse(Rotation rotation) {
-        return switch (rotation) { case CLOCKWISE_90 -> Rotation.COUNTERCLOCKWISE_90; case COUNTERCLOCKWISE_90 -> Rotation.CLOCKWISE_90; default -> rotation; };
-    }
-
     CompoundTag save() {
         var root = new CompoundTag();
         root.putIntArray("Square", new int[]{x, z, half});
+        root.putBoolean("GradedTerrain", graded);
         var parts = new ListTag();
         for (Piece part : pieces) {
             var tag = new CompoundTag();
@@ -542,6 +570,6 @@ public final class BlackwoodPlan {
         }
         if (!Arrays.equals(gates.stream().mapToInt(Gate::road).sorted().toArray(), new int[]{0, 1, 2, 3, 4})
                 || pieces.stream().filter(p -> p.kind == Kind.CORNER).count() != 4) throw new IllegalArgumentException("Incomplete Blackwood plan");
-        return new BlackwoodPlan(square[0], square[1], square[2], pieces, gates);
+        return new BlackwoodPlan(square[0], square[1], square[2], pieces, gates, root.getBoolean("GradedTerrain"));
     }
 }

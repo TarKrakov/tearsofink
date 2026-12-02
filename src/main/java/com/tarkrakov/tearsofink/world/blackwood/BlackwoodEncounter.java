@@ -108,12 +108,22 @@ public final class BlackwoodEncounter extends SavedData {
             return;
         }
         if (phase == Phase.WAITING) {
-            cancelledTriggers.removeIf(id -> level.players().stream().noneMatch(player -> id.equals(player.getUUID()) && eligible(player)
+            var players = level.players();
+            if (players.isEmpty()) {
+                cancelledTriggers.clear();
+                return;
+            }
+            cancelledTriggers.removeIf(id -> players.stream().noneMatch(player -> id.equals(player.getUUID()) && eligible(player)
                     && world.plan.gates().stream().anyMatch(gate -> gate.trigger(player.blockPosition()))));
             if (level.getGameTime() < retryAt) return;
             for (var gate : world.plan.gates()) {
-                boolean approached = level.players().stream().anyMatch(player -> eligible(player)
-                        && !cancelledTriggers.contains(player.getUUID()) && gate.trigger(player.blockPosition()));
+                boolean approached = false;
+                for (var player : players) {
+                    if (eligible(player) && !cancelledTriggers.contains(player.getUUID()) && gate.trigger(player.blockPosition())) {
+                        approached = true;
+                        break;
+                    }
+                }
                 if (approached && BlackwoodWall.ready(world, gate)) {
                     start(level, gate);
                     return;

@@ -8,6 +8,7 @@ import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.block.ModBlocks;
 import com.tarkrakov.tearsofink.world.InkLandsLayout;
 import com.tarkrakov.tearsofink.world.ModDimensions;
+import com.tarkrakov.tearsofink.world.ModBiomes;
 import com.tarkrakov.tearsofink.world.RoadTerrain;
 import com.tarkrakov.tearsofink.world.TempleNetwork;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -28,6 +29,11 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -63,6 +69,7 @@ public final class BlackwoodWall {
         final ServerLevel level;
         final BlackwoodPlan plan;
         final BlackwoodTemplates templates;
+        final List<BlackwoodPlan.Bounds> protectedTerrain;
         final String disabled;
         final Map<Long, BlockPos> conflicts = new ConcurrentHashMap<>();
         final LongAdder decorated = new LongAdder();
@@ -71,12 +78,14 @@ public final class BlackwoodWall {
         final int coreCoverage;
         BlockPos openingGrate;
 
-        World(ServerLevel level, BlackwoodPlan plan, BlackwoodTemplates templates, String disabled, int coreCoverage) {
+        World(ServerLevel level, BlackwoodPlan plan, BlackwoodTemplates templates, String disabled, int coreCoverage,
+              List<BlackwoodPlan.Bounds> protectedTerrain) {
             this.level = level;
             this.plan = plan;
             this.templates = templates;
             this.disabled = disabled;
             this.coreCoverage = coreCoverage;
+            this.protectedTerrain = List.copyOf(protectedTerrain);
         }
     }
 
@@ -118,31 +127,45 @@ public final class BlackwoodWall {
 
     /** New structure starts keep their terrain outside the wall and gate approaches. */
     public static boolean reserves(InkLandsLayout layout, int x, int z, int radius) {
+        return reserves(layout, x, z, radius, true);
+    }
+
+    static boolean reserves(InkLandsLayout layout, int x, int z, int radius, boolean earthworks) {
         World world = active;
         if (world == null || !world.disabled.isEmpty() || world.level.getChunkSource().randomState().sampler() != layout.sampler()) return false;
         var plan = world.plan;
-        if (Math.abs(plan.distance(x, z)) <= radius + 16) return true;
+        boolean graded = earthworks && plan.graded();
+        if (Math.abs(plan.distance(x, z)) <= radius + (graded ? BlackwoodTerrain.WALL_MARGIN + 13 : 16)) return true;
         for (var gate : plan.gates()) {
             var local = gate.piece().local(x, z);
             int gx = local.getX(), gz = local.getZ();
-            if (gz >= BlackwoodPlan.ARENA_BACK - radius && gz <= BlackwoodPlan.INNER_END + radius
-                    && Math.abs(gx - 40) <= BlackwoodPlan.ARENA_HALF + radius) return true;
+            int margin = graded ? BlackwoodTerrain.ARENA_MARGIN + radius : radius;
+            if (gz >= BlackwoodPlan.ARENA_BACK - margin && gz <= BlackwoodPlan.INNER_END + margin
+                    && Math.abs(gx - 40) <= BlackwoodPlan.ARENA_HALF + margin) return true;
             if (gz < BlackwoodPlan.ARENA_BACK + radius && gz >= gate.joinZ() - radius) {
                 int low = Math.min(40, gate.joinX()), high = Math.max(40, gate.joinX());
-                if (gx >= low - radius - 4 && gx <= high + radius + 4) return true;
+                int shoulder = graded ? BlackwoodTerrain.ARENA_MARGIN : 4;
+                if (gx >= low - radius - shoulder && gx <= high + radius + shoulder) return true;
             }
         }
         return false;
     }
 
     /** Road generation reserves these columns for the authored modules and gate approaches. */
-    public static boolean ownsRoadColumn(ServerLevel level, int x, int z) {
+    public static boolean ownsRoadColumn(ServerLevel level, int road, int x, int z) {
         var world = world(level);
         if (world == null) return false;
+        if (world.plan.graded()) {
+            var gate = world.plan.gates().get(road);
+            var local = gate.piece().local(x, z);
+            // Replace the superseded end of this road, including its off-axis cut and lamp posts.
+            if (local.getZ() >= gate.joinZ() && local.getZ() <= BlackwoodPlan.INNER_END
+                    && Math.abs(local.getX() - 40) <= Math.abs(gate.joinX() - 40) + BlackwoodPlan.ARENA_HALF) return true;
+        }
         long chunk = ChunkPos.asLong(x >> 4, z >> 4);
         for (var gate : world.plan.approaches(chunk)) {
             var local = gate.piece().local(x, z);
-            if (gate.floor(local.getX(), local.getZ(), 0) != Integer.MIN_VALUE) return true;
+            if (floor(world.plan, gate, local.getX(), local.getZ(), 0) != Integer.MIN_VALUE) return true;
         }
         for (var piece : world.plan.pieces(chunk)) {
             var local = piece.local(x, z);
@@ -220,6 +243,11 @@ public final class BlackwoodWall {
             String disabled = "";
             var layout = InkLandsLayout.of(level);
             if (layout == null) throw new IllegalStateException("Ink Lands generator has no layout");
+            var source = level.getChunkSource();
+            var height = LevelHeightAccessor.create(level.getMinBuildHeight(), level.getHeight());
+            var terrain = new RoadTerrain(source.getGenerator(), height, source.randomState());
+            var templeInputs = new TempleNetwork.Inputs(terrain, level.registryAccess(), level.getStructureManager(), level.getSeed());
+            List<BlackwoodPlan.Bounds> heralds = List.of();
             if (Files.exists(file)) {
                 var saved = NbtIo.readCompressed(file, NbtAccounter.create(2 * 1024 * 1024));
                 if (saved.getInt("Version") != BlackwoodPlan.VERSION || saved.getLong("LayoutSeed") != layout.seed()) {
@@ -227,13 +255,11 @@ public final class BlackwoodWall {
                 }
                 plan = BlackwoodPlan.load(saved);
                 disabled = saved.getString("Disabled");
+                if (plan.graded() && disabled.isEmpty()) heralds = BlackwoodPlan.heraldBounds(layout, level.getStructureManager());
             } else {
-                var source = level.getChunkSource();
-                var height = LevelHeightAccessor.create(level.getMinBuildHeight(), level.getHeight());
-                var terrain = new RoadTerrain(source.getGenerator(), height, source.randomState());
-                var temples = layout.hasTempleNetwork() ? layout.prepareTempleNetwork(new TempleNetwork.Inputs(
-                        terrain, level.registryAccess(), level.getStructureManager(), level.getSeed())) : null;
-                plan = BlackwoodPlan.create(layout, terrain, temples, level.getStructureManager());
+                var temples = layout.hasTempleNetwork() ? layout.prepareTempleNetwork(templeInputs) : null;
+                heralds = BlackwoodPlan.heraldBounds(layout, level.getStructureManager());
+                plan = BlackwoodPlan.create(layout, terrain, temples, heralds);
                 Path region = DimensionType.getStorageFolder(ModDimensions.INK_LANDS, root).resolve("region");
                 List<ChunkPos> old = savedChunks(region, plan);
                 if (!old.isEmpty()) disabled = "Existing terrain in " + old.size() + " reserved chunks; first " + old.getFirst();
@@ -249,10 +275,17 @@ public final class BlackwoodWall {
             if (!disabled.isEmpty()) TearsOfInk.LOGGER.warn("Blackwood wall disabled: {}", disabled);
             else TearsOfInk.LOGGER.info("Blackwood wall v{} center {},{} half {} gates {}", BlackwoodPlan.VERSION,
                     plan.centerX(), plan.centerZ(), plan.half(), plan.gates().stream().map(BlackwoodPlan.Gate::front).toList());
-            return new World(level, plan, templates, disabled, plan.sampledCoverage(layout));
+            var protectedTerrain = new ArrayList<>(heralds);
+            if (disabled.isEmpty() && plan.graded() && layout.hasTempleNetwork()) {
+                var network = layout.prepareTempleNetwork(templeInputs);
+                if (network != null) for (var temple : network.temples()) {
+                    protectedTerrain.add(new BlackwoodPlan.Bounds(temple.x(), temple.z(), temple.x(), temple.z()).expand(22));
+                }
+            }
+            return new World(level, plan, templates, disabled, plan.sampledCoverage(layout), protectedTerrain);
         } catch (IOException | RuntimeException error) {
             TearsOfInk.LOGGER.error("Could not prepare Blackwood wall", error);
-            return new World(level, null, null, error.toString(), 0);
+            return new World(level, null, null, error.toString(), 0, List.of());
         }
     }
 
@@ -267,10 +300,11 @@ public final class BlackwoodWall {
         }
         for (var entry : files.entrySet()) {
             try (var file = new RandomAccessFile(entry.getKey().toFile(), "r")) {
+                long length = file.length();
+                if (length == 0) continue;
+                if (length < 8192) throw new IOException("Truncated region " + entry.getKey());
                 for (ChunkPos chunk : entry.getValue()) {
                     long offset = 4L * ((chunk.x & 31) + (chunk.z & 31) * 32);
-                    if (file.length() == 0) break;
-                    if (file.length() < 8192) throw new IOException("Truncated region " + entry.getKey());
                     file.seek(offset);
                     if (file.readInt() != 0) old.add(chunk);
                 }
@@ -289,37 +323,10 @@ public final class BlackwoodWall {
         var gates = world.plan.approaches(cp.toLong());
         if (pieces.isEmpty() && gates.isEmpty()) return;
         long start = System.nanoTime();
+        var pos = new BlockPos.MutableBlockPos();
         for (int x = cp.getMinBlockX(); x <= cp.getMaxBlockX(); x++) {
             for (int z = cp.getMinBlockZ(); z <= cp.getMaxBlockZ(); z++) {
-                var pos = new BlockPos.MutableBlockPos(x, 0, z);
-                int natural = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x & 15, z & 15);
-                int floor = Integer.MIN_VALUE;
-                BlockState decor = null;
-                for (var gate : gates) {
-                    var local = gate.piece().local(x, z);
-                    int next = gate.floor(local.getX(), local.getZ(), natural);
-                    if (next <= floor) continue;
-                    floor = next;
-                    var style = BlackwoodArenaDecor.at(local);
-                    decor = style == null ? null : style.rotate(gate.piece().rotation());
-                }
-                for (var piece : pieces) {
-                    var local = piece.local(x, z);
-                    var column = piece.column(world.templates, local);
-                    boolean deck = bridge(piece, local);
-                    if (column == null && !deck && !ladder(piece, local)) continue;
-                    if (floor != Integer.MIN_VALUE) placeFloor(world, chunk, pos, floor, true);
-                    placeColumn(world, chunk, pos, piece, column, deck, ladder(piece, local));
-                    floor = Integer.MIN_VALUE;
-                    break;
-                }
-                if (floor != Integer.MIN_VALUE && placeFloor(world, chunk, pos, floor, false) && decor != null) {
-                    var at = pos.setY(floor + 1).immutable();
-                    if (chunk.getBlockState(at).isAir() && decor.getBlock() instanceof net.minecraft.world.level.block.EntityBlock block) {
-                        chunk.setBlockState(at, decor, false);
-                        chunk.setBlockEntity(block.newBlockEntity(at, decor));
-                    }
-                }
+                decorateColumn(world, chunk, pos.set(x, 0, z), pieces, gates);
             }
         }
         chunk.setAttached(DECORATED, world.conflicts.containsKey(cp.toLong()) ? -BlackwoodPlan.VERSION : BlackwoodPlan.VERSION);
@@ -328,6 +335,82 @@ public final class BlackwoodWall {
         world.placementNanos.add(elapsed);
         world.maxNanos.accumulate(elapsed);
         world.decorated.increment();
+    }
+
+    private static void decorateColumn(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos,
+                                       List<BlackwoodPlan.Piece> pieces, List<BlackwoodPlan.Gate> gates) {
+        int x = pos.getX(), z = pos.getZ();
+        boolean graded = world.plan.graded();
+        int natural = Integer.MIN_VALUE;
+        int floor = Integer.MIN_VALUE;
+        BlockState decor = null;
+        BlackwoodTerrain.Grade shoulder = null;
+        boolean cleanup = false;
+        for (var gate : gates) {
+            var local = gate.piece().local(x, z);
+            int gx = local.getX(), gz = local.getZ();
+            if (gz > 22 && gz <= BlackwoodPlan.INNER_END + 12 && Math.abs(gx - 40) <= 16) {
+                natural = graded ? natural(chunk, pos) : chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x & 15, z & 15);
+            }
+            int next = floor(world.plan, gate, gx, gz, natural == Integer.MIN_VALUE ? 0 : natural);
+            if (next > floor) {
+                floor = next;
+                var style = BlackwoodArenaDecor.at(local);
+                decor = style == null ? null : style.rotate(gate.piece().rotation());
+            }
+            if (graded) {
+                var grade = BlackwoodTerrain.shoulder(gate, gx, gz, natural == Integer.MIN_VALUE ? gate.front().getY() - 1 : natural);
+                if (grade != null && (shoulder == null || grade.distance() < shoulder.distance())) shoulder = grade;
+            } else if (floor == Integer.MIN_VALUE) {
+                cleanup |= gate.floor(gx - 1, gz, 0) != Integer.MIN_VALUE || gate.floor(gx + 1, gz, 0) != Integer.MIN_VALUE
+                        || gate.floor(gx, gz - 1, 0) != Integer.MIN_VALUE || gate.floor(gx, gz + 1, 0) != Integer.MIN_VALUE;
+            }
+        }
+        BlackwoodTerrain.Grade foundation = null;
+        for (var piece : pieces) {
+            var local = piece.local(x, z);
+            var column = piece.column(world.templates, local);
+            boolean ladder = ladder(piece, local), deck = bridge(piece, local);
+            if (column != null || deck || ladder) {
+                placeColumn(world, chunk, pos, piece, column, deck, ladder, floor != Integer.MIN_VALUE);
+                return;
+            }
+            if (graded) {
+                var grade = BlackwoodTerrain.foundation(world.templates, piece, local.getX(), local.getZ());
+                if (grade != null && (foundation == null || grade.distance() < foundation.distance())) foundation = grade;
+            } else {
+                cleanup |= world.templates.foundationDistance(piece, local.getX(), local.getZ()) <= 2;
+            }
+        }
+        if (floor != Integer.MIN_VALUE) {
+            if (placeFloor(world, chunk, pos, floor) && decor != null && decor.getBlock() instanceof net.minecraft.world.level.block.EntityBlock block) {
+                var at = pos.setY(floor + 1).immutable();
+                chunk.setBlockState(at, decor, false);
+                chunk.setBlockEntity(block.newBlockEntity(at, decor));
+            }
+            return;
+        }
+        if (shoulder != null || foundation != null) {
+            if (natural == Integer.MIN_VALUE) natural = natural(chunk, pos);
+            if (natural >= chunk.getMinBuildHeight()) {
+                // Approaches take precedence over embankments alongside the masonry.
+                var slope = shoulder != null ? shoulder : foundation;
+                if (!preservesTerrain(world, x, z)) grade(chunk, pos, natural, slope);
+            }
+            cleanup = true;
+        }
+        if (cleanup) markPlants(chunk, pos);
+    }
+
+    private static int floor(BlackwoodPlan plan, BlackwoodPlan.Gate gate, int x, int z, int natural) {
+        return plan.graded() ? BlackwoodTerrain.floor(gate, x, z, natural) : gate.floor(x, z, natural);
+    }
+
+    private static boolean preservesTerrain(World world, int x, int z) {
+        for (var bounds : world.protectedTerrain) {
+            if (bounds.contains(x, z)) return true;
+        }
+        return false;
     }
 
     private static boolean bridge(BlackwoodPlan.Piece piece, BlockPos local) {
@@ -341,27 +424,18 @@ public final class BlackwoodWall {
     }
 
     private static void placeColumn(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos, BlackwoodPlan.Piece piece,
-                                    BlackwoodTemplates.Column column, boolean deck, boolean ladder) {
+                                    BlackwoodTemplates.Column column, boolean deck, boolean ladder, boolean passage) {
         int base = piece.origin().getY();
-        int ceiling = Math.max(top(chunk, pos), base + piece.kind().height + 2);
-        for (int y = base; y <= ceiling; y++) {
-            var at = pos.setY(y);
-            var state = chunk.getBlockState(at);
-            if (!editable(state) && !authored(state)) {
-                conflict(world, chunk, pos);
-                return;
-            }
+        int ceiling = top(chunk, pos);
+        if (!editableColumn(world, chunk, pos, passage ? base - 1 : base, ceiling, true)) return;
+        var masonry = ModBlocks.BIG_WALL_DOP.defaultBlockState();
+        if (passage || column != null && column.bottom() == 0) {
+            fill(chunk, pos, passage ? base - 2 : base - 1, passage ? ModBlocks.ASPHODELITE_ROCK.defaultBlockState() : masonry);
+            if (passage) chunk.setBlockState(pos.setY(base - 1), masonry, false);
         }
-        if (column != null && column.bottom() == 0) fill(chunk, pos, base - 1, ModBlocks.BIG_WALL_DOP.defaultBlockState());
         // Clear only occupied horizontal template columns. Empty template air elsewhere has no ownership.
-        for (int y = base; y <= ceiling; y++) {
-            var at = pos.setY(y);
-            if (!chunk.getBlockState(at).isAir()) {
-                chunk.removeBlockEntity(at);
-                chunk.setBlockState(at, Blocks.AIR.defaultBlockState(), false);
-            }
-        }
-        if (deck) chunk.setBlockState(pos.setY(base + 29), ModBlocks.BIG_WALL_DOP.defaultBlockState(), false);
+        clear(chunk, pos, base, ceiling);
+        if (deck) chunk.setBlockState(pos.setY(base + 29), masonry, false);
         if (ladder) {
             var state = Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING,
                     piece.rotation().rotate(net.minecraft.core.Direction.EAST));
@@ -384,33 +458,99 @@ public final class BlackwoodWall {
         }
     }
 
-    private static boolean placeFloor(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos, int y, boolean underWall) {
-        int ceiling = Math.max(top(chunk, pos), y + 4);
-        for (int at = y; at <= ceiling; at++) {
-            if (!editable(chunk.getBlockState(pos.setY(at)))) {
-                conflict(world, chunk, pos);
-                return false;
-            }
-        }
+    private static boolean placeFloor(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos, int y) {
+        int ceiling = top(chunk, pos);
+        if (!editableColumn(world, chunk, pos, y, ceiling, false)) return false;
         fill(chunk, pos, y - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState());
-        chunk.setBlockState(pos.setY(y), (underWall ? ModBlocks.BIG_WALL_DOP : ModBlocks.ASHEN_PATH).defaultBlockState(), false);
-        for (int at = y + 1; at <= ceiling; at++) {
-            if (!chunk.getBlockState(pos.setY(at)).isAir()) chunk.setBlockState(pos, Blocks.AIR.defaultBlockState(), false);
-        }
+        chunk.setBlockState(pos.setY(y), ModBlocks.ASHEN_PATH.defaultBlockState(), false);
+        clear(chunk, pos, y + 1, ceiling);
         return true;
     }
 
     private static int top(ChunkAccess chunk, BlockPos pos) {
-        return Math.min(chunk.getMaxBuildHeight() - 1, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, pos.getX() & 15, pos.getZ() & 15) + 1);
+        // FEATURES and later update the final maps. The WG maps can still point below a plant or tree.
+        return chunk.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX() & 15, pos.getZ() & 15);
+    }
+
+    private static int natural(ChunkAccess chunk, BlockPos.MutableBlockPos pos) {
+        int top = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, pos.getX() & 15, pos.getZ() & 15);
+        for (int y = top; y >= Math.max(chunk.getMinBuildHeight(), top - 48); y--) {
+            var state = chunk.getBlockState(pos.setY(y));
+            if (ground(state)) return y;
+            if (!editable(state)) break;
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    private static void grade(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int natural, BlackwoodTerrain.Grade slope) {
+        var original = chunk.getBlockState(pos.setY(natural));
+        if (original.is(ModBlocks.ASHEN_PATH)) return;
+        int top = top(chunk, pos);
+        int shore = natural;
+        while (shore < top && chunk.getBlockState(pos.setY(shore + 1)).is(Blocks.WATER)) shore++;
+        int y = slope.height(shore);
+        // Make a gradual bank where a fill meets a pond. Keep its water level and leave tar alone.
+        if (y == shore || shore > natural && y < shore) return;
+        for (int at = Math.min(y, natural + 1); at <= top; at++) {
+            var state = chunk.getBlockState(pos.setY(at));
+            if (!editable(state) || !state.getFluidState().isEmpty() && !(state.is(Blocks.WATER) && at <= shore)) return;
+        }
+        BlockState skin = original;
+        if (skin.getBlock() instanceof FallingBlock || !(skin.is(ModBlocks.ASHEN_SOIL) || skin.is(ModBlocks.BLOOD_SOIL)
+                || skin.is(ModBlocks.TAR_SOIL) || skin.is(BlockTags.DIRT))) {
+            var biome = chunk.getNoiseBiome(pos.getX() >> 2, natural >> 2, pos.getZ() >> 2);
+            skin = (biome.is(ModBiomes.INKWOOD) ? ModBlocks.TAR_SOIL
+                    : biome.is(ModBiomes.BLOODWOOD) ? ModBlocks.BLOOD_SOIL : ModBlocks.ASHEN_SOIL).defaultBlockState();
+        }
+        fill(chunk, pos, y - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState());
+        chunk.setBlockState(pos.setY(y), skin, false);
+        clear(chunk, pos, y + 1, top);
+    }
+
+    private static boolean editableColumn(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos,
+                                          int bottom, int top, boolean masonry) {
+        for (int y = bottom; y <= top; y++) {
+            var state = chunk.getBlockState(pos.setY(y));
+            if (!editable(state) && !(masonry && authored(state))) {
+                conflict(world, chunk, pos);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void clear(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int bottom, int top) {
+        for (int y = bottom; y <= top; y++) {
+            var state = chunk.getBlockState(pos.setY(y));
+            if (state.isAir()) continue;
+            if (state.hasBlockEntity()) chunk.removeBlockEntity(pos);
+            chunk.setBlockState(pos, Blocks.AIR.defaultBlockState(), false);
+        }
+    }
+
+    private static void markPlants(ChunkAccess chunk, BlockPos.MutableBlockPos pos) {
+        int top = top(chunk, pos);
+        int bottom = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, pos.getX() & 15, pos.getZ() & 15);
+        if (top < bottom || bottom < chunk.getMinBuildHeight()) return;
+        for (int y = top; y >= Math.max(chunk.getMinBuildHeight(), bottom - 48); y--) {
+            var state = chunk.getBlockState(pos.setY(y));
+            if (ground(state)) break;
+            var block = state.getBlock();
+            if (block instanceof BushBlock || block instanceof DoublePlantBlock || block instanceof VineBlock || block instanceof MultifaceBlock) {
+                // Vanilla checks both sides of the chunk border once the surrounding chunks are ready.
+                chunk.markPosForPostprocessing(pos);
+            }
+        }
     }
 
     private static void fill(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int from, BlockState fill) {
         int solid = 0;
         for (int y = from; y >= chunk.getMinBuildHeight(); y--) {
             var state = chunk.getBlockState(pos.setY(y));
-            if (ground(state) && !(state.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) || !editable(state)) {
-                if (++solid == 3 || !editable(state)) break;
+            if (ground(state) && !(state.getBlock() instanceof FallingBlock)) {
+                if (++solid == 3) break;
             } else {
+                if (!editable(state)) break;
                 solid = 0;
                 chunk.setBlockState(pos, fill, false);
             }
@@ -424,7 +564,8 @@ public final class BlackwoodWall {
     }
 
     private static boolean authored(BlockState state) {
-        return id(state).getNamespace().equals(TearsOfInk.MOD_ID) && (id(state).getPath().startsWith("big_wall_")
+        var id = id(state);
+        return id.getNamespace().equals(TearsOfInk.MOD_ID) && (id.getPath().startsWith("big_wall_")
                 || state.is(ModBlocks.INK_LANTERN));
     }
 
@@ -438,12 +579,15 @@ public final class BlackwoodWall {
     }
 
     private static boolean ground(BlockState state) {
+        if (state.isAir()) return false;
+        if (state.is(ModBlocks.ASPHODELITE_ROCK) || state.is(ModBlocks.ASH) || state.is(ModBlocks.ASHEN_SOIL)
+                || state.is(ModBlocks.TAR_SOIL) || state.is(ModBlocks.BLOOD_SOIL) || state.is(ModBlocks.ASHEN_PATH)
+                || state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.DIRT) || state.is(BlockTags.SAND)
+                || state.is(Blocks.GRAVEL) || state.is(Blocks.BEDROCK) || state.is(Blocks.CALCITE) || state.is(Blocks.SNOW_BLOCK)) return true;
         var id = id(state);
         String path = id.getPath();
-        return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.DIRT) || state.is(BlockTags.SAND)
-                || state.is(Blocks.GRAVEL) || state.is(Blocks.BEDROCK) || state.is(Blocks.CALCITE) || state.is(Blocks.SNOW_BLOCK)
-                || (id.getNamespace().equals(TearsOfInk.MOD_ID) && (path.contains("asphodelite") || path.endsWith("_soil")
-                || path.equals("ash") || path.equals("ashen_path"))) || path.endsWith("_ore");
+        return (id.getNamespace().equals(TearsOfInk.MOD_ID) && path.endsWith("_soil"))
+                || path.endsWith("_ore");
     }
 
     private static ResourceLocation id(BlockState state) { return BuiltInRegistries.BLOCK.getKey(state.getBlock()); }
@@ -453,7 +597,8 @@ public final class BlackwoodWall {
         if (world == null || world.level.getServer() != source.getServer()) return 0;
         var plan = world.plan;
         String description = !world.disabled.isEmpty() ? world.disabled : "v" + BlackwoodPlan.VERSION + " center " + plan.centerX()
-                + "," + plan.centerZ() + " half " + plan.half() + " with " + plan.pieces().size() + " modules, " + world.conflicts.size() + " conflicts";
+                + "," + plan.centerZ() + " half " + plan.half() + " with " + plan.pieces().size() + " modules, " + world.conflicts.size()
+                + " conflicts, terrain=" + (plan.graded() ? "graded" : "original");
         source.sendSuccess(() -> Component.literal("Blackwood wall: " + description), false);
         if (plan != null) {
             long generated = world.decorated.sum();
