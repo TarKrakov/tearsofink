@@ -21,7 +21,13 @@ public final class DiaryNavigationTest {
     private static void catalogSizesAndOrdering() {
         var known = DiarySection.TABS.stream().flatMap(section -> section.entries().stream()).toList();
         check(known.size() == 49 && Set.copyOf(known).size() == 49, "legacy entries");
-        check(DiarySection.TABS.size() == 8 && !DiarySection.TABS.contains(DiarySection.LEGENDS), "physical tabs");
+        check(DiarySection.TABS.equals(List.of(DiarySection.FATE, DiarySection.CHRONICLES, DiarySection.WORLD,
+                DiarySection.BESTIARY, DiarySection.CRAFT, DiarySection.TRIALS, DiarySection.VOWS,
+                DiarySection.COLLECTION)), "authored physical tab order");
+        check(DiarySection.LEGENDS.physicalTab() == DiarySection.COLLECTION
+                && DiarySection.COLLECTION.relatedIndex() == DiarySection.LEGENDS
+                && DiarySection.LEGENDS.relatedIndex() == DiarySection.COLLECTION
+                && DiarySection.CHRONICLES.relatedIndex() == null, "Legends parent and transition");
         for (int size : List.of(0, 1, 49, 100, 300)) {
             var open = new ArrayList<>(known.subList(0, Math.min(known.size(), size)));
             Collections.reverse(open);
@@ -126,7 +132,7 @@ public final class DiaryNavigationTest {
         check(new DiaryNavigation(false).index() != index, "new connection");
         resume.open("example");
         check(resume.back() && resume.indexSection() == DiarySection.LEGENDS && resume.mode() == DiaryNavigation.Mode.INDEX, "back from entry to Legends");
-        check(resume.back() && resume.indexSection() == DiarySection.CHRONICLES, "back from Legends to Chronicles");
+        check(resume.back() && resume.indexSection() == DiarySection.COLLECTION, "back from Legends to Collection");
         check(!resume.back(), "top-level index closes");
         resume.select(DiarySection.FATE);
         check(resume.back() && resume.mode() == DiaryNavigation.Mode.INDEX, "back from Fate to previous index");
@@ -137,8 +143,8 @@ public final class DiaryNavigationTest {
         check(compact.spread(), "compact spread at typical GUI scale");
         for (boolean reader : new boolean[]{true, false}) {
             var fit = DiaryLayout.fit(480, 255, reader);
-            check(fit.book().width() + 27 <= 480 * DiaryLayout.WIDTH_PERCENT / 100, "compact width includes tabs");
-            check(fit.book().height() <= 255 * DiaryLayout.HEIGHT_PERCENT / 100, "compact height");
+            check(fit.book().width() <= Math.round(480 * .84f), "compact width includes tabs");
+            check(fit.book().height() <= Math.round(255 * .82f), "compact height");
             check(fit.tab(7).bottom() <= fit.book().bottom(), "last tab stays beside book");
         }
         check(DiaryLayout.fit(410, 205, true).scroll(), "small GUI keeps scroll fallback");
@@ -153,14 +159,22 @@ public final class DiaryNavigationTest {
                         "book fits GUI");
                 for (int slot = 0; slot < 8; slot++) {
                     var tab = book.tab(slot);
+                    check(tab.contains(tab.left(), tab.top()) && !tab.contains(tab.right(), tab.top())
+                            && !tab.contains(tab.left(), tab.bottom()), "tab hover and click edges");
+                    if (slot > 0) check(book.tab(slot - 1).bottom() <= tab.top(), "tabs do not overlap");
                     check(tab.width() > 0 && tab.height() > 0 && tab.left() >= 0 && tab.top() >= 0
                             && tab.right() <= width && tab.bottom() <= height, "all tabs fit");
                 }
                 var first = book.column(0);
-                check(first.top() > art.top() + 27 && first.bottom() < art.bottom() - 19, "reader controls clear");
+                check(first.top() > book.back().bottom() && first.bottom() < book.footer().top(), "reader controls clear");
+                check(Math.abs(art.width() - book.source().width() * book.scale()) <= 1
+                        && Math.abs(art.height() - book.source().height() * book.scale()) <= 1,
+                        "one scale preserves authored proportions");
+                check(first.bottom() <= book.map(new DiaryLayout.Bounds(0, 0, 0, 218)).bottom(),
+                        "text stays above seals");
                 if (book.spread()) {
                     var right = book.column(1);
-                    check(first.width() >= DiaryLayout.MIN_SPREAD_COLUMN && right.width() >= DiaryLayout.MIN_SPREAD_COLUMN && first.right() < right.left(), "spread gutter");
+                    check(right.width() >= 103 && first.right() < right.left() && right.bottom() < book.footer().top(), "spread gutter");
                 }
                 var paper = DiaryLayout.fit(width, height, false).indexPaper();
                 var index = DiaryLayout.index(paper, 11, 24, 14, 33, 11);

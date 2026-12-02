@@ -60,7 +60,7 @@ final class DiaryNavigation {
 	/** One level up, or false if already at a top-level index. */
 	boolean back() {
 		if (mode != Mode.INDEX) backToIndex();
-		else if (section == DiarySection.LEGENDS) select(DiarySection.CHRONICLES);
+		else if (section == DiarySection.LEGENDS) select(section.physicalTab());
 		else return false;
 		return true;
 	}
