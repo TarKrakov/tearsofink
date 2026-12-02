@@ -64,6 +64,7 @@ public final class ThirstyGameTests implements FabricGameTest {
         setupPounce(test);
         ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(1, 4, 3));
         Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 3));
+        preparePounceRound(test, mob, prey);
         float health = prey.getHealth();
         var level = test.getLevel();
         BlockPos perch = test.absolutePos(new BlockPos(1, 4, 3));
@@ -73,8 +74,10 @@ public final class ThirstyGameTests implements FabricGameTest {
                 "A body intersecting leaves was accepted as a landing");
         boolean[] airborne = {false}, crossed = {false};
         test.onEachTick(() -> {
-            if (mob.clip() == ThirstyEntity.Clip.POUNCE_AIR && !mob.onGround()) airborne[0] = true;
-            if (mob.ignoresLeaves() && ThirstyTerrain.inLeaves(level, mob.getBoundingBox())) crossed[0] = true;
+            if (mob.clip() == ThirstyEntity.Clip.POUNCE_AIR && !mob.onGround()) {
+                airborne[0] = true;
+                if (mob.ignoresLeaves() && ThirstyTerrain.inLeaves(level, mob.getBoundingBox())) crossed[0] = true;
+            }
         });
         test.succeedWhen(() -> {
             check(test, airborne[0] && crossed[0], "No physical leap through the leaf curtain");
@@ -88,14 +91,8 @@ public final class ThirstyGameTests implements FabricGameTest {
         setupPounce(test);
         ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(1, 4, 3));
         Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 3));
+        var pack = preparePounceRound(test, mob, prey);
         float health = prey.getHealth();
-        // This scenario tests interruption of an accepted pounce, not the
-        // randomized discovery/alarm sequence (covered by the other tests).
-        var pack = ThirstyPacks.of(test.getLevel()).get(mob.getUUID());
-        check(test, pack != null, "Pounce test pack not registered");
-        pack.prey = prey.getUUID();
-        pack.announcedPrey = prey.getUUID();
-        pack.round = new Round(List.of(mob.getUUID()), test.getLevel().getGameTime());
         boolean[] wall = {false}, approached = {false};
         double wallX = test.absolutePos(new BlockPos(4, 1, 3)).getX();
         test.onEachTick(() -> {
@@ -170,14 +167,10 @@ public final class ThirstyGameTests implements FabricGameTest {
         });
     }
 
-    @GameTest(template = ARENA, timeoutTicks = 140)
+    // Canopy routing reads the world heightmap, so the fixture needs an open sky.
+    @GameTest(template = ARENA, timeoutTicks = 140, skyAccess = true)
     public void climbAndHopBetweenCrowns(GameTestHelper test) {
         arena(test);
-        // The empty template can be embedded under the test world's original terrain.
-        for (int y = 4; y <= 20; y++) {
-            test.setBlock(2, y, 3, Blocks.AIR);
-            test.setBlock(6, y, 3, Blocks.AIR);
-        }
         for (int y = 1; y <= 3; y++) test.setBlock(2, y, 2, ModBlocks.PALE_LOG);
         test.setBlock(2, 3, 3, ModBlocks.PALE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
         test.setBlock(6, 3, 3, ModBlocks.PALE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
@@ -190,7 +183,8 @@ public final class ThirstyGameTests implements FabricGameTest {
         BlockPos trunk = test.absolutePos(new BlockPos(2, 1, 2));
         BlockPos foot = test.absolutePos(new BlockPos(2, 1, 3));
         var chunk = LoadedFaunaTerrain.chunk(level, foot);
-        check(test, route != null && route.crown().equals(first) && route.foot().relative(route.towardTrunk()).equals(trunk),
+        check(test, route != null && route.crown().equals(first) && route.foot().equals(foot)
+                        && route.foot().relative(route.towardTrunk()).equals(trunk),
                 "Climbing route missed the face of the trunk: " + route
                 + ", expected crown=" + first + ", expected foot=" + foot
                 + ", crown surface=" + ThirstyTerrain.surface(level, first.getX(), first.getZ(), true)
@@ -328,6 +322,18 @@ public final class ThirstyGameTests implements FabricGameTest {
         check(test, !data.get(id).round.includes(member.getUUID()), "Unloading did not release the round slot");
         data.remove(id, member.getUUID());
         test.succeed();
+    }
+
+    private static ThirstyPacks.Pack preparePounceRound(GameTestHelper test, ThirstyEntity mob, Cow prey) {
+        // Start after prey discovery and the alarm. The pack test covers both
+        // naturally; here the entity still plans and executes the actual jump.
+        var level = test.getLevel();
+        var pack = ThirstyPacks.of(level).get(mob.getUUID());
+        check(test, pack != null, "Pounce test pack not registered");
+        pack.prey = prey.getUUID();
+        pack.announcedPrey = prey.getUUID();
+        pack.round = new Round(List.of(mob.getUUID()), level.getGameTime());
+        return pack;
     }
 
     private static void setupPounce(GameTestHelper test) {
