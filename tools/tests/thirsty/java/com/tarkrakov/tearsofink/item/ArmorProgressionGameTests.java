@@ -2,12 +2,18 @@ package com.tarkrakov.tearsofink.item;
 
 import com.mojang.authlib.GameProfile;
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.block.ModBlocks;
+import com.tarkrakov.tearsofink.effect.ModEffects;
 import com.tarkrakov.tearsofink.ink.InkPowers;
+import com.tarkrakov.tearsofink.weapon.blood.Bleeding;
+import com.tarkrakov.tearsofink.weapon.blood.BloodTuning;
 import com.tarkrakov.tearsofink.weapon.forge.AscensionFont;
 import com.tarkrakov.tearsofink.weapon.forge.Awakening;
+import com.tarkrakov.tearsofink.weapon.forge.CursedAltarMenu;
 import com.tarkrakov.tearsofink.weapon.forge.Gear;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -18,12 +24,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 
 import java.util.UUID;
 
@@ -49,10 +60,10 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
             Awakening.addRoll(stack);
             for (var tier : new OrdinaryArmorItem.Tier[] {OrdinaryArmorItem.Tier.CONTRASTED, OrdinaryArmorItem.Tier.RUBRICS}) {
                 int oldMax = stack.getMaxDamage(), oldDamage = stack.getDamageValue();
-                double before = armorValue(stack, armor.getEquipmentSlot());
+                double before = armorValue(stack);
                 armor.setTier(stack, tier);
                 test.assertTrue(armor.tier(stack) == tier && stack.getMaxDamage() > oldMax, "Tier and durability increase");
-                test.assertTrue(armorValue(stack, armor.getEquipmentSlot()) > before, "Fractional armor increases");
+                test.assertTrue(armorValue(stack) > before, "Fractional armor increases");
                 test.assertTrue(Math.abs(stack.getDamageValue() - (double) oldDamage * stack.getMaxDamage() / oldMax) <= .51,
                         "Wear fraction preserved to nearest durability point");
                 test.assertTrue(stack.getHoverName().getString().equals("Test armor")
@@ -67,7 +78,7 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
                 test.assertTrue(Math.abs(Awakening.GUARD.value(stack, 2)
                         - Awakening.GUARD.value(bloodPiece(), 2) * expected) < .00001, "Affinity follows the item");
             }
-            var restored = ItemStack.parseOptional(test.getLevel().registryAccess(), stack.save(test.getLevel().registryAccess()));
+            var restored = ItemStack.parse(test.getLevel().registryAccess(), stack.save(test.getLevel().registryAccess())).orElseThrow();
             test.assertTrue(ItemStack.isSameItemSameComponents(stack, restored), "Stack survives serialization");
         }
         test.assertTrue(count == 48, "Active and legacy armor");
@@ -85,7 +96,7 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
         test.assertTrue(lands != null, "Ink Lands exists");
         var player = new ArmorPlayer(lands);
         var outside = new ArmorPlayer(overworld);
-        var attacker = test.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new net.minecraft.core.BlockPos(1, 1, 1));
+        var attacker = test.spawn(EntityType.ZOMBIE, new BlockPos(1, 1, 1));
         var direct = lands.damageSources().mobAttack(attacker);
         ItemStack armor = bloodPiece();
         Awakening.set(armor, 0, new Awakening.Slot(Awakening.GUARD, 3));
@@ -111,10 +122,81 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
             player.setItemSlot(((OrdinaryArmorItem) part.getItem()).getEquipmentSlot(), part);
         }
         near(test, player.magicDamage(direct, 8), 8 * (1 - Awakening.GUARD.armorCap()), "Set cap");
+
+        ItemStack hood = piece("pale_headband");
+        player.setItemSlot(EquipmentSlot.HEAD, hood);
+        Awakening.set(hood, 0, new Awakening.Slot(Awakening.DEFLECTION, 3));
+        var arrow = EntityType.ARROW.create(overworld);
+        var projectile = lands.damageSources().arrow(arrow, attacker);
+        near(test, player.magicDamage(projectile, 8), 8 * (1 - Awakening.DEFLECTION.value(hood, 3)), "Only ranged property reduces projectile hit");
+
+        Awakening.set(hood, 0, new Awakening.Slot(Awakening.UNYIELDING, 3));
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 45, 1), attacker);
+        var slow = player.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        test.assertTrue(slow.getAmplifier() == 1 && slow.getDuration() == Math.round(45 * (1 - Awakening.UNYIELDING.value(hood, 3))),
+                "Shorten Slowness on application and preserve amplifier");
+
+        player.setItemSlot(EquipmentSlot.HEAD, armor);
+        Awakening.set(armor, 0, new Awakening.Slot(Awakening.CLOTTING, 3));
+        Bleeding.apply(player, attacker, 2);
+        var bleed = player.getEffect(ModEffects.BLEEDING);
+        test.assertTrue(bleed != null && bleed.getAmplifier() == 1
+                && bleed.getDuration() == Math.round(BloodTuning.BLEED_TICKS * (1 - Awakening.CLOTTING.value(armor, 3))),
+                "Bleeding application uses reduced duration and original stacks");
+        Awakening.set(armor, 0, new Awakening.Slot(Awakening.BRACING, 3));
+        near(test, ArmorAwakeningEffects.strength(player, Awakening.BRACING), Awakening.BRACING.value(armor, 3), "Bracing contribution");
+
+        player.setItemSlot(EquipmentSlot.HEAD, hood);
+        Awakening.set(hood, 0, new Awakening.Slot(Awakening.PRESERVATION, 3));
+        player.getRandom().setSeed(71041);
+        int wear = 0;
+        for (int i = 0; i < 128; i++) {
+            hood.setDamageValue(0);
+            player.armorDamage(direct, 4);
+            wear += hood.getDamageValue();
+        }
+        test.assertTrue(wear > 64 && wear < 128, "Preservation saves ordinary wear in the real armor damage path");
         test.succeed();
     }
 
-    private static double armorValue(ItemStack stack, EquipmentSlot slot) {
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void altarRejectsStalePreviewAndInvalidSlots(GameTestHelper test) {
+        BlockPos at = test.absolutePos(new BlockPos(1, 1, 1));
+        ServerLevel level = test.getLevel();
+        level.setBlockAndUpdate(at, ModBlocks.CURSED_ALTAR.defaultBlockState());
+        var first = new ArmorPlayer(level);
+        var second = new ArmorPlayer(level);
+        first.setPos(at.getX() + .5, at.getY(), at.getZ() + .5);
+        second.setPos(at.getX() + .5, at.getY(), at.getZ() + .5);
+        var menu = new CursedAltarMenu(1, first.getInventory(), ContainerLevelAccess.create(level, at));
+        var other = new CursedAltarMenu(2, second.getInventory(), ContainerLevelAccess.create(level, at));
+        ItemStack original = bloodPiece();
+        Awakening.set(original, 0, new Awakening.Slot(Awakening.GUARD, 2));
+        ItemStack reagent = new ItemStack(ModItems.BLOOD_CLOT, 32);
+        menu.getSlot(0).setByPlayer(original);
+        menu.getSlot(1).setByPlayer(reagent);
+        test.assertTrue(!menu.clickMenuButton(first, 1) && !menu.clickMenuButton(first, 2), "Armor slot bounds");
+        test.assertTrue(menu.clickMenuButton(first, CursedAltarMenu.BTN_AWAKEN), "Real roll accepted");
+        test.assertTrue(reagent.getCount() == 32 - Awakening.rollCost(0) && Awakening.rolls(original) == 1,
+                "Exactly one charge and saved roll");
+        test.assertTrue(Awakening.get(original, 0).awakening() == Awakening.GUARD, "Unkept roll cannot erase installed property");
+        test.assertTrue(other.pending() == -2, "Another player's menu has separate preview");
+        menu.getSlot(0).setByPlayer(original.copy());
+        test.assertTrue(menu.pending() == -2 && !menu.clickMenuButton(first, CursedAltarMenu.BTN_KEEP), "Identical replacement invalidates pending");
+        var wrong = new ItemStack(ModItems.INK_ECHO);
+        menu.getSlot(2).setByPlayer(wrong);
+        test.assertTrue(!menu.clickMenuButton(first, CursedAltarMenu.BTN_EMPOWER) && wrong.getCount() == 1, "Wrong catalyst is not spent");
+        var crystal = new ItemStack(ModItems.BLOOD_CRYSTAL, 2);
+        menu.getSlot(2).setByPlayer(crystal);
+        test.assertTrue(menu.clickMenuButton(first, CursedAltarMenu.BTN_EMPOWER)
+                && Awakening.get(menu.weapon(), 0).level() == 3 && crystal.getCount() == 1, "Matching catalyst raises II to III once");
+        test.assertTrue(!menu.clickMenuButton(first, CursedAltarMenu.BTN_EMPOWER) && crystal.getCount() == 1, "III is the ceiling");
+        level.removeBlock(at, false);
+        test.assertTrue(!menu.clickMenuButton(first, CursedAltarMenu.BTN_AWAKEN), "Destroyed altar rejects a late packet");
+        test.succeed();
+    }
+
+    private static double armorValue(ItemStack stack) {
         return stack.get(DataComponents.ATTRIBUTE_MODIFIERS).modifiers().stream()
                 .filter(e -> e.attribute().equals(Attributes.ARMOR))
                 .mapToDouble(e -> e.modifier().amount()).sum();
@@ -135,6 +217,11 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
     private static final class ArmorPlayer extends ServerPlayer {
         ArmorPlayer(ServerLevel level) {
             super(level.getServer(), level, new GameProfile(UUID.randomUUID(), "ArmorGameTest"), ClientInformation.createDefault());
+        }
+
+        @Override
+        protected void onEffectAdded(MobEffectInstance effect, Entity source) {
+            // The test player has no network connection. The real addEffect path still runs.
         }
 
         float armorDamage(DamageSource source, float damage) {
