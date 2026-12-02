@@ -37,6 +37,7 @@ import static org.lwjgl.glfw.GLFW.*;
 /** Historian's Diary with an index, a single-entry reader, and the personal Fate overview. */
 public class DiaryScreen extends Screen {
 	private static final int AW = 18, AH = 12;
+	private static final float FOOTER_SCALE = .5f;
 	private static final int TEXT = 0x2A1E2C, TITLE = DiaryReader.TITLE, FADED = 0x6E5E62, NUMBER = 0x5A4A40;
 	private static final int READ_TICKS = 10;
 
@@ -68,7 +69,7 @@ public class DiaryScreen extends Screen {
 		session = null;
 	}
 
-	private record Sheet(List<FormattedCharSequence> heading, List<FormattedCharSequence> lines) {}
+	private record Sheet(List<Row<FormattedCharSequence>> rows, int height) {}
 	private record ReaderKey(String entry, int width, int height, int rightHeight, boolean spread, boolean scroll) {}
 	private record VisibleRow(int index, int y, DiaryLayout.Bounds column) {}
 
@@ -215,7 +216,7 @@ public class DiaryScreen extends Screen {
 			legacyOffsets = Map.copyOf(offsets);
 		}
 		readerKey = key;
-		reader = DiaryReader.layout(font, content, textWidth(width), column.height(), rightHeight);
+		reader = DiaryReader.layout(font, content, textWidth(width), inkCapacity(column.height()), inkCapacity(rightHeight));
 		int row = locate(reader.rows(), navigation.anchor());
 		readerPage = firstPage(pageAt(reader.pages(), row), columns());
 		readerScroll = DiaryLayout.clampScroll(reader.tops()[row], reader.height(), column.height());
@@ -256,8 +257,8 @@ public class DiaryScreen extends Screen {
 
 	private void refreshFate() {
 		var column = layout.column(0);
-		int rows = !layout.spread() ? Integer.MAX_VALUE : column.height() / DiaryReader.BODY_STEP;
-		int rightRows = layout.spread() ? layout.column(1).height() / DiaryReader.BODY_STEP : rows;
+		int rows = !layout.spread() ? Integer.MAX_VALUE : inkCapacity(column.height());
+		int rightRows = layout.spread() ? inkCapacity(layout.column(1).height()) : rows;
 		int wrapWidth = textWidth(layout.spread() ? Math.min(column.width(), layout.column(1).width()) : column.width());
 		if (builtFate == fateMask && builtVow == Vow.CLIENT && builtHud == FateHud.enabled()
 				&& fateWidth == wrapWidth && fateRows == rows && fateRightRows == rightRows) return;
@@ -275,99 +276,96 @@ public class DiaryScreen extends Screen {
 	}
 
 	private int fateHeight() {
-		var sheet = fateSheets.get(navigation.fatePart());
-		return DiaryReader.BODY_STEP * (sheet.heading().size() + sheet.lines().size()) + (sheet.heading().isEmpty() ? 0 : 5);
+		return fateSheets.get(navigation.fatePart()).height();
 	}
 
-	/** Overview, then one independent quest chain per chapter. No fictional future goals. */
+	/** Overview, then one independent quest chain per chapter. */
 	private void buildFate(List<Sheet> result) {
 		String prefix = "diary.tears-of-ink.fate.";
-		var heading = font.split(sectionTitle(DiarySection.FATE), fateWidth);
-		List<FormattedCharSequence> body = new ArrayList<>();
+		List<Row<FormattedCharSequence>> rows = new ArrayList<>();
 		if (fateMask < 0) {
-			body.addAll(font.split(Component.translatable(prefix + "sync"), fateWidth));
-			result.add(new Sheet(heading, List.copyOf(body)));
+			fateBlock(rows, 0, sectionTitle(DiarySection.FATE).copy().withStyle(style -> style.withColor(TITLE)),
+					Component.translatable(prefix + "sync"));
+			appendSheets(result, rows);
 			return;
 		}
-		body.addAll(font.split(Component.translatable(prefix + "overview"), fateWidth));
+		fateBlock(rows, 0, sectionTitle(DiarySection.FATE).copy().withStyle(style -> style.withColor(TITLE)),
+				Component.translatable(prefix + "overview"));
 		for (var track : FateProgress.Track.values()) {
-			body.add(FormattedCharSequence.EMPTY);
-			body.addAll(font.split(Component.translatable(prefix + "track." + track.id)
-					.withStyle(style -> style.withColor(TITLE).withBold(true)), fateWidth));
 			var active = FateProgress.active(track, fateMask, builtVow);
-			if (active != null) body.addAll(font.split(DiaryRecipeLinks.decorate(Component.translatable(
-					prefix + active.textId(builtVow) + ".title")), fateWidth));
-			else body.addAll(font.split(Component.translatable(prefix + (trackFinished(track) ? "track_done" : "track_wait"))
-					.withStyle(style -> style.withColor(FADED)), fateWidth));
+			var detail = active != null ? DiaryRecipeLinks.decorate(Component.translatable(
+					prefix + active.textId(builtVow) + ".title")) : fateTrackStatus(prefix, track);
+			fateBlock(rows, 4, Component.translatable(prefix + "track." + track.id)
+					.withStyle(style -> style.withColor(TITLE).withBold(true)), detail);
 		}
-		body.add(FormattedCharSequence.EMPTY);
-		body.addAll(font.split(Component.translatable(prefix + "hud_toggle",
+		fateBlock(rows, 4, Component.translatable(prefix + "hud_toggle",
 				Component.translatable(prefix + (builtHud ? "hud_on" : "hud_off")),
-				FateHud.keyLabel()).withStyle(style -> style.withColor(FADED)), fateWidth));
-		appendSheets(result, heading, body);
+				FateHud.keyLabel()).withStyle(style -> style.withColor(FADED)));
+		appendSheets(result, rows);
 		for (var track : FateProgress.Track.values()) buildTrack(result, prefix, track);
 	}
 
-	private boolean trackFinished(FateProgress.Track track) {
-		return track.goalsFor(builtVow).stream().allMatch(goal -> goal.done(fateMask) || FateProgress.skipped(goal, fateMask));
+	private Component fateTrackStatus(String prefix, FateProgress.Track track) {
+		boolean finished = track.goalsFor(builtVow).stream()
+				.allMatch(goal -> goal.done(fateMask) || FateProgress.skipped(goal, fateMask));
+		return Component.translatable(prefix + (finished ? "track_done" : "track_wait"))
+				.withStyle(style -> style.withColor(FADED));
 	}
 
 	private void buildTrack(List<Sheet> result, String prefix, FateProgress.Track track) {
-		var heading = font.split(Component.translatable(prefix + "track." + track.id), fateWidth);
+		var goals = track.goalsFor(builtVow);
 		var active = FateProgress.active(track, fateMask, builtVow);
-		List<FormattedCharSequence> body = new ArrayList<>();
-		long done = track.goalsFor(builtVow).stream().filter(goal -> goal.done(fateMask)).count();
-		long skipped = track.goalsFor(builtVow).stream().filter(goal -> FateProgress.skipped(goal, fateMask)).count();
-		body.addAll(font.split(Component.translatable(prefix + "summary", done, track.goalsFor(builtVow).size() - skipped), fateWidth));
+		var title = Component.translatable(prefix + "track." + track.id).withStyle(style -> style.withColor(TITLE));
+		long done = goals.stream().filter(goal -> goal.done(fateMask)).count();
+		long skipped = goals.stream().filter(goal -> FateProgress.skipped(goal, fateMask)).count();
+		var summary = Component.translatable(prefix + "summary", done, goals.size() - skipped);
+		List<Row<FormattedCharSequence>> rows = new ArrayList<>();
 		if (active != null) {
-			body.add(FormattedCharSequence.EMPTY);
-			body.addAll(font.split(Component.translatable(prefix + "next").withStyle(style -> style.withColor(TITLE)), fateWidth));
-			body.addAll(font.split(DiaryRecipeLinks.decorate(Component.translatable(prefix + active.textId(builtVow) + ".title")
-					.withStyle(ChatFormatting.BOLD)), fateWidth));
-			body.addAll(font.split(DiaryRecipeLinks.decorate(Component.translatable(prefix + active.textId(builtVow) + ".hint")), fateWidth));
+			fateBlock(rows, 0, title, summary,
+					Component.translatable(prefix + "next").withStyle(style -> style.withColor(TITLE)),
+					DiaryRecipeLinks.decorate(Component.translatable(prefix + active.textId(builtVow) + ".title")
+							.withStyle(ChatFormatting.BOLD)),
+					DiaryRecipeLinks.decorate(Component.translatable(prefix + active.textId(builtVow) + ".hint")));
 		} else {
-			body.addAll(font.split(Component.translatable(prefix + (trackFinished(track) ? "track_done" : "track_wait")), fateWidth));
+			fateBlock(rows, 0, title, summary, fateTrackStatus(prefix, track));
 		}
-		body.add(FormattedCharSequence.EMPTY);
-		for (var goal : track.goalsFor(builtVow)) {
+		List<Component> checklist = new ArrayList<>();
+		for (var goal : goals) {
 			boolean complete = goal.done(fateMask);
 			boolean skippedGoal = FateProgress.skipped(goal, fateMask);
 			String state = complete ? "done" : skippedGoal ? "skipped" : goal == active ? "active"
 					: FateProgress.optional(goal) ? "optional" : "pending";
-			var label = Component.translatable(prefix + "state." + state).append(" ")
+			checklist.add(Component.translatable(prefix + "state." + state).append(" ")
 					.append(DiaryRecipeLinks.decorate(Component.translatable(prefix + goal.textId(builtVow) + ".title")))
 					.withStyle(style -> style.withColor(complete || skippedGoal ? FADED : goal == active ? TITLE : TEXT)
-							.withStrikethrough(complete).withBold(goal == active));
-			body.addAll(font.split(label, fateWidth));
+							.withStrikethrough(complete).withBold(goal == active)));
 		}
 		if (track == FateProgress.Track.CRAFT) {
-			body.add(FormattedCharSequence.EMPTY);
-			body.addAll(font.split(Component.translatable(prefix + "side_hint").withStyle(style -> style.withColor(FADED)), fateWidth));
+			checklist.add(Component.translatable(prefix + "side_hint").withStyle(style -> style.withColor(FADED)));
 		}
-		appendSheets(result, heading, body);
+		fateBlock(rows, 5, checklist.toArray(Component[]::new));
+		appendSheets(result, rows);
 	}
 
-	private void appendSheets(List<Sheet> result, List<FormattedCharSequence> heading, List<FormattedCharSequence> body) {
-		int offset = 0;
-		// Reserve the heading gap on paginated Fate screens.
-		int headingRows = Math.min(heading.size(), Math.max(1, fateRows - 2));
-		if (headingRows < heading.size()) {
-			var combined = new ArrayList<>(heading.subList(headingRows, heading.size()));
-			combined.addAll(body);
-			body = combined;
-			heading = heading.subList(0, headingRows);
+	private void fateBlock(List<Row<FormattedCharSequence>> rows, int gap, Component... components) {
+		String id = Integer.toString(rows.size());
+		for (Component component : components) {
+			var lines = font.split(component, fateWidth);
+			for (int i = 0; i < lines.size(); i++) {
+				rows.add(new Row<>(new Anchor(id, rows.size()), 0, lines.get(i), DiaryReader.BODY_STEP, gap,
+						false, i == lines.size() - 1, true, i < lines.size() - 1));
+				gap = 0;
+			}
 		}
-		do {
-			var title = offset == 0 ? heading : List.<FormattedCharSequence>of();
-			int rows = result.size() % 2 == 0 ? fateRows : fateRightRows;
-			int end = offset + Math.min(Math.max(1, rows - title.size() - (title.isEmpty() ? 0 : 1)), body.size() - offset);
-			// Keep the last two lines of a paragraph together when a sheet must break.
-			if (end - offset > 2 && end < body.size() && body.get(end) != FormattedCharSequence.EMPTY
-					&& (end + 1 == body.size() || body.get(end + 1) == FormattedCharSequence.EMPTY)
-					&& body.get(end - 1) != FormattedCharSequence.EMPTY) end--;
-			result.add(new Sheet(title, List.copyOf(body.subList(offset, end))));
-			offset = end;
-		} while (offset < body.size());
+	}
+
+	private void appendSheets(List<Sheet> result, List<Row<FormattedCharSequence>> rows) {
+		boolean left = result.size() % 2 == 0;
+		for (var page : pages(rows, left ? fateRows : fateRightRows, left ? fateRightRows : fateRows)) {
+			var slice = List.copyOf(rows.subList(page.from(), page.to()));
+			int height = slice.stream().mapToInt(row -> row.height() + row.gap()).sum() - (slice.isEmpty() ? 0 : slice.getFirst().gap());
+			result.add(new Sheet(slice, height));
+		}
 	}
 
 	private static Component sectionTitle(DiarySection section) {
@@ -657,6 +655,10 @@ public class DiaryScreen extends Screen {
 		}
 	}
 
+	private int inkCapacity(int height) {
+		return height + Math.max(0, DiaryReader.BODY_STEP - (int) Math.ceil(font.lineHeight * DiaryReader.TEXT_SCALE));
+	}
+
 	static int textWidth(int width) {
 		return Math.max(1, (int) (width / DiaryReader.TEXT_SCALE));
 	}
@@ -722,17 +724,13 @@ public class DiaryScreen extends Screen {
 		ResourceLocation recipe = null;
 		int y = col.top() - (int) fateScroll;
 		g.enableScissor(col.left(), col.top(), col.right(), col.bottom());
-		for (var line : sheet.heading()) {
-			drawText(g, font, line, col.left(), y, TITLE);
-			if (recipe == null && col.contains(mx, my)) recipe = hitText(line, col.left(), y, mx, my);
-			y += DiaryReader.BODY_STEP;
-		}
-		if (!sheet.heading().isEmpty()) y += 5;
-		for (var line : sheet.lines()) {
+		for (int i = 0; i < sheet.rows().size(); i++) {
+			var row = sheet.rows().get(i);
+			if (i > 0) y += row.gap();
 			if (y >= col.bottom()) break;
-			drawText(g, font, line, col.left(), y, TEXT);
-			if (recipe == null && col.contains(mx, my)) recipe = hitText(line, col.left(), y, mx, my);
-			y += DiaryReader.BODY_STEP;
+			drawText(g, font, row.text(), col.left(), y, TEXT);
+			if (recipe == null && col.contains(mx, my)) recipe = hitText(row.text(), col.left(), y, mx, my);
+			y += row.height();
 		}
 		g.disableScissor();
 		if (!layout.spread()) drawScrollbar(g, col, fateScroll, fateHeight());
@@ -789,17 +787,22 @@ public class DiaryScreen extends Screen {
 				: Component.translatable("diary.tears-of-ink.reader.page", page + 1, total);
 		var footer = layout.footer();
 		int textWidth = footer.width() - 2 * AW - 4;
-		if (font.width(label) > textWidth) label = Component.literal((page + 1) + "/" + total);
-		if (font.width(label) > textWidth) label = Component.literal(Integer.toString(page + 1));
-		g.drawString(font, label, (footer.left() + footer.right() - font.width(label)) / 2,
-				footer.top() + 2, NUMBER, false);
+		if (font.width(label) * FOOTER_SCALE > textWidth) label = Component.literal((page + 1) + "/" + total);
+		if (font.width(label) * FOOTER_SCALE > textWidth) label = Component.literal(Integer.toString(page + 1));
+		g.pose().pushPose();
+		g.pose().translate((footer.left() + footer.right() - font.width(label) * FOOTER_SCALE) / 2,
+				footer.top() + 2, 0);
+		g.pose().scale(FOOTER_SCALE, FOOTER_SCALE, 1);
+		g.drawString(font, label, 0, 0, NUMBER, false);
+		g.pose().popPose();
 		for (int direction : new int[]{-1, 1}) {
 			if (!canTurn(direction)) continue;
 			var b = arrowBounds(direction);
 			String name = direction < 0 ? "diary_prev" : "diary_next";
 			boolean hover = b.contains(mx, my);
 			g.blit(TearsOfInk.id("textures/gui/" + name + (hover ? "_hover" : "") + ".png"),
-					b.left(), b.top(), 0, 0, AW, AH, AW, AH);
+					b.left() + (b.width() - AW / 2) / 2, b.top() + 1,
+					AW / 2, AH / 2, 0f, 0f, AW, AH, AW, AH);
 		}
 	}
 

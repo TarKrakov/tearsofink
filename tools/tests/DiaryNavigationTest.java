@@ -19,6 +19,22 @@ public final class DiaryNavigationTest {
         var alternating = DiaryPagination.pages(lines, 100, 120);
         check(alternating.get(0).to() == 10 && alternating.get(1).to() == 22,
                 "right leaf uses its own text height");
+        var semantic = IntStream.range(0, 16)
+                .mapToObj(i -> new DiaryPagination.Row<>(new DiaryPagination.Anchor("paragraph", i), i + 1,
+                        "line", 10, 0, false, i == 6, false, i == 9))
+                .toList();
+        check(DiaryPagination.pages(semantic, 100).getFirst().to() == 7,
+                "sentence ending takes precedence over a split phrase");
+        var linked = IntStream.range(0, 12)
+                .mapToObj(i -> new DiaryPagination.Row<>(new DiaryPagination.Anchor("paragraph", i), i + 1,
+                        "line", 10, 0, false, false, false, i == 5))
+                .toList();
+        check(DiaryPagination.pages(linked, 60).getFirst().to() == 5, "a wrapped recipe moves intact");
+        var checklist = IntStream.range(0, 11)
+                .mapToObj(i -> new DiaryPagination.Row<>(new DiaryPagination.Anchor(i < 6 ? "hint" : "goals", i),
+                        i + 1, "line", 10, 0, false, false, true, false))
+                .toList();
+        check(DiaryPagination.pages(checklist, 100).getFirst().to() == 6, "a short checklist stays together");
         viewportAndScroll();
         longReadingAndLegacyCoverage();
         System.out.println("Diary catalog, navigation and layout checks passed");

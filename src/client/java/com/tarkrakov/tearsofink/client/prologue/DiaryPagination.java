@@ -6,7 +6,12 @@ import java.util.List;
 /** Font-independent pagination and positions. Offsets refer to styled logical text before bidi reordering. */
 final class DiaryPagination {
 	record Anchor(String block, int offset) {}
-	record Row<T>(Anchor start, int end, T text, int height, int gap, boolean heading) {}
+	record Row<T>(Anchor start, int end, T text, int height, int gap, boolean heading, boolean breakAfter,
+				  boolean keepTogether, boolean keepWithNext) {
+		Row(Anchor start, int end, T text, int height, int gap, boolean heading) {
+			this(start, end, text, height, gap, heading, false, false, false);
+		}
+	}
 	record Page(int from, int to) {}
 
 	static <T> List<Page> pages(List<Row<T>> rows, int height) {
@@ -27,28 +32,46 @@ final class DiaryPagination {
 				to++;
 			}
 			if (to < rows.size()) {
-				int boundary = to;
-				while (boundary > from && rows.get(boundary - 1).heading()) boundary--;
-				if (boundary > from && boundary < to) to = boundary;
-				else if (to - from >= 5 && sameBlock(rows, to - 1, to)) {
-					int tail = 1;
-					while (tail < 3 && to + tail < rows.size() && sameBlock(rows, to, to + tail)) tail++;
-					if (tail <= 2 && sameBlock(rows, to - 4, to)) to -= 3 - tail;
-				}
-				// Move one or two stranded opening lines, including any preceding heading.
-				int following = to;
-				while (following > from && to - following < 3 && sameBlock(rows, following - 1, to)) following--;
-				if (to - following <= 2 && following > from) {
-					int heading = following;
-					while (heading > from && rows.get(heading - 1).heading()) heading--;
-					if (heading > from) to = heading;
-				}
+				int nextHeight = pages.size() % 2 == 0 ? rightHeight : leftHeight;
+				to = breakAt(rows, from, to, nextHeight);
 			}
 			pages.add(new Page(from, to));
 			from = to;
 		}
 		if (pages.isEmpty()) pages.add(new Page(0, 0));
 		return List.copyOf(pages);
+	}
+
+	private static int breakAt(List<? extends Row<?>> rows, int from, int limit, int nextHeight) {
+		if (!sameBlock(rows, limit - 1, limit) && !rows.get(limit - 1).heading()) return limit;
+		int start = limit;
+		while (start > from && sameBlock(rows, start - 1, limit)) start--;
+		int end = limit;
+		long blockHeight = 0;
+		while (end < rows.size() && sameBlock(rows, end, limit) && blockHeight <= nextHeight) {
+			var row = rows.get(end++);
+			blockHeight += row.height() + row.gap();
+		}
+		for (int i = start; i < limit; i++) {
+			var row = rows.get(i);
+			blockHeight += row.height() + (i == start ? 0 : row.gap());
+		}
+		int blockStart = start;
+		while (blockStart > from && rows.get(blockStart - 1).heading()) blockStart--;
+		if (blockStart > from && (rows.get(limit).keepTogether() && blockHeight <= nextHeight
+				|| limit - blockStart <= 3)) return blockStart;
+
+		// Prefer a sentence ending (or a whole checklist item) within a few lines of the edge.
+		for (int split = limit; split >= Math.max(from + 2, limit - 4); split--) {
+			if (!rows.get(split - 1).keepWithNext() && rows.get(split - 1).breakAfter() && (split == end || end - split >= 3)
+					&& (split == start || split - start >= 2)) return split;
+		}
+		// Borrow lines from this page for the end of a long paragraph.
+		int tail = end - limit;
+		int split = limit;
+		if (tail > 0 && tail < 3 && limit - Math.max(start, from) >= 5) split -= 3 - tail;
+		while (split > from + 1 && rows.get(split - 1).keepWithNext()) split--;
+		return rows.get(split - 1).keepWithNext() ? limit : split;
 	}
 
 	private static boolean sameBlock(List<? extends Row<?>> rows, int a, int b) {

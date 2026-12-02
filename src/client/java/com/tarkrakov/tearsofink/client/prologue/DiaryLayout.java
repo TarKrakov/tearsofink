@@ -57,12 +57,12 @@ record DiaryLayout(DiaryLayout.Bounds source, float x, float y, float scale, boo
 
 	Bounds column(int side) {
 		var paper = paper(side);
-		return new Bounds(paper.left(), paper.top() + (side == 0 ? 18 : 0), paper.right(), paper.bottom() - (side == 0 && spread ? 0 : 15));
+		return new Bounds(paper.left(), paper.top() + (side == 0 ? 18 : 0), paper.right(), paper.bottom() - (side == 0 && spread ? 0 : 10));
 	}
 
 	Bounds footer() {
 		var paper = paper(spread ? 1 : 0);
-		return paper.atY(paper.bottom() - 13, 12);
+		return paper.atY(paper.bottom() - 9, 8);
 	}
 
 	Bounds indexPaper() { return paper(0); }
