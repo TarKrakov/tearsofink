@@ -114,6 +114,17 @@ jobs:
           ./gradlew assemble
           python3 tools/check_berengar_music.py
           python3 tools/check_orion_music.py
+      # A playable development package is useful even when later gameplay tests fail.
+      # This is not a release or a green CI result; all tests still run unchanged.
+      - name: capture development JAR before gameplay tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: Development-JAR
+          if-no-files-found: error
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+            !build/libs/*-dev.jar
       - name: build
         run: ./gradlew build
       - name: show Thirsty GameTest failure details
