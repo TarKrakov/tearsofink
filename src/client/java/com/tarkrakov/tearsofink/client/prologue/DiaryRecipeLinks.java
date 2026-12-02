@@ -51,7 +51,7 @@ final class DiaryRecipeLinks {
     }
 
     static ResourceLocation hit(Font font, FormattedCharSequence line, int x, int y, double mx, double my) {
-        // Coordinates are the same book-local coordinates used to draw this exact wrapped line.
+        // Coordinates are the same GUI coordinates used to draw this exact wrapped line.
         if (my < y || my >= y + font.lineHeight || mx < x || mx >= x + font.width(line)) return null;
         Style style = font.getSplitter().componentStyleAtWidth(line, (int) (mx - x));
         String mark = style == null ? null : style.getInsertion();

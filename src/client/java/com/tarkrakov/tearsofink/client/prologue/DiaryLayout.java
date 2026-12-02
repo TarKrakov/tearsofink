@@ -1,8 +1,10 @@
 package com.tarkrakov.tearsofink.client.prologue;
 
-/** The book keeps its original art coordinates. Index text and controls use GUI pixels. */
-record DiaryLayout(float left, float top, float scale) {
-	static final int BOOK = 256, LEFT_EXTRA = 22;
+/** Layout in GUI pixels. Widgets, clipping and pointer input share these rectangles. */
+record DiaryLayout(DiaryLayout.Bounds book, boolean horizontalTabs, boolean spread, boolean scroll) {
+	static final int MIN_WIDTH = 160, MIN_HEIGHT = 128;
+	static final int TAB = 24, TAB_STEP = 27, MARGIN = 6;
+	static final int GUTTER = 24, INSET = 18, HEADER = 36, FOOTER = 26;
 
 	record Bounds(int left, int top, int right, int bottom) {
 		int width() { return right - left; }
@@ -17,20 +19,50 @@ record DiaryLayout(float left, float top, float scale) {
 
 	record Index(Bounds search, Bounds clear, Bounds filter, Bounds switchSection, Bounds rows, int footerY) {}
 
-	static DiaryLayout fit(int width, int height) {
-		float scale = Math.min(1f, Math.min(Math.max(1, width - 8) / (float) (BOOK + LEFT_EXTRA),
-				Math.max(1, height - 8) / (float) BOOK));
-		return new DiaryLayout((width - (BOOK + LEFT_EXTRA) * scale) * 0.5f + LEFT_EXTRA * scale,
-				(height - BOOK * scale) * 0.5f, scale);
+	static DiaryLayout fit(int width, int height, boolean reader) {
+		boolean horizontalTabs = height < 8 * TAB_STEP + 2 * MARGIN;
+		int side = horizontalTabs ? 0 : TAB + 3;
+		int above = horizontalTabs ? TAB + 3 : 0;
+		int availableWidth = Math.max(1, width - side - 2 * MARGIN);
+		int availableHeight = Math.max(1, height - above - 2 * MARGIN);
+		int bookHeight = Math.min(availableHeight, 420);
+		boolean scroll = reader && (bookHeight - HEADER - FOOTER < 144
+				|| availableWidth - 2 * INSET < 140);
+		boolean spread = reader && !scroll && availableWidth >= 2 * 180 + GUTTER + 2 * INSET;
+		int bookWidth = Math.min(availableWidth, reader ? (spread ? 480 : 316) : 560);
+		int x = (width - bookWidth - side) / 2 + side;
+		int y = (height - bookHeight - above) / 2 + above;
+		return new DiaryLayout(new Bounds(x, y, x + bookWidth, y + bookHeight), horizontalTabs, spread, scroll);
 	}
 
-	Bounds bounds(int x, int y, int right, int bottom) {
-		return new Bounds(Math.round(left + x * scale), Math.round(top + y * scale),
-				Math.round(left + right * scale), Math.round(top + bottom * scale));
+	Bounds tab(int slot) {
+		if (horizontalTabs) {
+			int step = Math.min(TAB_STEP, book.width() / 8);
+			int size = Math.min(TAB, step);
+			int x = book.left() + (book.width() - 8 * step) / 2 + slot * step;
+			return new Bounds(x, book.top() - size, x + size, book.top());
+		}
+		int y = book.top() + slot * TAB_STEP;
+		return new Bounds(book.left() - TAB, y, book.left(), y + TAB);
 	}
 
-	double localX(double x) { return (x - left) / scale; }
-	double localY(double y) { return (y - top) / scale; }
+	Bounds column(int side) {
+		int inset = Math.min(INSET, book.width() / 8);
+		int left = book.left() + inset, right = book.right() - inset;
+		if (spread) {
+			int mid = (book.left() + book.right()) / 2;
+			if (side == 0) right = mid - GUTTER / 2;
+			else left = mid + GUTTER / 2;
+		}
+		int header = book.height() < 150 ? 31 : HEADER;
+		return new Bounds(left, book.top() + header, right, book.bottom() - FOOTER);
+	}
+
+	Bounds indexPaper() {
+		int inset = Math.min(INSET, book.width() / 8);
+		int top = book.top() + (book.height() < 150 ? 9 : 16);
+		return new Bounds(book.left() + inset, top, book.right() - inset, book.bottom() - 8);
+	}
 
 	static Index index(Bounds paper, int headingHeight, int filterHeight, int switchHeight, int footerHeight, int lineHeight) {
 		int gap = 2, inputHeight = 15;

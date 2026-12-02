@@ -16,7 +16,9 @@ final class DiaryNavigation {
 	}
 
 	private final Map<DiarySection, IndexPosition> indices = new EnumMap<>(DiarySection.class);
-	private final Map<String, Integer> parts = new HashMap<>();
+	private final Map<String, DiaryPagination.Anchor> anchors = new HashMap<>();
+	private final Map<String, DiaryReadCoverage> coverage = new HashMap<>();
+	private Object coverageLanguage;
 	private DiarySection section = DiarySection.CHRONICLES;
 	private Mode mode = Mode.INDEX;
 	private String entry;
@@ -59,17 +61,23 @@ final class DiaryNavigation {
 		if (mode == Mode.ENTRY && !catalog.contains(entry)) backToIndex();
 	}
 
-	int part() {
-		return switch (mode) {
-			case FATE -> fatePart;
-			case ENTRY -> parts.getOrDefault(entry, 0);
-			case INDEX -> 0;
-		};
+	DiaryPagination.Anchor anchor() {
+		return anchors.getOrDefault(entry, new DiaryPagination.Anchor("@title", 0));
 	}
 
-	void setPart(int part, int count) {
-		int clamped = Math.clamp(part, 0, Math.max(0, count - 1));
-		if (mode == Mode.FATE) fatePart = clamped;
-		else if (mode == Mode.ENTRY) parts.put(entry, clamped);
+	void setAnchor(DiaryPagination.Anchor anchor) { anchors.put(entry, anchor); }
+
+	DiaryReadCoverage coverage(Object language) {
+		if (language != coverageLanguage) {
+			coverage.clear();
+			coverageLanguage = language;
+		}
+		return coverage.computeIfAbsent(entry, ignored -> new DiaryReadCoverage());
+	}
+
+	int fatePart() { return fatePart; }
+
+	void setFatePart(int part, int count) {
+		fatePart = Math.clamp(part, 0, Math.max(0, count - 1));
 	}
 }

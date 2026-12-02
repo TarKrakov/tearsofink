@@ -14,6 +14,7 @@ public final class DiaryNavigationTest {
         searchAndNewFilter();
         connectionNavigation();
         viewportAndScroll();
+        longReadingAndLegacyCoverage();
         System.out.println("Diary catalog, navigation and layout checks passed");
     }
 
@@ -96,27 +97,26 @@ public final class DiaryNavigationTest {
         index.onlyNew = true;
         index.scroll = 70;
         resume.open("ink_anvil");
-        resume.setPart(2, 5);
+        var anchor = new DiaryPagination.Anchor("2", 347);
+        resume.setAnchor(anchor);
         resume.onOpen(false);
-        check(resume.mode() == DiaryNavigation.Mode.ENTRY && resume.part() == 2, "book reopens at the reader");
+        check(resume.mode() == DiaryNavigation.Mode.ENTRY && resume.anchor().equals(anchor), "book reopens at the reader");
         resume.validate(new DiaryCatalog(List.of("ink_anvil", "intro"), key -> key));
-        check(resume.mode() == DiaryNavigation.Mode.ENTRY && resume.part() == 2, "snapshot preserves reader");
-        resume.setPart(resume.part(), 2);
-        check(resume.part() == 1, "part clamped after repagination");
+        check(resume.mode() == DiaryNavigation.Mode.ENTRY && resume.anchor().equals(anchor), "snapshot preserves reader");
         resume.backToIndex();
         check(resume.index() == index && index.query.equals("anvil") && index.onlyNew && index.scroll == 70,
                 "index restored");
         resume.open("draft_armor");
-        check(resume.part() == 0, "independent entry parts");
+        check(resume.anchor().offset() == 0, "independent entry anchors");
         resume.open("ink_anvil");
-        check(resume.part() == 1, "part restored on reentry");
+        check(resume.anchor().equals(anchor), "anchor restored on reentry");
         resume.validate(new DiaryCatalog(List.of("intro"), key -> key));
         check(resume.mode() == DiaryNavigation.Mode.INDEX && resume.index() == index, "lost entry returns to its index");
         resume.onOpen(true);
         check(resume.mode() == DiaryNavigation.Mode.FATE, "first reopening after arrival");
-        resume.setPart(4, 6);
-        resume.setPart(resume.part(), 2);
-        check(resume.part() == 1, "Fate update clamps own part");
+        resume.setFatePart(4, 6);
+        resume.setFatePart(resume.fatePart(), 2);
+        check(resume.fatePart() == 1, "Fate update clamps own part");
         resume.backToIndex();
         check(resume.index() == index, "contents remembers index from Fate");
         resume.onOpen(true);
@@ -132,11 +132,22 @@ public final class DiaryNavigationTest {
             int maximum = Math.max(1, Math.min(screen[0] / 320, screen[1] / 240));
             for (int scale = 1; scale <= maximum; scale++) {
                 int width = Math.ceilDiv(screen[0], scale), height = Math.ceilDiv(screen[1], scale);
-                var book = DiaryLayout.fit(width, height);
-                var art = book.bounds(-DiaryLayout.LEFT_EXTRA, 0, DiaryLayout.BOOK, DiaryLayout.BOOK);
+                var book = DiaryLayout.fit(width, height, true);
+                var art = book.book();
                 check(art.left() >= 0 && art.top() >= 0 && art.right() <= width && art.bottom() <= height,
                         "book fits GUI");
-                var paper = book.bounds(64, 23, 194, 237);
+                for (int slot = 0; slot < 8; slot++) {
+                    var tab = book.tab(slot);
+                    check(tab.width() > 0 && tab.height() > 0 && tab.left() >= 0 && tab.top() >= 0
+                            && tab.right() <= width && tab.bottom() <= height, "all tabs fit");
+                }
+                var first = book.column(0);
+                check(first.top() > art.top() + 27 && first.bottom() < art.bottom() - 19, "reader controls clear");
+                if (book.spread()) {
+                    var right = book.column(1);
+                    check(first.width() >= 180 && right.width() >= 180 && first.right() < right.left(), "spread gutter");
+                }
+                var paper = DiaryLayout.fit(width, height, false).indexPaper();
                 var index = DiaryLayout.index(paper, 11, 24, 14, 33, 11);
                 var rows = index.rows();
                 check(index.search().width() > 0 && index.clear().left() > index.search().right(), "search and clear fit");
@@ -153,6 +164,51 @@ public final class DiaryNavigationTest {
                 check(DiaryLayout.clampScroll(-1, 3000, rows.height()) == 0, "clamp top");
             }
         }
+    }
+
+    private static void longReadingAndLegacyCoverage() {
+        for (String phrase : List.of("A lamp burns beside the northern window. ",
+                "Лампа горит рядом с северным окном. ")) {
+            String block = phrase.repeat(80);
+            var rows = new ArrayList<DiaryPagination.Row<String>>();
+            rows.add(new DiaryPagination.Row<>(new DiaryPagination.Anchor("@title", 0), 0, "", 13, 0, true));
+            rows.add(new DiaryPagination.Row<>(new DiaryPagination.Anchor("blank", 0), 0, "", 12, 6, false));
+            // 2,400–2,800 words overall, across five stable blocks and a blank paragraph.
+            for (int paragraph = 0; paragraph < 5; paragraph++) {
+                for (int from = 0; from < block.length(); from += 24) {
+                    int to = Math.min(from + 24, block.length());
+                    rows.add(new DiaryPagination.Row<>(new DiaryPagination.Anchor("p" + paragraph, from),
+                            to, block.substring(from, to), 12, from == 0 ? 6 : 0, false));
+                }
+            }
+            for (int height : List.of(1, 84, 220, 360)) {
+                var pages = DiaryPagination.pages(rows, height);
+                int next = 0;
+                for (var page : pages) {
+                    check(page.from() == next && page.to() > next, "pagination covers logical ranges exactly once");
+                    next = page.to();
+                }
+                check(next == rows.size(), "last source range is present");
+                if (height == 84) check(pages.size() > 64, "physical pages can exceed the server limit");
+                int row = DiaryPagination.locate(rows, new DiaryPagination.Anchor("p2", 753));
+                check(rows.get(row).start().offset() == 744, "semantic anchor after wrapping");
+                check(rows.get(DiaryPagination.locate(rows, new DiaryPagination.Anchor("p2", Integer.MAX_VALUE)))
+                        .start().block().equals("p2"), "shorter translation clamps inside block");
+                int first = DiaryPagination.firstPage(DiaryPagination.pageAt(pages, row), 2);
+                check(first % 2 == 0 && pages.get(first).from() <= row, "anchor visible on its spread");
+            }
+        }
+        check(DiaryPagination.pages(List.of(), 200).size() == 1, "empty reader");
+        check(DiaryPagination.lastPage(2, 2, 3) == 2, "odd last leaf stands alone");
+        check(DiaryPagination.lastPage(2, 2, 4) == 3, "even last spread contains both leaves");
+        var part = new DiaryReadCoverage.Part(DiaryReadCoverage.glyphs("Title", 0, 5),
+                DiaryReadCoverage.glyphs("first second", 0, 12));
+        var coverage = new DiaryReadCoverage();
+        coverage.see(false, 0, 5);
+        check(!coverage.covers(part), "first visible range does not mark the legacy part");
+        coverage.see(true, 0, 5);
+        coverage.see(false, 6, 12);
+        check(coverage.covers(part), "ranges from distinct visible leaves cover one legacy part");
     }
 
     private static void check(boolean condition, String description) {
