@@ -12,6 +12,7 @@ import com.tarkrakov.tearsofink.world.RoadTerrain;
 import com.tarkrakov.tearsofink.world.TempleNetwork;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -26,6 +27,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -45,6 +47,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAccumulator;
+import java.util.concurrent.atomic.LongAdder;
 
 import static com.tarkrakov.tearsofink.world.blackwood.BlackwoodTemplates.Kind;
 
@@ -61,16 +65,27 @@ public final class BlackwoodWall {
         final BlackwoodTemplates templates;
         final String disabled;
         final Map<Long, BlockPos> conflicts = new ConcurrentHashMap<>();
+        final LongAdder decorated = new LongAdder();
+        final LongAdder placementNanos = new LongAdder();
+        final LongAccumulator maxNanos = new LongAccumulator(Long::max, 0);
+        final int coreCoverage;
+        BlockPos openingGrate;
 
-        World(ServerLevel level, BlackwoodPlan plan, BlackwoodTemplates templates, String disabled) {
+        World(ServerLevel level, BlackwoodPlan plan, BlackwoodTemplates templates, String disabled, int coreCoverage) {
             this.level = level;
             this.plan = plan;
             this.templates = templates;
             this.disabled = disabled;
+            this.coreCoverage = coreCoverage;
         }
     }
 
     public static void init() {
+        BlackwoodTrees.init();
+        BlackwoodView.init();
+        BlackwoodEncounter.init();
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, entity) ->
+                !(level instanceof ServerLevel server) || !protectedAt(server, pos));
         ServerWorldEvents.LOAD.register((server, level) -> {
             if (ModDimensions.isLands(level)) active = load(level);
         });
@@ -80,6 +95,7 @@ public final class BlackwoodWall {
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(Commands.literal("tearsofink")
                 .then(Commands.literal("blackwood").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("status").executes(c -> status(c.getSource())))
+                        .then(Commands.literal("abort").executes(c -> abort(c.getSource())))
                         .then(Commands.literal("gate").then(Commands.argument("number", IntegerArgumentType.integer(1, 5))
                                 .executes(c -> teleport(c.getSource(), IntegerArgumentType.getInteger(c, "number"), true))))
                         .then(Commands.literal("corner").then(Commands.argument("number", IntegerArgumentType.integer(1, 4))
@@ -135,6 +151,65 @@ public final class BlackwoodWall {
         return false;
     }
 
+    static void observeChunk(World world, ChunkAccess chunk) {
+        Integer version = chunk.getAttached(DECORATED);
+        if (version != null && version == -BlackwoodPlan.VERSION) {
+            world.conflicts.putIfAbsent(chunk.getPos().toLong(), chunk.getPos().getMiddleBlockPosition(0));
+        }
+    }
+
+    static boolean ready(World world, BlackwoodPlan.Gate gate) {
+        for (BlockPos at : List.of(gate.launch(), gate.landing(), gate.front())) {
+            if (!ModDimensions.chunksReady(world.level, at, 2)) return false;
+            var chunk = world.level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
+            if (!Integer.valueOf(BlackwoodPlan.VERSION).equals(chunk.getAttached(DECORATED))) return false;
+            if (!world.level.getBlockState(at.below()).isSolid() || !world.level.getBlockState(at).isAir()) return false;
+        }
+        return true;
+    }
+
+    public static boolean allowsWrite(ServerLevel level, BlockPos at, BlockState replacement) {
+        var world = world(level);
+        if (world == null || at.equals(world.openingGrate) || !protectedAt(level, at)) return true;
+        return level.getBlockState(at).is(replacement.getBlock());
+    }
+
+    public static boolean protectedAt(ServerLevel level, BlockPos at) {
+        var world = world(level);
+        if (world == null) return false;
+        long key = ChunkPos.asLong(at.getX() >> 4, at.getZ() >> 4);
+        if (world.plan.pieces(key).isEmpty()) return false;
+        var chunk = level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
+        if (chunk == null || chunk.getAttached(DECORATED) == null) return false;
+        BlockState observed = chunk.getBlockState(at);
+        for (var piece : world.plan.pieces(key)) {
+            var local = piece.local(at.getX(), at.getZ());
+            int y = at.getY() - piece.origin().getY();
+            if (y < 0 && !observed.is(ModBlocks.BIG_WALL_DOP)) continue;
+            var column = piece.column(world.templates, local);
+            if (y < 0 && column != null && column.bottom() == 0) return true;
+            if (y == -1 && piece.kind() == Kind.GATE && Math.abs(local.getX() - 40) <= 8
+                    && local.getZ() >= 0 && local.getZ() <= 22) return true;
+            if (y == 29 && bridge(piece, local) && observed.is(ModBlocks.BIG_WALL_DOP)) return true;
+            if (y >= 0 && y <= 29 && ladder(piece, local) && observed.is(Blocks.LADDER)) return true;
+            if (column != null) for (var cell : column.cells()) {
+                if (y == cell.y() && observed.is(cell.state(piece.rotation()).getBlock())) return true;
+            }
+        }
+        return false;
+    }
+
+    static void openGrate(ServerLevel level, BlockPos at) {
+        var world = world(level);
+        if (world == null || !level.getBlockState(at).is(ModBlocks.BIG_WALL_RESHETKA)) return;
+        world.openingGrate = at;
+        try {
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        } finally {
+            world.openingGrate = null;
+        }
+    }
+
     private static World load(ServerLevel level) {
         var server = level.getServer();
         Path root = server.getWorldPath(LevelResource.ROOT);
@@ -174,10 +249,10 @@ public final class BlackwoodWall {
             if (!disabled.isEmpty()) TearsOfInk.LOGGER.warn("Blackwood wall disabled: {}", disabled);
             else TearsOfInk.LOGGER.info("Blackwood wall v{} center {},{} half {} gates {}", BlackwoodPlan.VERSION,
                     plan.centerX(), plan.centerZ(), plan.half(), plan.gates().stream().map(BlackwoodPlan.Gate::front).toList());
-            return new World(level, plan, templates, disabled);
+            return new World(level, plan, templates, disabled, plan.sampledCoverage(layout));
         } catch (IOException | RuntimeException error) {
             TearsOfInk.LOGGER.error("Could not prepare Blackwood wall", error);
-            return new World(level, null, null, error.toString());
+            return new World(level, null, null, error.toString(), 0);
         }
     }
 
@@ -213,14 +288,20 @@ public final class BlackwoodWall {
         var pieces = world.plan.pieces(cp.toLong());
         var gates = world.plan.approaches(cp.toLong());
         if (pieces.isEmpty() && gates.isEmpty()) return;
+        long start = System.nanoTime();
         for (int x = cp.getMinBlockX(); x <= cp.getMaxBlockX(); x++) {
             for (int z = cp.getMinBlockZ(); z <= cp.getMaxBlockZ(); z++) {
                 var pos = new BlockPos.MutableBlockPos(x, 0, z);
                 int natural = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x & 15, z & 15);
                 int floor = Integer.MIN_VALUE;
+                BlockState decor = null;
                 for (var gate : gates) {
                     var local = gate.piece().local(x, z);
-                    floor = Math.max(floor, gate.floor(local.getX(), local.getZ(), natural));
+                    int next = gate.floor(local.getX(), local.getZ(), natural);
+                    if (next <= floor) continue;
+                    floor = next;
+                    var style = BlackwoodArenaDecor.at(local);
+                    decor = style == null ? null : style.rotate(gate.piece().rotation());
                 }
                 for (var piece : pieces) {
                     var local = piece.local(x, z);
@@ -232,11 +313,21 @@ public final class BlackwoodWall {
                     floor = Integer.MIN_VALUE;
                     break;
                 }
-                if (floor != Integer.MIN_VALUE) placeFloor(world, chunk, pos, floor, false);
+                if (floor != Integer.MIN_VALUE && placeFloor(world, chunk, pos, floor, false) && decor != null) {
+                    var at = pos.setY(floor + 1).immutable();
+                    if (chunk.getBlockState(at).isAir() && decor.getBlock() instanceof net.minecraft.world.level.block.EntityBlock block) {
+                        chunk.setBlockState(at, decor, false);
+                        chunk.setBlockEntity(block.newBlockEntity(at, decor));
+                    }
+                }
             }
         }
         chunk.setAttached(DECORATED, world.conflicts.containsKey(cp.toLong()) ? -BlackwoodPlan.VERSION : BlackwoodPlan.VERSION);
         chunk.setUnsaved(true);
+        long elapsed = System.nanoTime() - start;
+        world.placementNanos.add(elapsed);
+        world.maxNanos.accumulate(elapsed);
+        world.decorated.increment();
     }
 
     private static boolean bridge(BlackwoodPlan.Piece piece, BlockPos local) {
@@ -293,12 +384,12 @@ public final class BlackwoodWall {
         }
     }
 
-    private static void placeFloor(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos, int y, boolean underWall) {
+    private static boolean placeFloor(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos, int y, boolean underWall) {
         int ceiling = Math.max(top(chunk, pos), y + 4);
         for (int at = y; at <= ceiling; at++) {
             if (!editable(chunk.getBlockState(pos.setY(at)))) {
                 conflict(world, chunk, pos);
-                return;
+                return false;
             }
         }
         fill(chunk, pos, y - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState());
@@ -306,6 +397,7 @@ public final class BlackwoodWall {
         for (int at = y + 1; at <= ceiling; at++) {
             if (!chunk.getBlockState(pos.setY(at)).isAir()) chunk.setBlockState(pos, Blocks.AIR.defaultBlockState(), false);
         }
+        return true;
     }
 
     private static int top(ChunkAccess chunk, BlockPos pos) {
@@ -316,7 +408,7 @@ public final class BlackwoodWall {
         int solid = 0;
         for (int y = from; y >= chunk.getMinBuildHeight(); y--) {
             var state = chunk.getBlockState(pos.setY(y));
-            if (ground(state) || !editable(state)) {
+            if (ground(state) && !(state.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) || !editable(state)) {
                 if (++solid == 3 || !editable(state)) break;
             } else {
                 solid = 0;
@@ -337,7 +429,7 @@ public final class BlackwoodWall {
     }
 
     private static boolean editable(BlockState state) {
-        return state.isAir() || state.canBeReplaced() && !state.hasBlockEntity() || !state.getFluidState().isEmpty() && !state.hasBlockEntity()
+        return state.isAir() || state.canBeReplaced() && !state.hasBlockEntity() || state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock
                 || state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES) || state.is(Blocks.VINE)
                 || ground(state) || state.is(ModBlocks.PALE_PLANKS) || state.is(ModBlocks.PALE_FENCE) || state.is(ModBlocks.PALE_STAIRS)
                 || state.is(ModBlocks.TEARBLOOM) || state.is(Blocks.GLOW_LICHEN) || state.is(ModBlocks.BOGLEAF) || state.is(ModBlocks.BLOODROOT)
@@ -364,6 +456,11 @@ public final class BlackwoodWall {
                 + "," + plan.centerZ() + " half " + plan.half() + " with " + plan.pieces().size() + " modules, " + world.conflicts.size() + " conflicts";
         source.sendSuccess(() -> Component.literal("Blackwood wall: " + description), false);
         if (plan != null) {
+            long generated = world.decorated.sum();
+            long averageMicros = generated == 0 ? 0 : world.placementNanos.sum() / generated / 1_000;
+            source.sendSuccess(() -> Component.literal("Core sample inside=" + world.coreCoverage + "% chunks this run=" + generated
+                    + " placement avg=" + averageMicros + "us max=" + world.maxNanos.get() / 1_000 + "us"), false);
+            if (world.disabled.isEmpty()) source.sendSuccess(() -> Component.literal("Berengar: " + BlackwoodEncounter.of(world.level).status(world.level)), false);
             for (int i = 0; i < plan.corners().size(); i++) {
                 var corner = plan.corners().get(i);
                 int number = i + 1;
@@ -382,7 +479,8 @@ public final class BlackwoodWall {
         if (world == null) return 0;
         var piece = gate ? world.plan.gates().get(number - 1).piece() : world.plan.pieces().stream()
                 .filter(p -> p.kind() == Kind.CORNER).toList().get(number - 1);
-        int checked = 0, missing = 0, skipped = 0, grates = 0, lanterns = 0;
+        boolean open = gate && BlackwoodEncounter.opened(level);
+        int checked = 0, missing = 0, skipped = 0, grates = 0, lanterns = 0, connections = 0;
         BlockPos first = null;
         for (int x = 0; x < piece.width(); x++) for (int z = 0; z < piece.kind().depth; z++) {
             var column = world.templates.at(piece.kind(), x, z);
@@ -396,24 +494,37 @@ public final class BlackwoodWall {
                 checked++;
                 if (cell.closingGrate() && observed.is(ModBlocks.BIG_WALL_RESHETKA)) grates++;
                 if (cell.entity() != null && chunk.getBlockEntity(pos) != null) lanterns++;
-                if (observed != cell.state(piece.rotation()) || cell.entity() != null && chunk.getBlockEntity(pos) == null) {
+                var expected = open && cell.closingGrate() ? Blocks.AIR.defaultBlockState() : cell.state(piece.rotation());
+                if (observed != expected && observed.is(ModBlocks.BIG_WALL_RESHETKA) && expected.is(ModBlocks.BIG_WALL_RESHETKA)
+                        && observed.getFluidState() == expected.getFluidState()) {
+                    // Vanilla joins a decorative grate to its new neighbor across a module seam.
+                    connections++;
+                } else if (observed != expected || cell.entity() != null && chunk.getBlockEntity(pos) == null) {
                     missing++;
                     if (first == null) first = pos;
                 }
             }
         }
         var message = Component.literal("Blackwood geometry " + (gate ? "gate " : "corner ") + number + " checked=" + checked
-                + " differences=" + missing + " unloaded=" + skipped + " grates=" + grates + " lanterns=" + lanterns
+                + " differences=" + missing + " unloaded=" + skipped + " grates=" + grates + " lanterns=" + lanterns + " connections=" + connections
                 + (first == null ? "" : " first=" + first.toShortString()));
         source.sendSuccess(() -> message, false);
         return missing == 0 && skipped == 0 ? 1 : 0;
+    }
+
+    private static int abort(CommandSourceStack source) {
+        var level = ModDimensions.lands(source.getServer());
+        if (level == null || !BlackwoodEncounter.of(level).abort(level)) return 0;
+        source.sendSuccess(() -> Component.literal("Blackwood encounter cancelled"), false);
+        return 1;
     }
 
     private static int teleport(CommandSourceStack source, int number, boolean gate) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         var level = ModDimensions.lands(source.getServer());
         var plan = level == null ? null : plan(level);
         if (plan == null) return 0;
-        var pos = gate ? plan.gates().get(number - 1).front() : plan.corners().get(number - 1).above(45);
+        var site = gate ? plan.gates().get(number - 1) : null;
+        var pos = gate ? site.front().relative(site.outward(), 20) : plan.corners().get(number - 1).above(45);
         var player = source.getPlayerOrException();
         player.teleportTo(level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, player.getYRot(), player.getXRot());
         return 1;

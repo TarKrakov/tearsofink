@@ -29,6 +29,9 @@
       "type": "minecraft:in_square"
     },
     {
+      "type": "tears-of-ink:blackwood_canopy"
+    },
+    {
       "type": "tears-of-ink:away_from_road",
       "margin": 4
     },

@@ -11,10 +11,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.UUID;
 
 /** Server-authoritative, transient score state for the actual surviving participants only. */
@@ -48,11 +48,12 @@ public final class BerengarMusic {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> SENT.clear());
     }
 
-    static void sync(MinecraftServer server, UUID fight, Stage stage, List<ServerPlayer> fighters) {
-        Set<UUID> participating = new HashSet<>();
-        if (fight != null && stage != Stage.OFF) {
-            for (ServerPlayer player : fighters) participating.add(player.getUUID());
-        }
+    public record Score(UUID fight, Stage stage, List<ServerPlayer> fighters) {}
+
+    static void sync(MinecraftServer server, Score sanctuary, Score blackwood) {
+        Map<UUID, Sync> participating = new HashMap<>();
+        put(participating, sanctuary);
+        put(participating, blackwood);
         boolean heartbeat = server.getTickCount() % 20 == 0;
         Set<UUID> connected = new HashSet<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -63,8 +64,8 @@ public final class BerengarMusic {
                 continue;
             }
             Sync previous = SENT.get(id);
-            if (participating.contains(id)) {
-                Sync next = new Sync(fight, stage);
+            Sync next = participating.get(id);
+            if (next != null) {
                 if (!next.equals(previous) || heartbeat) {
                     ServerPlayNetworking.send(player, next);
                     SENT.put(id, next);
@@ -75,5 +76,11 @@ public final class BerengarMusic {
             }
         }
         SENT.keySet().retainAll(connected);
+    }
+
+    private static void put(Map<UUID, Sync> participants, Score score) {
+        if (score == null || score.stage == Stage.OFF) return;
+        var sync = new Sync(score.fight, score.stage);
+        for (var player : score.fighters) participants.put(player.getUUID(), sync);
     }
 }

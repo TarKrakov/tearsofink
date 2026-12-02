@@ -43,6 +43,31 @@ public final class PantheonAltar {
     private static final AttachmentType<ResourceLocation> RELIC_ID = AttachmentRegistry.<ResourceLocation>builder()
             .persistent(ResourceLocation.CODEC).buildAndRegister(TearsOfInk.id("pantheon_altar_relic"));
 
+    private static final AttachmentType<Boolean> BLACKWOOD_RELIC = AttachmentRegistry.<Boolean>builder()
+            .persistent(com.mojang.serialization.Codec.BOOL).buildAndRegister(TearsOfInk.id("blackwood_relic_delivered"));
+
+    /** The receipt and item live in the same chunk save. A full or unloaded chest leaves delivery pending. */
+    public static boolean deliverBlackwoodRelic(MinecraftServer server) {
+        ServerLevel level = server.getLevel(PantheonTemple.DIMENSION);
+        if (level == null) return false;
+        var chunk = level.getChunkSource().getChunkNow(CHEST_A.getX() >> 4, CHEST_A.getZ() >> 4);
+        if (chunk == null) return false;
+        if (Boolean.TRUE.equals(chunk.getAttached(BLACKWOOD_RELIC))) return true;
+        if (!PantheonTemple.ready(level)) return false;
+        for (var pos : new BlockPos[]{CHEST_A, CHEST_B}) {
+            if (!(chunk.getBlockEntity(pos) instanceof ChestBlockEntity chest)) continue;
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+                if (!chest.getItem(slot).isEmpty()) continue;
+                chest.setItem(slot, new ItemStack(com.tarkrakov.tearsofink.item.ModItems.BERENGAR_TEST_RELIC));
+                chunk.setAttached(BLACKWOOD_RELIC, true);
+                chunk.setUnsaved(true);
+                level.getChunkSource().save(true);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static final MenuType<PantheonAltarMenu> MENU = Registry.register(BuiltInRegistries.MENU,
             TearsOfInk.id("pantheon_altar"), new MenuType<>(PantheonAltarMenu::new, FeatureFlags.VANILLA_SET));
 

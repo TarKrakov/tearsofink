@@ -8,4 +8,5 @@ public interface BerengarEncounter {
     List<ServerPlayer> opponents();
     boolean allows(Vec3 destination);
     Vec3 entranceLanding();
+    default boolean elevatedEntrance() { return false; }
 }

@@ -141,6 +141,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         }
     }
 
+    public boolean introducing() { return intro; }
+
     @Override public boolean hurt(DamageSource source, float amount) {
         if (!fighting || intro || pendingPhase || pendingLethal || clip.equals("empower")
                 || encounter == null || !(source.getEntity() instanceof ServerPlayer player)
@@ -917,6 +919,10 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         Vec3 distance = horizontal(wanted.subtract(origin));
         double length = Math.min(LEAP_REACH, distance.length());
         Vec3 endpoint = origin.add(distance.normalize().scale(length));
+        if (intro && encounter.elevatedEntrance()) {
+            if (distance.length() > LEAP_REACH) return false;
+            endpoint = wanted;
+        }
         int ticks = intro ? Mth.clamp((int)(13 + length * .74), 14, 25) : flightTicks(length);
         if ((length < 1.8 && combo != Move.DOMINATION) || !encounter.allows(endpoint)
                 || !supported(getBoundingBox().move(endpoint.subtract(origin)))) return false;
@@ -935,7 +941,12 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private Vec3 jumpPosition(Vec3 from, Vec3 to, double progress) {
-        return intro ? BerengarCombat.arc(from, to, progress) : BerengarCombat.combatArc(from, to, progress);
+        if (!intro) return BerengarCombat.combatArc(from, to, progress);
+        if (!encounter.elevatedEntrance()) return BerengarCombat.arc(from, to, progress);
+        // Clear the edge with the entire collision box before starting the descent.
+        double y = from.y + Math.sin(Math.PI * progress) * 2 + (to.y - from.y) * progress * progress * progress;
+        Vec3 horizontal = from.lerp(to, progress);
+        return new Vec3(horizontal.x, y, horizontal.z);
     }
 
     private void fly() {

@@ -68,9 +68,11 @@ public class RuinStructure extends Structure {
 		if (y == Integer.MIN_VALUE) return Optional.empty();
 		if (!temple && BlackwoodWall.reserves(layout, site.x(), site.z(), site.half() + 8)) {
 			// These starts have not been generated. Keep the original NBT, rotation and spawn seed.
-			for (int distance : new int[]{24, 40, 56, 72}) {
-				for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
-					int x = site.x() + distance * direction.getStepX(), z = site.z() + distance * direction.getStepZ();
+			for (int distance : new int[]{24, 40, 56, 72, 88, 104}) {
+				for (int[] offset : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) {
+					int x = site.x() + distance * offset[0], z = site.z() + distance * offset[1];
+					int refs = Math.max(Math.abs(x - context.chunkPos().getMiddleBlockX()), Math.abs(z - context.chunkPos().getMiddleBlockZ()));
+					if (refs + site.half() > 7 * 16) continue;
 					if (BlackwoodWall.reserves(layout, x, z, site.half() + 8) || !Ruins.clear(layout, x, z, site.half())
 							|| layout.pick(x, z, null) != layout.pick(site.x(), site.z(), null)
 							|| layout.templeNetwork() != null && layout.templeNetwork().overlapsPath(x, z, site.half() + 12)) continue;

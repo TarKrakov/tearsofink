@@ -74,6 +74,7 @@ public class TearsOfInkClient implements ClientModInitializer {
 		particles.register(ModParticles.INK_DRIP_FALL, s -> new DripParticle.Provider(s, DripParticle.Phase.FALL, ModParticles.INK_DRIP_LAND));
 		particles.register(ModParticles.INK_DRIP_LAND, s -> new DripParticle.Provider(s, DripParticle.Phase.LAND, null));
 		ClientTickEvents.END_CLIENT_TICK.register(FogBankSpawner::tick);
+		com.tarkrakov.tearsofink.client.fog.BlackwoodClarity.init();
         ClientTickEvents.END_CLIENT_TICK.register(BattlefieldMemoryMotes::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(com.tarkrakov.tearsofink.client.fog.FogWallSpawner::tick);
 		ParticleFactoryRegistry.getInstance().register(ModParticles.FLAME_DANCE, FlameDanceParticle.Provider::new);

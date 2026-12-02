@@ -246,6 +246,11 @@ public final class PantheonCombat {
     }
 
     private static void syncBerengarMusic(MinecraftServer server) {
+        BerengarMusic.sync(server, sanctuaryBerengarScore(server),
+                com.tarkrakov.tearsofink.world.blackwood.BlackwoodEncounter.score(server));
+    }
+
+    private static BerengarMusic.Score sanctuaryBerengarScore(MinecraftServer server) {
         ServerLevel level = server.getLevel(PantheonTemple.DIMENSION);
         if (level != null && session != null && recoveryError == null && !reconciling
                 && (session.phase == Phase.FIGHT || session.phase == Phase.FINALE)
@@ -256,13 +261,12 @@ public final class PantheonCombat {
                         .filter(player -> session.members.contains(player.getUUID())
                                 && !session.eliminated.contains(player.getUUID())
                                 && eligible(player) && inside(player)).toList();
-                BerengarMusic.sync(server, session.id, BerengarMusic.Stage.FINALE, witnesses);
+                return new BerengarMusic.Score(session.id, BerengarMusic.Stage.FINALE, witnesses);
             } else {
-                BerengarMusic.sync(server, session.id, berengar.musicStage(), opponents(berengar));
+                return new BerengarMusic.Score(session.id, berengar.musicStage(), opponents(berengar));
             }
-        } else {
-            BerengarMusic.sync(server, null, BerengarMusic.Stage.OFF, List.of());
         }
+        return null;
     }
 
     private static void open(ServerLevel level) {

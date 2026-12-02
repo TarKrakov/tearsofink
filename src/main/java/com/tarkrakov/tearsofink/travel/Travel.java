@@ -425,7 +425,8 @@ public final class Travel {
 		ServerLevel lands = p.serverLevel();
 		LandsTravel t = get(p);
 		boolean lostBed = false;
-		if (t.respawn().isPresent()) {
+		if (t.respawn().filter(pos -> com.tarkrakov.tearsofink.world.blackwood.BlackwoodAccess
+				.allowed(p, lands, pos.getX() + 0.5, pos.getZ() + 0.5)).isPresent()) {
 			BlockPos pos = t.respawn().get();
 			if (!load && !ModDimensions.chunksReady(lands, pos, 3)) return null;
 			BlockState s = lands.getBlockState(pos);
