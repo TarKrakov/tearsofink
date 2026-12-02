@@ -23,12 +23,12 @@ active = (
     "WAVE_GREATSWORD", "CLEAVE_GREATSWORD", "ROARING_AXE", "RAPID_KNIFE",
     "BLOOD_TALVAR", "BLOOD_DUSSAK",
     "PALE_MISERICORDE", "PALE_LONGSWORD", "PALE_LINEAR_GREATSWORD",
-    "BLOOD_KATAR", "BLOOD_PATA", "BLOOD_CURVED_GREATSWORD",
-    "INK_SEAX", "INK_FALCHION", "INK_KRIEGSMESSER"
+    "BLOOD_KATAR", "BLOOD_PATA", "BLOOD_CURVED_GREATSWORD"
 )
 for x in retired:
     assert f"output.accept(ModItems.{x})" not in tab, x
-    assert f"new ItemStack(ModItems.{x})" in jei, x
+    if x not in ("INK_SWORD", "INK_GREATSWORD"):
+        assert f"new ItemStack(ModItems.{x})" in jei, x
     assert f"item == ModItems.{x}" in legacy, x
     assert x in items, "Legacy registry ID removed: " + x
 
@@ -58,7 +58,16 @@ for x in ("forge_spire_shadow_scimitar", "forge_spire_torturer_greatsword",
           "forge_blood_talvar", "forge_blood_dussak",
           "pale_misericorde", "pale_longsword", "pale_linear_greatsword",
           "blood_katar", "blood_pata", "blood_curved_greatsword",
-          "ink_seax", "ink_falchion", "ink_kriegsmesser"):
+          ):
     json.loads((recipes / (x + ".json")).read_text())
 
+# The ordinary Ink line is reserved, not deleted or migrated into hunter gear.
+reserve = (JAVA / "item/RetiredEquipment.java").read_text()
+assert "RetiredEquipment.contains(item)" in jei
+assert "RetiredEquipment.contains(item)" in tab
+for x in ("INK_SWORD", "INK_GREATSWORD", "INK_SEAX", "INK_FALCHION", "INK_KRIEGSMESSER"):
+    assert f'"{x.lower()}"' in reserve, x
+    assert f"output.accept(ModItems.{x})" not in tab, x
+    assert x in items, "Reserved registry ID removed: " + x
+    assert not (recipes / (x.lower() + ".json")).exists(), x
 print("D-107 hunter equipment, old contracts, creative/JEI, and recipes: OK")
