@@ -1517,5 +1517,11 @@
   "equipment.tears-of-ink.armor.hunter.ink": "Successful weapon attack: +%s Ink",
   "equipment.tears-of-ink.armor.hunter.conditions": "Active in the Ink Lands. Does not stack with other sets.",
   "equipment.tears-of-ink.armor.hunter.blood_detail": "Healing is affected by Soul strength.",
-  "equipment.tears-of-ink.armor.hunter.ink_detail": "At most one reward per tick; one per volley. Bleeding does not count as an attack."
+  "equipment.tears-of-ink.armor.hunter.ink_detail": "At most one reward per tick; one per volley. Bleeding does not count as an attack.",
+  "item.tears-of-ink.victory_prize": "Victor's Prize",
+  "item.tears-of-ink.victory_prize.orion_trial": "Orion, the Faithful Blade",
+  "item.tears-of-ink.victory_prize.berengar_trial": "Berengar",
+  "item.tears-of-ink.victory_prize.open": "Right-click to open",
+  "item.tears-of-ink.victory_prize.invalid": "Unknown trial",
+  "message.tears-of-ink.victory_prize.received": "Victor's Prize received!"
 }

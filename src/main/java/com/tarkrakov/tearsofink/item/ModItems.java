@@ -292,6 +292,9 @@ public final class ModItems {
 			new com.tarkrakov.tearsofink.prologue.PrologueItems.SealedLetter(new Item.Properties().stacksTo(1)));
 	public static final Item INVITATION_LETTER = register("invitation_letter",
 			new com.tarkrakov.tearsofink.prologue.PrologueItems.Invitation(new Item.Properties().stacksTo(1)));
+	public static final Item VICTORY_PRIZE = register("victory_prize",
+			new VictoryPrizeItem(new Item.Properties().stacksTo(16).rarity(Rarity.RARE)));
+
 	public static final Item WORN_SATCHEL = register("worn_satchel",
 			new com.tarkrakov.tearsofink.prologue.PrologueItems.Satchel(new Item.Properties().stacksTo(1)));
 	/** Котомка паломника — стартовый набор Пути Души. */

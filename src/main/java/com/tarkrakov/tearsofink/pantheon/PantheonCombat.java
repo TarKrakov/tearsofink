@@ -1,6 +1,9 @@
 package com.tarkrakov.tearsofink.pantheon;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.item.VictoryPrizeItem;
+import net.minecraft.world.item.ItemStack;
+import java.util.ArrayList;
 import com.tarkrakov.tearsofink.entity.orion.OrionEntity;
 import com.tarkrakov.tearsofink.entity.berengar.BerengarEntity;
 import com.tarkrakov.tearsofink.mixin.PantheonPlayerListAccessor;
@@ -86,6 +89,9 @@ public final class PantheonCombat {
         }
     }
 
+    private record Prize(UUID session, UUID player, String trial) {}
+    private static final List<Prize> pendingPrizes = new ArrayList<>();
+
     private static Session session;
     private static final Set<UUID> pendingHub = new LinkedHashSet<>();
     private static String recoveryError;
@@ -105,6 +111,7 @@ public final class PantheonCombat {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             session = null;
             pendingHub.clear();
+            pendingPrizes.clear();
             pendingDirty = false;
             reconciling = false;
             recoveryError = null;
@@ -208,6 +215,10 @@ public final class PantheonCombat {
         if (recoveryError != null) {
             if (PantheonTemple.ready(level)) PantheonArena.closeCombatGate(level);
             return;
+        }
+        if (!pendingPrizes.isEmpty() && level.getGameTime() % 20 == 0) {
+            deliverPrizes(level);
+            if (recoveryError != null) return;
         }
         if (session == null) {
             if (pendingDirty) persist(level);
@@ -430,11 +441,45 @@ public final class PantheonCombat {
                     && eligible(player) && !session.restored) pendingHub.remove(id);
         }
         boolean notify = !session.completed;
+        if (notify && session.phase == Phase.RETAINED_WON) {
+            String trial = session.trial.id().getPath();
+            if (VictoryPrizeItem.supports(trial)) {
+                for (UUID member : session.members) pendingPrizes.add(new Prize(session.id, member, trial));
+            }
+        }
         session.completed = true;
         session.restored = false;
         if (persist(level) && notify) {
             if (session.phase == Phase.RETAINED_WON) session.trial.defeated().accept(session.id);
             announce(level, session.reason);
+        }
+    }
+
+    /** Persist the entitlement before handing out a bag. A player-save receipt covers replay
+     *  between inventory insertion and journal acknowledgement. Full/offline inventories wait. */
+    private static void deliverPrizes(ServerLevel level) {
+        for (Prize prize : List.copyOf(pendingPrizes)) {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(prize.player());
+            if (player == null || !player.isAlive() || player.hasDisconnected()) continue;
+            String receipt = "toi.prize." + prize.session();
+            if (!player.getTags().contains(receipt)) {
+                ItemStack bag = VictoryPrizeItem.create(prize.trial());
+                if (player.getInventory().getFreeSlot() < 0
+                        && player.getInventory().getSlotWithRemainingSpace(bag) < 0) continue;
+                if (!player.addTag(receipt)) continue;
+                if (!player.getInventory().add(bag) || !bag.isEmpty()) {
+                    player.removeTag(receipt);
+                    continue;
+                }
+                ((PantheonPlayerListAccessor) level.getServer().getPlayerList()).tearsofink$savePantheonPlayer(player);
+            }
+            pendingPrizes.remove(prize);
+            if (!persist(level)) {
+                pendingPrizes.add(prize);
+                return;
+            }
+            player.removeTag(receipt);
+            player.sendSystemMessage(Component.translatable("message.tears-of-ink.victory_prize.received"));
         }
     }
 
@@ -705,11 +750,20 @@ public final class PantheonCombat {
 
     private static boolean persist(ServerLevel level) {
         try {
-            if (session == null && pendingHub.isEmpty()) PantheonCombatJournal.clear(level.getServer());
+            if (session == null && pendingHub.isEmpty() && pendingPrizes.isEmpty()) PantheonCombatJournal.clear(level.getServer());
             else {
                 CompoundTag data = new CompoundTag();
                 data.putInt("Version", 2);
                 data.put("ReturnToHub", writeIds(pendingHub));
+                ListTag prizes = new ListTag();
+                for (Prize prize : pendingPrizes) {
+                    CompoundTag entry = new CompoundTag();
+                    entry.putUUID("Session", prize.session());
+                    entry.putUUID("Player", prize.player());
+                    entry.putString("Trial", prize.trial());
+                    prizes.add(entry);
+                }
+                data.put("PendingPrizes", prizes);
                 if (session != null) {
                     CompoundTag record = new CompoundTag();
                     record.putUUID("Id", session.id);
@@ -746,6 +800,13 @@ public final class PantheonCombat {
             CompoundTag saved = PantheonCombatJournal.read(server);
             if (saved != null) {
                 readIds(saved, "ReturnToHub", pendingHub);
+                for (Tag tag : saved.getList("PendingPrizes", Tag.TAG_COMPOUND)) {
+                    CompoundTag entry = (CompoundTag) tag;
+                    String trial = entry.getString("Trial");
+                    if (!VictoryPrizeItem.supports(trial)) throw new IOException("Unknown prize trial " + trial);
+                    Prize prize = new Prize(entry.getUUID("Session"), entry.getUUID("Player"), trial);
+                    if (!pendingPrizes.contains(prize)) pendingPrizes.add(prize);
+                }
                 if (saved.contains("Session", Tag.TAG_COMPOUND)) {
                     CompoundTag record = saved.getCompound("Session");
                     ResourceLocation key = ResourceLocation.parse(record.getString("Trial"));

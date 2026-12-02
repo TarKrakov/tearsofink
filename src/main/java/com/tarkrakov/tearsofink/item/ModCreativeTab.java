@@ -234,6 +234,8 @@ public final class ModCreativeTab {
 		output.accept(ModItems.INVITATION_LETTER);
 		output.accept(ModItems.DIM_MIRROR);
 		output.accept(ModItems.WORN_SATCHEL);
+		output.accept(VictoryPrizeItem.create("orion_trial"));
+		output.accept(VictoryPrizeItem.create("berengar_trial"));
 		output.accept(ModItems.PILGRIM_BUNDLE);
 		output.accept(ModItems.DIARY);
 		output.accept(ModItems.INK_TEAR);
