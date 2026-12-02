@@ -23,6 +23,7 @@
     "LivingEntityRendererMixin",
     "NoExperimentalWarningMixin",
     "InventoryScreenMixin",
+    "DiarySearchTextMixin",
     "PistolElementAngleMixin",
     "CreativeSlotPosition",
     "CreativeModeInventoryScreenMixin"

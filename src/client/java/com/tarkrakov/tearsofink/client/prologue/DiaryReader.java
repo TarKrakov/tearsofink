@@ -13,6 +13,8 @@ import static com.tarkrakov.tearsofink.client.prologue.DiaryPagination.*;
 
 final class DiaryReader {
 	static final int TITLE = 0x5A1018;
+	static final float TEXT_SCALE = .9f;
+	static final int BODY_STEP = 10;
 	private static final int LEGACY_WIDTH = 130;
 
 	record Line(FormattedCharSequence glyphs, int start, int end) {}
@@ -38,14 +40,14 @@ final class DiaryReader {
 		return lines;
 	}
 
-	static Book layout(Font font, DiaryContent content, int width, int height) {
+	static Book layout(Font font, DiaryContent content, int width, int leftHeight, int rightHeight) {
 		List<Row<FormattedCharSequence>> rows = new ArrayList<>();
 		add(font, rows, DiaryContent.TITLE_ID, content.title(), width, true, 0);
 		for (var block : content.blocks()) {
 			if (block.kind() == DiaryContent.Kind.DIVIDER) {
-				rows.add(new Row<>(new Anchor(block.id(), 0), 0, null, 12, 6, false));
+				rows.add(new Row<>(new Anchor(block.id(), 0), 0, null, BODY_STEP, 5, false));
 			} else {
-				add(font, rows, block.id(), block.text(), width, block.kind() == DiaryContent.Kind.HEADING, 6);
+				add(font, rows, block.id(), block.text(), width, block.kind() == DiaryContent.Kind.HEADING, 5);
 			}
 		}
 		int[] tops = new int[rows.size()];
@@ -56,14 +58,14 @@ final class DiaryReader {
 			tops[i] = y;
 			y += row.height();
 		}
-		return new Book(List.copyOf(rows), pages(rows, height), tops, y);
+		return new Book(List.copyOf(rows), pages(rows, leftHeight, rightHeight), tops, y);
 	}
 
 	private static void add(Font font, List<Row<FormattedCharSequence>> into, String id,
 							Component text, int width, boolean heading, int gap) {
 		if (heading) text = text.copy().withStyle(style -> style.withBold(true).withColor(TITLE));
 		var lines = wrap(font, text, width);
-		int step = font.lineHeight + (heading ? 4 : 3);
+		int step = BODY_STEP + (heading ? 1 : 0);
 		if (lines.isEmpty()) {
 			into.add(new Row<>(new Anchor(id, 0), 0, FormattedCharSequence.EMPTY, step, gap, heading));
 		}

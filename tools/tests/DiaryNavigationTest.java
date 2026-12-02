@@ -13,6 +13,12 @@ public final class DiaryNavigationTest {
         catalogSizesAndOrdering();
         searchAndNewFilter();
         connectionNavigation();
+        var lines = IntStream.range(0, 40)
+                .mapToObj(i -> new DiaryPagination.Row<>(new DiaryPagination.Anchor("row" + i, 0), 1, "x", 10, 0, false))
+                .toList();
+        var alternating = DiaryPagination.pages(lines, 100, 120);
+        check(alternating.get(0).to() == 10 && alternating.get(1).to() == 22,
+                "right leaf uses its own text height");
         viewportAndScroll();
         longReadingAndLegacyCoverage();
         System.out.println("Diary catalog, navigation and layout checks passed");
@@ -166,7 +172,7 @@ public final class DiaryNavigationTest {
                             && tab.right() <= width && tab.bottom() <= height, "all tabs fit");
                 }
                 var first = book.column(0);
-                check(first.top() > book.back().bottom() && first.bottom() < book.footer().top(), "reader controls clear");
+                check(first.top() > book.back().bottom() && (book.spread() || first.bottom() < book.footer().top()), "reader controls clear");
                 check(Math.abs(art.width() - book.source().width() * book.scale()) <= 1
                         && Math.abs(art.height() - book.source().height() * book.scale()) <= 1,
                         "one scale preserves authored proportions");

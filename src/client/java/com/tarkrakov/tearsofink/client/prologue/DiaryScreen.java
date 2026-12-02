@@ -8,6 +8,7 @@ import com.tarkrakov.tearsofink.sound.ModSounds;
 import com.tarkrakov.tearsofink.vow.Vow;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -68,7 +69,7 @@ public class DiaryScreen extends Screen {
 	}
 
 	private record Sheet(List<FormattedCharSequence> heading, List<FormattedCharSequence> lines) {}
-	private record ReaderKey(String entry, int width, int height, boolean spread, boolean scroll) {}
+	private record ReaderKey(String entry, int width, int height, int rightHeight, boolean spread, boolean scroll) {}
 	private record VisibleRow(int index, int y, DiaryLayout.Bounds column) {}
 
 	private final DiaryNavigation navigation;
@@ -84,7 +85,7 @@ public class DiaryScreen extends Screen {
 	private int[] dwell = new int[0];
 	private List<Sheet> fateSheets = List.of();
 	private int fateWidth;
-	private int fateRows;
+	private int fateRows, fateRightRows;
 	private double fateScroll;
 	private List<String> builtFrom;
 	private Language builtLanguage;
@@ -204,7 +205,8 @@ public class DiaryScreen extends Screen {
 		var column = layout.column(0);
 		// Equally sized columns use the smaller width if centering leaves an odd pixel.
 		int width = layout.spread() ? Math.min(column.width(), layout.column(1).width()) : column.width();
-		var key = new ReaderKey(navigation.entry(), width, column.height(), layout.spread(), layout.scroll());
+		int rightHeight = layout.spread() ? layout.column(1).height() : column.height();
+		var key = new ReaderKey(navigation.entry(), width, column.height(), rightHeight, layout.spread(), layout.scroll());
 		if (key.equals(readerKey)) return;
 		if (content == null || !content.id().equals(key.entry())) {
 			content = DiaryContent.load(key.entry(), builtLanguage, minecraft.getResourceManager());
@@ -213,7 +215,7 @@ public class DiaryScreen extends Screen {
 			legacyOffsets = Map.copyOf(offsets);
 		}
 		readerKey = key;
-		reader = DiaryReader.layout(font, content, width, column.height());
+		reader = DiaryReader.layout(font, content, textWidth(width), column.height(), rightHeight);
 		int row = locate(reader.rows(), navigation.anchor());
 		readerPage = firstPage(pageAt(reader.pages(), row), columns());
 		readerScroll = DiaryLayout.clampScroll(reader.tops()[row], reader.height(), column.height());
@@ -234,7 +236,7 @@ public class DiaryScreen extends Screen {
 		var parts = legacyParts(content.id());
 		boolean changed = false;
 		for (var v : visible) {
-			if (v.y() < v.column().top() || v.y() + font.lineHeight > v.column().bottom()) continue;
+			if (v.y() < v.column().top() || v.y() + font.lineHeight * DiaryReader.TEXT_SCALE > v.column().bottom()) continue;
 			if (dwell[v.index()] >= READ_TICKS || ++dwell[v.index()] < READ_TICKS) continue;
 			var row = reader.rows().get(v.index());
 			String block = row.start().block();
@@ -254,15 +256,17 @@ public class DiaryScreen extends Screen {
 
 	private void refreshFate() {
 		var column = layout.column(0);
-		int rows = !layout.spread() ? Integer.MAX_VALUE : column.height() / 12;
-		int wrapWidth = layout.spread() ? Math.min(column.width(), layout.column(1).width()) : column.width();
+		int rows = !layout.spread() ? Integer.MAX_VALUE : column.height() / DiaryReader.BODY_STEP;
+		int rightRows = layout.spread() ? layout.column(1).height() / DiaryReader.BODY_STEP : rows;
+		int wrapWidth = textWidth(layout.spread() ? Math.min(column.width(), layout.column(1).width()) : column.width());
 		if (builtFate == fateMask && builtVow == Vow.CLIENT && builtHud == FateHud.enabled()
-				&& fateWidth == wrapWidth && fateRows == rows) return;
+				&& fateWidth == wrapWidth && fateRows == rows && fateRightRows == rightRows) return;
 		builtFate = fateMask;
 		builtVow = Vow.CLIENT;
 		builtHud = FateHud.enabled();
 		fateWidth = wrapWidth;
 		fateRows = rows;
+		fateRightRows = rightRows;
 		List<Sheet> result = new ArrayList<>();
 		buildFate(result);
 		fateSheets = List.copyOf(result);
@@ -272,7 +276,7 @@ public class DiaryScreen extends Screen {
 
 	private int fateHeight() {
 		var sheet = fateSheets.get(navigation.fatePart());
-		return 12 * (sheet.heading().size() + sheet.lines().size()) + 6;
+		return DiaryReader.BODY_STEP * (sheet.heading().size() + sheet.lines().size()) + (sheet.heading().isEmpty() ? 0 : 5);
 	}
 
 	/** Overview, then one independent quest chain per chapter. No fictional future goals. */
@@ -355,7 +359,12 @@ public class DiaryScreen extends Screen {
 		}
 		do {
 			var title = offset == 0 ? heading : List.<FormattedCharSequence>of();
-			int end = offset + Math.min(Math.max(1, fateRows - title.size() - 1), body.size() - offset);
+			int rows = result.size() % 2 == 0 ? fateRows : fateRightRows;
+			int end = offset + Math.min(Math.max(1, rows - title.size() - (title.isEmpty() ? 0 : 1)), body.size() - offset);
+			// Keep the last two lines of a paragraph together when a sheet must break.
+			if (end - offset > 2 && end < body.size() && body.get(end) != FormattedCharSequence.EMPTY
+					&& (end + 1 == body.size() || body.get(end + 1) == FormattedCharSequence.EMPTY)
+					&& body.get(end - 1) != FormattedCharSequence.EMPTY) end--;
 			result.add(new Sheet(title, List.copyOf(body.subList(offset, end))));
 			offset = end;
 		} while (offset < body.size());
@@ -444,7 +453,7 @@ public class DiaryScreen extends Screen {
 	}
 
 	private int controlHeight(Component label, int width) {
-		return font.split(label, Math.max(1, width - 6)).size() * (font.lineHeight + 1) + 4;
+		return font.split(label, textWidth(width - 6)).size() * DiaryReader.BODY_STEP + 3;
 	}
 
 	private Component filterLabel() {
@@ -530,7 +539,7 @@ public class DiaryScreen extends Screen {
 		@Override
 		public void setMessage(Component label) {
 			super.setMessage(label);
-			lines = font.split(label, Math.max(1, getWidth() - 6));
+			lines = font.split(label, textWidth(getWidth() - 6));
 		}
 
 		@Override
@@ -542,13 +551,13 @@ public class DiaryScreen extends Screen {
 			g.fill(x, y, x + w, y + h, isHoveredOrFocused() ? 0xFFE8C79E : 0xFFD9BB90);
 			g.renderOutline(x, y, w, h, isFocused() ? 0xFF682B2A : 0xFFAA8163);
 			g.enableScissor(x, y, x + w, y + h);
-			int firstY = y + Math.max(0, (h - lines.size() * (font.lineHeight + 1) + 1) / 2);
-			drawLabels(g, lines, x, firstY, w, font.lineHeight + 1, TITLE);
+			int firstY = y + Math.max(0, (h - lines.size() * DiaryReader.BODY_STEP + 1) / 2);
+			drawLabels(g, lines, x, firstY, w, DiaryReader.BODY_STEP, TITLE);
 			g.disableScissor();
 		}
 	}
 
-	private final class ParchmentSearch extends EditBox {
+	public final class ParchmentSearch extends EditBox {
 		private final DiaryLayout.Bounds field;
 		private Component placeholder;
 
@@ -643,9 +652,26 @@ public class DiaryScreen extends Screen {
 
 	private void drawLabels(GuiGraphics g, List<FormattedCharSequence> lines, int x, int y, int width, int step, int color) {
 		for (var line : lines) {
-			g.drawString(font, line, x + (width - font.width(line)) / 2, y, color, false);
+			drawText(g, font, line, x + (width - Math.round(font.width(line) * DiaryReader.TEXT_SCALE)) / 2, y, color);
 			y += step;
 		}
+	}
+
+	static int textWidth(int width) {
+		return Math.max(1, (int) (width / DiaryReader.TEXT_SCALE));
+	}
+
+	static void drawText(GuiGraphics g, Font font, FormattedCharSequence line, int x, int y, int color) {
+		g.pose().pushPose();
+		g.pose().translate(x, y, 0);
+		g.pose().scale(DiaryReader.TEXT_SCALE, DiaryReader.TEXT_SCALE, 1);
+		g.drawString(font, line, 0, 0, color, false);
+		g.pose().popPose();
+	}
+
+	private ResourceLocation hitText(FormattedCharSequence line, int x, int y, double mx, double my) {
+		return DiaryRecipeLinks.hit(font, line, 0, 0,
+				(mx - x) / DiaryReader.TEXT_SCALE, (my - y) / DiaryReader.TEXT_SCALE);
 	}
 
 	private int columns() { return layout.spread() ? 2 : 1; }
@@ -668,9 +694,9 @@ public class DiaryScreen extends Screen {
 				if (row.text() == null) {
 					g.hLine(col.left() + col.width() / 4, col.right() - col.width() / 4, y + 5, 0xFFAA8163);
 				} else {
-					g.drawString(font, row.text(), col.left(), y, row.heading() ? TITLE : TEXT, false);
+					drawText(g, font, row.text(), col.left(), y, row.heading() ? TITLE : TEXT);
 					if (recipe == null && col.contains(mx, my)) {
-						recipe = DiaryRecipeLinks.hit(font, row.text(), col.left(), y, mx, my);
+						recipe = hitText(row.text(), col.left(), y, mx, my);
 					}
 				}
 				shown.add(new VisibleRow(index, y, col));
@@ -697,16 +723,16 @@ public class DiaryScreen extends Screen {
 		int y = col.top() - (int) fateScroll;
 		g.enableScissor(col.left(), col.top(), col.right(), col.bottom());
 		for (var line : sheet.heading()) {
-			g.drawString(font, line, col.left(), y, TITLE, false);
-			if (recipe == null && col.contains(mx, my)) recipe = DiaryRecipeLinks.hit(font, line, col.left(), y, mx, my);
-			y += 12;
+			drawText(g, font, line, col.left(), y, TITLE);
+			if (recipe == null && col.contains(mx, my)) recipe = hitText(line, col.left(), y, mx, my);
+			y += DiaryReader.BODY_STEP;
 		}
-		y += 6;
+		if (!sheet.heading().isEmpty()) y += 5;
 		for (var line : sheet.lines()) {
 			if (y >= col.bottom()) break;
-			g.drawString(font, line, col.left(), y, TEXT, false);
-			if (recipe == null && col.contains(mx, my)) recipe = DiaryRecipeLinks.hit(font, line, col.left(), y, mx, my);
-			y += 12;
+			drawText(g, font, line, col.left(), y, TEXT);
+			if (recipe == null && col.contains(mx, my)) recipe = hitText(line, col.left(), y, mx, my);
+			y += DiaryReader.BODY_STEP;
 		}
 		g.disableScissor();
 		if (!layout.spread()) drawScrollbar(g, col, fateScroll, fateHeight());

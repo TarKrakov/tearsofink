@@ -18,7 +18,7 @@ import static org.lwjgl.glfw.GLFW.*;
 
 /** Scrollable titles drawn in GUI pixels, with the same clipped viewport for drawing and input. */
 final class DiaryIndexList extends AbstractWidget {
-	private static final int PADDING = 3, MARK_WIDTH = 12;
+	private static final int PADDING = 2, MARK_WIDTH = 9;
 	private static final int INK = 0x2A1E2C, FADED = 0x6E5E62;
 	private final Font font;
 	private final int lineHeight;
@@ -35,7 +35,7 @@ final class DiaryIndexList extends AbstractWidget {
 			Consumer<String> open) {
 		super(viewport.left(), viewport.top(), viewport.width(), viewport.height(), label);
 		this.font = font;
-		this.lineHeight = font.lineHeight + 2;
+		this.lineHeight = DiaryReader.BODY_STEP;
 		this.viewport = viewport;
 		this.position = position;
 		this.open = open;
@@ -45,13 +45,13 @@ final class DiaryIndexList extends AbstractWidget {
 		List<Row> result = new ArrayList<>();
 		int top = 0;
 		for (var entry : entries) {
-			var lines = font.split(Component.literal(entry.title()), Math.max(1, getWidth() - 2 * PADDING - MARK_WIDTH));
+			var lines = font.split(Component.literal(entry.title()), DiaryScreen.textWidth(getWidth() - 2 * PADDING - MARK_WIDTH));
 			int bottom = top + Math.max(1, lines.size()) * lineHeight + 2 * PADDING;
 			result.add(new Row(entry, lines, fresh.contains(entry.id()), top, bottom));
 			top = bottom;
 		}
 		rows = List.copyOf(result);
-		empty = rows.isEmpty() ? font.split(emptyMessage, Math.max(1, getWidth() - 2 * PADDING)) : List.of();
+		empty = rows.isEmpty() ? font.split(emptyMessage, DiaryScreen.textWidth(getWidth() - 2 * PADDING)) : List.of();
 		contentHeight = empty.isEmpty() ? top : empty.size() * lineHeight + 2 * PADDING;
 		scrollTo(position.scroll);
 		if (selectedIndex() < 0) position.selected = null;
@@ -78,7 +78,7 @@ final class DiaryIndexList extends AbstractWidget {
 		g.enableScissor(x, top, right, bottom);
 		int y = top + PADDING - offset();
 		for (var line : empty) {
-			g.drawString(font, line, x + PADDING, y, FADED, false);
+			DiaryScreen.drawText(g, font, line, x + PADDING, y, FADED);
 			y += lineHeight;
 		}
 		boolean hover = viewport.contains(mouseX, mouseY);
@@ -91,7 +91,7 @@ final class DiaryIndexList extends AbstractWidget {
 			if (selected || (hover && mouseY >= y && mouseY < end)) g.fill(x, y, right, end, 0x80B48058);
 			g.hLine(x + PADDING, right - PADDING, end - 1, 0x407B5036);
 			for (int i = 0; i < row.lines().size(); i++) {
-				g.drawString(font, row.lines().get(i), x + PADDING, y + PADDING + i * lineHeight, INK, false);
+				DiaryScreen.drawText(g, font, row.lines().get(i), x + PADDING, y + PADDING + i * lineHeight, INK);
 			}
 			if (row.fresh()) DiaryScreen.dot(g, right - MARK_WIDTH / 2, y + PADDING + font.lineHeight / 2);
 		}

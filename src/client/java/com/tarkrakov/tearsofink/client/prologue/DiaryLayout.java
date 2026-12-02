@@ -5,8 +5,8 @@ record DiaryLayout(DiaryLayout.Bounds source, float x, float y, float scale, boo
 	static final int MIN_WIDTH = 160, MIN_HEIGHT = 128;
 	static final Bounds FULL = new Bounds(8, 0, 489, 252);
 	static final Bounds COMPACT = new Bounds(8, 0, 267, 252);
-	private static final Bounds LEFT = new Bounds(87, 18, 230, 215);
-	private static final Bounds RIGHT = new Bounds(301, 18, 436, 215);
+	private static final Bounds LEFT = new Bounds(83, 18, 232, 217);
+	private static final Bounds RIGHT = new Bounds(298, 22, 442, 217);
 
 	record Bounds(int left, int top, int right, int bottom) {
 		int width() { return right - left; }
@@ -52,12 +52,12 @@ record DiaryLayout(DiaryLayout.Bounds source, float x, float y, float scale, boo
 
 	Bounds back() {
 		var paper = paper(0);
-		return paper.atY(paper.top(), 16);
+		return paper.atY(paper.top(), 14);
 	}
 
 	Bounds column(int side) {
 		var paper = paper(side);
-		return new Bounds(paper.left(), paper.top() + 21, paper.right(), paper.bottom() - 16);
+		return new Bounds(paper.left(), paper.top() + (side == 0 ? 18 : 0), paper.right(), paper.bottom() - (side == 0 && spread ? 0 : 15));
 	}
 
 	Bounds footer() {
@@ -68,7 +68,7 @@ record DiaryLayout(DiaryLayout.Bounds source, float x, float y, float scale, boo
 	Bounds indexPaper() { return paper(0); }
 
 	static Index index(Bounds paper, int headingHeight, int filterHeight, int switchHeight, int footerHeight, int lineHeight) {
-		int gap = 2, inputHeight = 15;
+		int gap = 2, inputHeight = 14;
 		int y = paper.top() + headingHeight + gap;
 		int clearWidth = Math.min(inputHeight, paper.width() / 3);
 		int clearX = paper.right() - clearWidth;

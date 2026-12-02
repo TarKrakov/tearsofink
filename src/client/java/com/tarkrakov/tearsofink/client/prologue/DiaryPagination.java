@@ -10,9 +10,14 @@ final class DiaryPagination {
 	record Page(int from, int to) {}
 
 	static <T> List<Page> pages(List<Row<T>> rows, int height) {
+		return pages(rows, height, height);
+	}
+
+	static <T> List<Page> pages(List<Row<T>> rows, int leftHeight, int rightHeight) {
 		List<Page> pages = new ArrayList<>();
 		int from = 0;
 		while (from < rows.size()) {
+			int height = pages.size() % 2 == 0 ? leftHeight : rightHeight;
 			int to = from, used = 0;
 			while (to < rows.size()) {
 				var row = rows.get(to);
