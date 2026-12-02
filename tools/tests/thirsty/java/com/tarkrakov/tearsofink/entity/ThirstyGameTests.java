@@ -9,6 +9,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -86,6 +89,13 @@ public final class ThirstyGameTests implements FabricGameTest {
         ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(1, 4, 3));
         Cow prey = test.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 1, 3));
         float health = prey.getHealth();
+        // This scenario tests interruption of an accepted pounce, not the
+        // randomized discovery/alarm sequence (covered by the other tests).
+        var pack = ThirstyPacks.of(test.getLevel()).get(mob.getUUID());
+        check(test, pack != null, "Pounce test pack not registered");
+        pack.prey = prey.getUUID();
+        pack.announcedPrey = prey.getUUID();
+        pack.round = new Round(List.of(mob.getUUID()), test.getLevel().getGameTime());
         boolean[] wall = {false}, approached = {false};
         double wallX = test.absolutePos(new BlockPos(4, 1, 3)).getX();
         test.onEachTick(() -> {
@@ -105,6 +115,13 @@ public final class ThirstyGameTests implements FabricGameTest {
                 test.succeed();
             }
         });
+        test.runAtTickTime(145, () -> test.fail("Interrupted pounce did not finish: wallPlaced="
+                + wall[0] + ", approached=" + approached[0] + ", clip=" + mob.clip()
+                + ", position=" + mob.position() + ", wallX=" + wallX
+                + ", ground=" + mob.onGround() + ", leaves=" + mob.ignoresLeaves()
+                + ", target=" + mob.getTarget() + ", round=" + (pack.round == null ? "none"
+                : pack.round.waiting(mob.getUUID()) ? "waiting" : pack.round.attacking(mob.getUUID())
+                ? "attacking" : pack.round.withdrawing(mob.getUUID()) ? "withdrawing" : "other")));
     }
 
     @GameTest(template = ARENA, timeoutTicks = 190)
@@ -162,8 +179,8 @@ public final class ThirstyGameTests implements FabricGameTest {
             test.setBlock(6, y, 3, Blocks.AIR);
         }
         for (int y = 1; y <= 3; y++) test.setBlock(2, y, 2, ModBlocks.PALE_LOG);
-        test.setBlock(2, 3, 3, ModBlocks.PALE_LEAVES);
-        test.setBlock(6, 3, 3, ModBlocks.PALE_LEAVES);
+        test.setBlock(2, 3, 3, ModBlocks.PALE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        test.setBlock(6, 3, 3, ModBlocks.PALE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
         var level = test.getLevel();
         ThirstyEntity mob = test.spawn(ModMobs.THIRSTY, new BlockPos(2, 1, 3));
         BlockPos first = test.absolutePos(new BlockPos(2, 4, 3));
@@ -171,8 +188,22 @@ public final class ThirstyGameTests implements FabricGameTest {
         ThirstyPacks.of(level).get(mob.getUUID()).destination = second;
         var route = ThirstyTerrain.climbAt(level, first.getX(), first.getZ());
         BlockPos trunk = test.absolutePos(new BlockPos(2, 1, 2));
+        BlockPos foot = test.absolutePos(new BlockPos(2, 1, 3));
+        var chunk = LoadedFaunaTerrain.chunk(level, foot);
         check(test, route != null && route.crown().equals(first) && route.foot().relative(route.towardTrunk()).equals(trunk),
-                "Climbing route missed the face of the trunk: " + route);
+                "Climbing route missed the face of the trunk: " + route
+                + ", expected crown=" + first + ", expected foot=" + foot
+                + ", crown surface=" + ThirstyTerrain.surface(level, first.getX(), first.getZ(), true)
+                + ", ground surface=" + ThirstyTerrain.surface(level, foot.getX(), foot.getZ(), false)
+                + ", raw crown Y=" + (chunk == null ? "unloaded" : LoadedFaunaTerrain.surface(chunk, Heightmap.Types.MOTION_BLOCKING, first.getX(), first.getZ()))
+                + ", raw ground Y=" + (chunk == null ? "unloaded" : LoadedFaunaTerrain.surface(chunk, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, foot.getX(), foot.getZ()))
+                + ", crown support=" + ThirstyTerrain.supported(level, first)
+                + ", foot support=" + ThirstyTerrain.supported(level, foot)
+                + ", crown floor=" + level.getBlockState(first.below())
+                + ", foot floor=" + level.getBlockState(foot.below())
+                + ", trunk=" + level.getBlockState(trunk)
+                + ", trunk tagged=" + level.getBlockState(trunk).is(BlockTags.LOGS)
+                + ", chunks loaded=" + LoadedFaunaTerrain.loaded(level, ThirstyTerrain.body(Vec3.atBottomCenterOf(foot)), 2));
 
         boolean[] climbed = {false}, jumped = {false};
         test.onEachTick(() -> {
@@ -301,8 +332,9 @@ public final class ThirstyGameTests implements FabricGameTest {
 
     private static void setupPounce(GameTestHelper test) {
         arena(test);
-        test.setBlock(1, 3, 3, Blocks.OAK_LEAVES);
-        for (int z = 2; z <= 4; z++) for (int y = 1; y <= 6; y++) test.setBlock(3, y, z, ModBlocks.PALE_LEAVES);
+        test.setBlock(1, 3, 3, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        for (int z = 2; z <= 4; z++) for (int y = 1; y <= 6; y++)
+            test.setBlock(3, y, z, ModBlocks.PALE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
     }
 
     private static void arena(GameTestHelper test) {
