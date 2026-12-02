@@ -25,6 +25,8 @@ public final class BerengarTuning {
     static final double WALK_SPEED = .22, RUN_SPEED = .35, FRONT_SPEED = .62;
     static final double DASH_SPEED = .78, DASH_CAP = 7, DASH_STOP_DISTANCE = 3.75, DASH_MIN_TRAVEL = 1.15;
     static final float DASH_LAUNCH = .10f, DASH_END = 1f;
+    static final int STOMP_HITS = 3, STOMP_WINDUP = 8, STOMP_RETRY = 14;
+    static final double STOMP_WINDUP_GAP = 3.25;
     public static final double INK_SPEED = .72, INK_RANGE = 24;
     static final double CLOSE_INK_RANGE = 16, INK_ORIGIN_OFFSET = 1.3;
     static final float INK_STROKE_SCALE = 1.35f;
@@ -40,6 +42,9 @@ public final class BerengarTuning {
     static final float RUPTURE_SECOND_RATE = 2.4f, RUPTURE_THIRD_RATE = 2.9f;
     static final double LEAP_MAX_STEP = .95, LEAP_ARC = 8.4, MAX_TARGET_LEAD = 5.0;
     static final int LEAP_MIN_TICKS = 10, LEAP_MAX_TICKS = 17;
+    static final float DOMINATION_FIRST_RATE = 2.2f, DOMINATION_SECOND_RATE = 2.7f, DOMINATION_THIRD_RATE = 3.2f;
+    static final int DOMINATION_FASTEST_FLIGHT = 8;
+    static final float DOMINATION_LAND_END = 1.35f, DOMINATION_DAMAGE = 7f;
     static final float HOOK_LOCK = .40f, SLASH_LOCK = .27f;
     static final float HOOK_MISS_REJOIN = .733333f;
     static final int PULL_TICKS = 5, TARGET_SAMPLE_TICKS = 12;
@@ -66,7 +71,9 @@ public final class BerengarTuning {
         INK_SERIES(INK_MINIMUM, INK_RANGE, 6, 128, 91),
         RUPTURE_TRIO(0, 9.5, 6, 220, 175, RUPTURE, RUPTURE, RUPTURE),
         DOUBLE_PURSUIT(DASH_MINIMUM, 12.5, 6, 0, 205, DASH, HOOK, SERIES, DASH, HOOK, SERIES),
-        INK_VOLLEY(9, INK_RANGE, 6, 0, 236, INK_SERIES, INK_SERIES, INK_SERIES);
+        INK_VOLLEY(9, INK_RANGE, 6, 0, 236, INK_SERIES, INK_SERIES, INK_SERIES),
+        STOMP(2.2, 7.8, 7, 0, 240),
+        DOMINATION(8.5, LEAP_REACH, 7, 0, 215, LEAP, LEAP, LEAP);
 
         final double minimum, maximum;
         final int weight, firstCooldown, secondCooldown;
@@ -84,8 +91,13 @@ public final class BerengarTuning {
         boolean inRange(double distance) { return distance >= minimum && distance <= maximum; }
 
         boolean availableInPhase(boolean phaseTwo) {
-            return phaseTwo || (this != INK_SERIES && this != DOUBLE_PURSUIT && this != INK_VOLLEY);
+            return phaseTwo || switch (this) {
+                case INK_SERIES, DOUBLE_PURSUIT, INK_VOLLEY, STOMP, DOMINATION -> false;
+                default -> true;
+            };
         }
+
+        boolean special() { return this == STOMP || !steps.isEmpty(); }
 
         int continuationSlots() {
             return switch (this) {
@@ -96,7 +108,7 @@ public final class BerengarTuning {
         }
 
         boolean fits(int techniquesAlreadyStarted) {
-            if (!steps.isEmpty()) return techniquesAlreadyStarted == 0;
+            if (special()) return techniquesAlreadyStarted == 0;
             return techniquesAlreadyStarted + 1 + continuationSlots() <= CHAIN_BUDGET;
         }
     }

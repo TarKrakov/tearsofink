@@ -70,7 +70,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private ServerPlayer ruptureVictim;
     private Move move, lastMove, lastOpener, combo;
     private int chain, tickInClip, jumpTick, jumpTicks;
-    private int pullRemaining, seriesHits, landedSlashes;
+    private int pullRemaining, seriesHits, landedSlashes, stompHits;
     private double dashTravel;
     private long dashStoppedAt;
     private float sliceYaw;
@@ -79,7 +79,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private boolean capturedSeries, dashStopped, leapStruck;
     private String decision = "waiting";
     private long startedChain;
-    private long readyAt, repathAt, lastDetour, nextComboAt;
+    private long readyAt, repathAt, lastDetour, nextComboAt, stompRetryAt;
     private Path detour;
     private String clip = "idle", previousClip = "idle";
     private float oldSeconds, previousSeconds, elapsed, clipOffset;
@@ -191,6 +191,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 + " / move=" + move + " / decisions=" + uses + " / dash=" + String.format(java.util.Locale.ROOT, "%.2f", dashTravel)
                 + " / seriesHits=" + seriesHits + " / strokeMask=" + landedSlashes
                 + " / combo=" + combo + " / target=" + (target == null ? "-" : target.getScoreboardName())
+                + " / stompHits=" + stompHits
                 + " / " + decision;
     }
 
@@ -262,7 +263,12 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private void advance(ServerLevel server, List<ServerPlayer> players, float time) {
-        if (move != null && combo != Move.INK_VOLLEY && !players.contains(target) && !clip.equals("leap_loop")
+        if (combo == Move.STOMP && !clip.equals("dash")) {
+            prepareStomp(players, time);
+            return;
+        }
+        if (move != null && combo != Move.INK_VOLLEY && combo != Move.STOMP
+                && !players.contains(target) && !clip.equals("leap_loop")
                 && !clip.equals("leap_land")) {
             pause("target left");
             return;
@@ -297,17 +303,23 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             }
             case "leap_loop" -> fly();
             case "leap_land" -> {
+                boolean domination = combo == Move.DOMINATION;
                 if (crossed(time, LEAP_IMPACT) && supported(getBoundingBox())) {
                     sound("leap_land", position());
                     if (!intro) {
-                        leapStruck = slam(server, players, LEAP_RADIUS, LEAP_DAMAGE, .58, LEAP_INK_RADIUS) != null;
+                        leapStruck = slam(server, players, LEAP_RADIUS, domination ? DOMINATION_DAMAGE : LEAP_DAMAGE,
+                                .58, LEAP_INK_RADIUS) != null;
                     }
                     ring(server, position(), LEAP_RADIUS, 36);
                 }
-                float landEnd = phaseTwo && !intro ? PHASE_TWO_LEAP_LAND_END : BerengarPose.duration(clip);
+                float landEnd = domination ? DOMINATION_LAND_END
+                        : phaseTwo && !intro ? PHASE_TWO_LEAP_LAND_END : BerengarPose.duration(clip);
                 if (time >= landEnd) {
                     boolean endingIntro = intro;
-                    if (!endingIntro && phaseTwo && leapStruck && lastMove == Move.RUPTURE && canLink(Move.HOOK, players)) {
+                    if (domination) {
+                        if (!players.contains(target)) target = nearestOpponent(players);
+                        continueCombo(chain == combo.steps.size() ? "domination complete" : "next domination leap");
+                    } else if (!endingIntro && phaseTwo && leapStruck && lastMove == Move.RUPTURE && canLink(Move.HOOK, players)) {
                         start(Move.HOOK, "rupture leap landed in hook reach");
                     } else pause(endingIntro ? "intro complete" : "leap complete");
                     intro = false;
@@ -356,7 +368,11 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 sound(phaseTwo ? "breath_ink" : "breath", position());
             return;
         }
-        boolean run = distance > HOOK_REACH || phaseTwo || retreat() > .13;
+        pursue(time, distance > HOOK_REACH || phaseTwo || retreat() > .13);
+    }
+
+    private void pursue(float time, boolean run) {
+        long now = level().getGameTime();
         String locomotion = run ? "run" : "walk";
         if (!clip.equals(locomotion)) play(locomotion);
         else if (crossed(time, .35f + 2 * (int)(oldSeconds / 2))
@@ -409,7 +425,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
 
     private boolean available(Move candidate, double distance, long now) {
         return candidate.inRange(distance) && candidate.availableInPhase(phaseTwo)
-                && (candidate.steps.isEmpty() || now >= nextComboAt)
+                && (!candidate.special() || now >= nextComboAt)
                 && ready.getOrDefault(candidate, 0L) <= now && candidate.fits(chain);
     }
 
@@ -420,12 +436,17 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
 
     private void beginOpener(Move choice, long now, String reason) {
         lastOpener = choice;
-        if (choice.steps.isEmpty()) {
+        if (!choice.special()) {
             start(choice, reason);
             return;
         }
         combo = choice;
         remember(choice, now);
+        if (combo == Move.STOMP) {
+            stompHits = 0;
+            windupStomp(STOMP_WINDUP);
+            return;
+        }
         if (combo == Move.INK_VOLLEY) volleyTargets.add(target.getUUID());
         continueCombo(reason);
     }
@@ -520,8 +541,9 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private float clipRate(float time) {
-        return clip.equals("rupture") && combo == Move.RUPTURE_TRIO ? BerengarCombat.ruptureRate(chain)
-                : BerengarCombat.clipRate(clip, intro, rangedSeries(), capturedSeries, time);
+        if (combo == Move.RUPTURE_TRIO && clip.equals("rupture")) return BerengarCombat.ruptureRate(chain);
+        if (combo == Move.DOMINATION && clip.startsWith("leap_")) return BerengarCombat.dominationRate(chain);
+        return BerengarCombat.clipRate(clip, intro, rangedSeries(), capturedSeries, time);
     }
 
     private void sampleMotion(List<ServerPlayer> players) {
@@ -791,8 +813,38 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         }
     }
 
+    private ServerPlayer nearestOpponent(List<ServerPlayer> players) {
+        return players.stream().min(Comparator.<ServerPlayer, Boolean>comparing(player -> !hasLineOfSight(player))
+                .thenComparingDouble(this::distanceTo)).orElseThrow();
+    }
+
+    private void windupStomp(int ticks) {
+        stompRetryAt = level().getGameTime() + ticks;
+        play("idle");
+        sound("run_step", position());
+    }
+
+    private void prepareStomp(List<ServerPlayer> players, float time) {
+        target = nearestOpponent(players);
+        face(target.position());
+        double distance = distanceTo(target);
+        if (level().getGameTime() < stompRetryAt) {
+            // Make room for a visible charge when the last player is still against the body.
+            boolean backingUp = distance < STOMP_WINDUP_GAP && groundMove(aim.scale(-WALK_SPEED));
+            String stance = backingUp ? "walk" : "idle";
+            if (!clip.equals(stance)) play(stance);
+            return;
+        }
+        if (distance <= Move.STOMP.maximum && hasLineOfSight(target)) {
+            start(Move.DASH, "stomp rush");
+        } else {
+            pursue(time, true);
+        }
+    }
+
     private void dash(ServerLevel server, List<ServerPlayer> players, float time) {
-        if (crossed(time, DASH_LAUNCH) && target != null) {
+        boolean stomp = combo == Move.STOMP;
+        if (crossed(time, DASH_LAUNCH) && target != null && players.contains(target)) {
             face(target.position().add(prediction(6, 2)));
         }
         if (!dashStopped && time >= DASH_LAUNCH && oldSeconds < DASH_END) {
@@ -803,7 +855,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             int slices = 4;
             for (int i = 0; i < slices && step > 0; i++) {
                 Vec3 delta = aim.scale(step / slices);
-                if (target != null && distanceTo(target) <= DASH_STOP_DISTANCE) break;
+                if (!stomp && target != null && distanceTo(target) <= DASH_STOP_DISTANCE) break;
                 AABB body = getBoundingBox().move(delta);
                 ServerPlayer contact = players.stream().filter(player -> body.intersects(player.getBoundingBox()))
                         .findFirst().orElse(null);
@@ -811,6 +863,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                     if (clear(position().add(0, 1, 0), contact.getBoundingBox().getCenter())
                             && strike(contact, DASH_DAMAGE, contacts.getFirst(), position())) {
                         sound("dash_hit", contact.position());
+                        if (stomp) stompHits++;
                     }
                     break;
                 }
@@ -826,7 +879,12 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         boolean settled = dashStopped && level().getGameTime() > dashStoppedAt;
         if (time < DASH_END && !settled) return;
         if (phaseTwo) inkSplash(server, players, position(), DASH_INK_RADIUS,
-                dashTravel > 0 ? DASH_INK_DAMAGE : 0, contacts.getFirst());
+                !stomp && dashTravel > 0 ? DASH_INK_DAMAGE : 0, contacts.getFirst());
+        if (stomp) {
+            if (stompHits >= STOMP_HITS) pause("stomp complete");
+            else windupStomp(STOMP_RETRY);
+            return;
+        }
         boolean hookReach = combo == Move.DOUBLE_PURSUIT
                 ? Move.HOOK.inRange(distanceTo(target)) && hasLineOfSight(target)
                 : canLink(Move.HOOK, players);
@@ -836,9 +894,10 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     }
 
     private boolean lockCombatJump(List<ServerPlayer> players, float time) {
-        if (target == null || !players.contains(target) || !hasLineOfSight(target)) return false;
-        int preparation = (int)Math.ceil((BerengarPose.duration("leap_start") - time) * 20 / COMBAT_RATE);
-        int travel = BerengarCombat.jumpTicks(distanceTo(target));
+        if (target == null || !players.contains(target) || !hasLineOfSight(target))
+            return combo == Move.DOMINATION && prepareJump(position());
+        int preparation = (int)Math.ceil((BerengarPose.duration("leap_start") - time) * 20 / clipRate(time));
+        int travel = flightTicks(distanceTo(target));
         // Include most of the remaining commitment time while keeping a readable lead cap.
         Vec3 wanted = target.position().add(prediction(preparation + travel + 2, MAX_TARGET_LEAD));
         Vec3 projected = horizontal(wanted.subtract(position()));
@@ -850,7 +909,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
                 return true;
             }
         }
-        return false;
+        return combo == Move.DOMINATION && prepareJump(position());
     }
 
     private boolean prepareJump(Vec3 wanted) {
@@ -858,8 +917,8 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         Vec3 distance = horizontal(wanted.subtract(origin));
         double length = Math.min(LEAP_REACH, distance.length());
         Vec3 endpoint = origin.add(distance.normalize().scale(length));
-        int ticks = intro ? Mth.clamp((int)(13 + length * .74), 14, 25) : BerengarCombat.jumpTicks(length);
-        if (length < 1.8 || !encounter.allows(endpoint)
+        int ticks = intro ? Mth.clamp((int)(13 + length * .74), 14, 25) : flightTicks(length);
+        if ((length < 1.8 && combo != Move.DOMINATION) || !encounter.allows(endpoint)
                 || !supported(getBoundingBox().move(endpoint.subtract(origin)))) return false;
         for (int tick = 1; tick <= ticks * 2; tick++) {
             Vec3 step = jumpPosition(origin, endpoint, tick / (ticks * 2.0));
@@ -869,6 +928,10 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         jumpTo = endpoint;
         jumpTicks = ticks;
         return true;
+    }
+
+    private int flightTicks(double length) {
+        return combo == Move.DOMINATION ? BerengarCombat.jumpTicks(length, chain) : BerengarCombat.jumpTicks(length);
     }
 
     private Vec3 jumpPosition(Vec3 from, Vec3 to, double progress) {

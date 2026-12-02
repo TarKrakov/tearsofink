@@ -56,7 +56,20 @@ final class BerengarCombat {
     }
 
     static int jumpTicks(double length) {
-        return Math.clamp((int) Math.ceil(length / LEAP_MAX_STEP), LEAP_MIN_TICKS, LEAP_MAX_TICKS);
+        return jumpTicks(length, 0);
+    }
+
+    static int jumpTicks(double length, int dominationStage) {
+        int minimum = Math.max(DOMINATION_FASTEST_FLIGHT, LEAP_MIN_TICKS - Math.max(0, dominationStage - 1));
+        return Math.clamp((int) Math.ceil(length / LEAP_MAX_STEP), minimum, LEAP_MAX_TICKS);
+    }
+
+    static float dominationRate(int stage) {
+        return switch (stage) {
+            case 2 -> DOMINATION_SECOND_RATE;
+            case 3 -> DOMINATION_THIRD_RATE;
+            default -> DOMINATION_FIRST_RATE;
+        };
     }
 
     static Vec3 combatArc(Vec3 from, Vec3 to, double progress) {
@@ -79,6 +92,8 @@ final class BerengarCombat {
             case RUPTURE_TRIO -> distance <= RUPTURE_RADIUS ? 7 : 3;
             case DOUBLE_PURSUIT -> retreat > .09 ? 9 : 5;
             case INK_VOLLEY -> distance >= 12 ? 10 : 4;
+            case STOMP -> distance >= 4.7 ? 8 : 4;
+            case DOMINATION -> distance <= 11.5 ? 8 : 4;
         };
         return move.weight + context + (int)Math.min(11, ticksSinceUse / 12)
                 - 2 * Math.min(timesUsed, 6);

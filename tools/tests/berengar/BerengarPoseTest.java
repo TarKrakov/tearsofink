@@ -15,6 +15,7 @@ public final class BerengarPoseTest {
         secondPass();
         inkPressure();
         specialCombos();
+        stompAndDomination();
         renderingAcrossPackets();
         require(BerengarExport.CLIPS.size() == 16, "clip count");
         for (var clip : BerengarExport.CLIPS.values()) {
@@ -197,6 +198,31 @@ public final class BerengarPoseTest {
                 "stroke visual and hitbox grow together");
         require(Math.abs(DASH_INK_RADIUS / 2.6f - 1.18) < .001 && EMPOWER_RADIUS == 6.5,
                 "ink burst size without touching the phase-transition radius");
+    }
+
+    private static void stompAndDomination() {
+        for (Move combo : List.of(Move.STOMP, Move.DOMINATION)) {
+            require(!combo.availableInPhase(false) && combo.availableInPhase(true),
+                    "only available in phase two: " + combo);
+            require(combo.special() && combo.fits(0) && !combo.fits(1),
+                    "only available as a special opener: " + combo);
+        }
+        require(STOMP_HITS == 3 && STOMP_RETRY >= 10, "three rush hits with room for vanilla hurt cooldown");
+        require(Move.DOMINATION.steps.equals(List.of(Move.LEAP, Move.LEAP, Move.LEAP)),
+                "domination queues three leaps independently of damage");
+        int previousLength = Integer.MAX_VALUE;
+        for (int stage = 1; stage <= 3; stage++) {
+            float rate = BerengarCombat.dominationRate(stage);
+            int windup = (int) Math.ceil(BerengarPose.duration("leap_start") * 20 / rate);
+            int recovery = (int) Math.ceil(DOMINATION_LAND_END * 20 / rate);
+            int length = windup + BerengarCombat.jumpTicks(2, stage) + recovery;
+            require(previousLength - length >= 3, "each domination leap is shorter than the previous one");
+            require(windup >= 7 && DOMINATION_LAND_END > LEAP_IMPACT, "windup and landing remain telegraphed");
+            require(LEAP_REACH / BerengarCombat.jumpTicks(LEAP_REACH, stage) <= LEAP_MAX_STEP,
+                    "acceleration cannot exceed the established flight cap");
+            previousLength = length;
+        }
+        require(DOMINATION_DAMAGE + SLAM_INK_DAMAGE < LEAP_DAMAGE, "individual domination impacts are softer");
     }
 
     private static void renderingAcrossPackets() {
