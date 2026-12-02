@@ -124,9 +124,24 @@ public final class DiaryNavigationTest {
         resume.select(DiarySection.LEGENDS);
         check(resume.index() != index && resume.index().query.isEmpty(), "independent section filters");
         check(new DiaryNavigation(false).index() != index, "new connection");
+        resume.open("example");
+        check(resume.back() && resume.indexSection() == DiarySection.LEGENDS && resume.mode() == DiaryNavigation.Mode.INDEX, "back from entry to Legends");
+        check(resume.back() && resume.indexSection() == DiarySection.CHRONICLES, "back from Legends to Chronicles");
+        check(!resume.back(), "top-level index closes");
+        resume.select(DiarySection.FATE);
+        check(resume.back() && resume.mode() == DiaryNavigation.Mode.INDEX, "back from Fate to previous index");
     }
 
     private static void viewportAndScroll() {
+        var compact = DiaryLayout.fit(480, 255, true);
+        check(compact.spread(), "compact spread at typical GUI scale");
+        for (boolean reader : new boolean[]{true, false}) {
+            var fit = DiaryLayout.fit(480, 255, reader);
+            check(fit.book().width() + 27 <= 480 * DiaryLayout.WIDTH_PERCENT / 100, "compact width includes tabs");
+            check(fit.book().height() <= 255 * DiaryLayout.HEIGHT_PERCENT / 100, "compact height");
+            check(fit.tab(7).bottom() <= fit.book().bottom(), "last tab stays beside book");
+        }
+        check(DiaryLayout.fit(410, 205, true).scroll(), "small GUI keeps scroll fallback");
         for (int[] screen : List.of(new int[]{1280, 720}, new int[]{1920, 1080}, new int[]{2560, 1440},
                 new int[]{853, 479}, new int[]{200, 150})) {
             int maximum = Math.max(1, Math.min(screen[0] / 320, screen[1] / 240));
@@ -145,7 +160,7 @@ public final class DiaryNavigationTest {
                 check(first.top() > art.top() + 27 && first.bottom() < art.bottom() - 19, "reader controls clear");
                 if (book.spread()) {
                     var right = book.column(1);
-                    check(first.width() >= 180 && right.width() >= 180 && first.right() < right.left(), "spread gutter");
+                    check(first.width() >= DiaryLayout.MIN_SPREAD_COLUMN && right.width() >= DiaryLayout.MIN_SPREAD_COLUMN && first.right() < right.left(), "spread gutter");
                 }
                 var paper = DiaryLayout.fit(width, height, false).indexPaper();
                 var index = DiaryLayout.index(paper, 11, 24, 14, 33, 11);

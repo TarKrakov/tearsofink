@@ -5,6 +5,8 @@ record DiaryLayout(DiaryLayout.Bounds book, boolean horizontalTabs, boolean spre
 	static final int MIN_WIDTH = 160, MIN_HEIGHT = 128;
 	static final int TAB = 24, TAB_STEP = 27, MARGIN = 6;
 	static final int GUTTER = 24, INSET = 18, HEADER = 36, FOOTER = 26;
+	static final int MAX_WIDTH = 440, MAX_HEIGHT = 300, MIN_SPREAD_COLUMN = 150;
+	static final int WIDTH_PERCENT = 84, HEIGHT_PERCENT = 82;
 
 	record Bounds(int left, int top, int right, int bottom) {
 		int width() { return right - left; }
@@ -20,16 +22,20 @@ record DiaryLayout(DiaryLayout.Bounds book, boolean horizontalTabs, boolean spre
 	record Index(Bounds search, Bounds clear, Bounds filter, Bounds switchSection, Bounds rows, int footerY) {}
 
 	static DiaryLayout fit(int width, int height, boolean reader) {
-		boolean horizontalTabs = height < 8 * TAB_STEP + 2 * MARGIN;
+		// Keep the diary visibly separate from the viewport; only very small GUIs
+		// use all available space to preserve readable text and functional controls.
+		int targetHeight = Math.min(MAX_HEIGHT, height >= 240 ? height * HEIGHT_PERCENT / 100 : height);
+		boolean horizontalTabs = Math.min(targetHeight, height - 2 * MARGIN) < 8 * TAB;
 		int side = horizontalTabs ? 0 : TAB + 3;
 		int above = horizontalTabs ? TAB + 3 : 0;
-		int availableWidth = Math.max(1, width - side - 2 * MARGIN);
+		int targetWidth = width >= 320 ? width * WIDTH_PERCENT / 100 : width;
+		int availableWidth = Math.max(1, Math.min(width - 2 * MARGIN, targetWidth) - side);
 		int availableHeight = Math.max(1, height - above - 2 * MARGIN);
-		int bookHeight = Math.min(availableHeight, 420);
+		int bookHeight = Math.min(availableHeight, targetHeight);
 		boolean scroll = reader && (bookHeight - HEADER - FOOTER < 144
 				|| availableWidth - 2 * INSET < 140);
-		boolean spread = reader && !scroll && availableWidth >= 2 * 180 + GUTTER + 2 * INSET;
-		int bookWidth = Math.min(availableWidth, reader ? (spread ? 480 : 316) : 560);
+		boolean spread = reader && !scroll && availableWidth >= 2 * MIN_SPREAD_COLUMN + GUTTER + 2 * INSET;
+		int bookWidth = Math.min(availableWidth, reader && !spread ? 300 : MAX_WIDTH);
 		int x = (width - bookWidth - side) / 2 + side;
 		int y = (height - bookHeight - above) / 2 + above;
 		return new DiaryLayout(new Bounds(x, y, x + bookWidth, y + bookHeight), horizontalTabs, spread, scroll);
@@ -42,7 +48,8 @@ record DiaryLayout(DiaryLayout.Bounds book, boolean horizontalTabs, boolean spre
 			int x = book.left() + (book.width() - 8 * step) / 2 + slot * step;
 			return new Bounds(x, book.top() - size, x + size, book.top());
 		}
-		int y = book.top() + slot * TAB_STEP;
+		int step = Math.min(TAB_STEP, (book.height() - TAB) / 7);
+		int y = book.top() + slot * step;
 		return new Bounds(book.left() - TAB, y, book.left(), y + TAB);
 	}
 

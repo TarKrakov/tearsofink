@@ -788,6 +788,12 @@ public class DiaryScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(double mx, double my, int button) {
+		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+			if (!tooSmall()) refresh();
+			if (navigation.back()) changedView();
+			else onClose();
+			return true;
+		}
 		if (tooSmall()) return false;
 		refresh();
 		if (super.mouseClicked(mx, my, button)) return true;
@@ -838,8 +844,8 @@ public class DiaryScreen extends Screen {
 			return true;
 		}
 		if (navigation.mode() != INDEX) {
-			if (key == GLFW_KEY_LEFT || key == GLFW_KEY_PAGE_UP) return turn(-1);
-			if (key == GLFW_KEY_RIGHT || key == GLFW_KEY_PAGE_DOWN) return turn(1);
+			if (key == GLFW_KEY_A || key == GLFW_KEY_LEFT || key == GLFW_KEY_PAGE_UP) return turn(-1);
+			if (key == GLFW_KEY_D || key == GLFW_KEY_RIGHT || key == GLFW_KEY_PAGE_DOWN) return turn(1);
 			if (navigation.mode() == ENTRY && layout.scroll()) {
 				if (key == GLFW_KEY_UP) return scrollReader(-12);
 				if (key == GLFW_KEY_DOWN) return scrollReader(12);
