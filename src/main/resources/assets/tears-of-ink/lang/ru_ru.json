@@ -1492,5 +1492,17 @@
   "subtitles.tears-of-ink.berengar_sword_land": "Беренгар: падение меча",
   "subtitles.tears-of-ink.berengar_chest": "Беренгар: удар в грудь",
   "subtitles.tears-of-ink.berengar_dissolve": "Беренгар: распад на чернила",
-  "message.tears-of-ink.blackwood_closed": "Путь в Чернолесье закрыт, пока Беренгар не повержен."
+  "message.tears-of-ink.blackwood_closed": "Путь в Чернолесье закрыт, пока Беренгар не повержен.",
+  "item.tears-of-ink.spire_hunter_helmet": "Шлем охотника Шпиля",
+  "item.tears-of-ink.spire_hunter_chestplate": "Доспех охотника Шпиля",
+  "item.tears-of-ink.spire_hunter_leggings": "Поножи охотника Шпиля",
+  "item.tears-of-ink.spire_hunter_boots": "Ботинки охотника Шпиля",
+  "item.tears-of-ink.blood_hunter_helmet": "Шлем Кровавого охотника",
+  "item.tears-of-ink.blood_hunter_chestplate": "Доспех Кровавого охотника",
+  "item.tears-of-ink.blood_hunter_leggings": "Поножи Кровавого охотника",
+  "item.tears-of-ink.blood_hunter_boots": "Ботинки Кровавого охотника",
+  "item.tears-of-ink.ink_hunter_helmet": "Шлем Чернильного охотника",
+  "item.tears-of-ink.ink_hunter_chestplate": "Доспех Чернильного охотника",
+  "item.tears-of-ink.ink_hunter_leggings": "Поножи Чернильного охотника",
+  "item.tears-of-ink.ink_hunter_boots": "Ботинки Чернильного охотника"
 }

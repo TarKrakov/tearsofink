@@ -1492,5 +1492,17 @@
   "subtitles.tears-of-ink.berengar_sword_land": "Berengar: sword land",
   "subtitles.tears-of-ink.berengar_chest": "Berengar: chest",
   "subtitles.tears-of-ink.berengar_dissolve": "Berengar: dissolve",
-  "message.tears-of-ink.blackwood_closed": "The way into Blackwood is sealed until Berengar falls."
+  "message.tears-of-ink.blackwood_closed": "The way into Blackwood is sealed until Berengar falls.",
+  "item.tears-of-ink.spire_hunter_helmet": "Spire Hunter Helmet",
+  "item.tears-of-ink.spire_hunter_chestplate": "Spire Hunter Chestplate",
+  "item.tears-of-ink.spire_hunter_leggings": "Spire Hunter Leggings",
+  "item.tears-of-ink.spire_hunter_boots": "Spire Hunter Boots",
+  "item.tears-of-ink.blood_hunter_helmet": "Blood Hunter Helmet",
+  "item.tears-of-ink.blood_hunter_chestplate": "Blood Hunter Chestplate",
+  "item.tears-of-ink.blood_hunter_leggings": "Blood Hunter Leggings",
+  "item.tears-of-ink.blood_hunter_boots": "Blood Hunter Boots",
+  "item.tears-of-ink.ink_hunter_helmet": "Ink Hunter Helmet",
+  "item.tears-of-ink.ink_hunter_chestplate": "Ink Hunter Chestplate",
+  "item.tears-of-ink.ink_hunter_leggings": "Ink Hunter Leggings",
+  "item.tears-of-ink.ink_hunter_boots": "Ink Hunter Boots"
 }

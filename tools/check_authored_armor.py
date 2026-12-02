@@ -22,6 +22,9 @@ MODELS = {
         "blood_reinforced_mask", "blood_padded_mantle", "blood_reinforced_skirt", "blood_caligae"),
     "blood_heavy_armor": (
         "blood_closed_helmet", "blood_chainmail", "blood_plate_kilt", "blood_armored_boots"),
+    "spire_hunter_armor": ("spire_hunter_helmet", "spire_hunter_chestplate", "spire_hunter_leggings", "spire_hunter_boots"),
+    "blood_hunter_armor": ("blood_hunter_helmet", "blood_hunter_chestplate", "blood_hunter_leggings", "blood_hunter_boots"),
+    "ink_hunter_armor": ("ink_hunter_helmet", "ink_hunter_chestplate", "ink_hunter_leggings", "ink_hunter_boots"),
 }
 SLOT_GROUPS = {
     "helmet": "head",
@@ -51,7 +54,27 @@ def validate(model_name, ids):
     tex = textures[0]
     filename = tex["name"]
     assert re.fullmatch(r"[a-z0-9_.-]+\.png", filename), (model_name, filename)
-    png_path = ASSETS / "textures/armor" / filename
+    hunter = model_name.endswith("_hunter_armor")
+    png_path = ASSETS / ("textures/entity/hunter" if hunter else "textures/armor") / filename
+    if hunter:
+        import base64
+        assert base64.b64decode(tex["source"].split(",", 1)[1]) == png_path.read_bytes(), model_name
+        original = json.loads((ROOT / "blockbench/hunter_model.bbmodel").read_text(encoding="utf-8"))
+        old_cubes = {c["uuid"]: c for c in original["elements"]}
+        gear_ids = {child for bone in original["outliner"] for variant in bone["children"]
+                    if isinstance(variant, dict) for child in variant["children"]}
+        selected = set()
+        for cube in model["elements"]:
+            uuid = cube["uuid"]
+            assert uuid in gear_ids and uuid not in selected, (model_name, uuid)
+            selected.add(uuid)
+            old = old_cubes[uuid]
+            for key in ("from", "to", "origin", "rotation", "inflate", "uv_offset"):
+                assert cube.get(key) == old.get(key), (model_name, uuid, key)
+            assert {k: {a: b for a, b in face.items() if a != "texture"}
+                    for k, face in cube["faces"].items()} == old["faces"], (model_name, uuid, "UV")
+        # No base NPC body cubes, duplicated geometry or painted replacements.
+        expected = {"spire_hunter_armor": [36,16,6,6], "blood_hunter_armor": [24,26,6,6], "ink_hunter_armor": [15,23,4,8]}[model_name]
     assert png_path.is_file(), f"{model_name}: missing PNG {png_path}"
     png = png_path.read_bytes()
     assert png[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", (model_name, "bad PNG")
@@ -81,8 +104,11 @@ def validate(model_name, ids):
                         continue
                     assert face["texture"] == 0, (model_name, "texture index")
                     u0, v0, u1, v1 = face["uv"]
-                    assert 0 <= min(u0, u1) and max(u0, u1) <= u, (model_name, "UV U range")
-                    assert 0 <= min(v0, v1) and max(v0, v1) <= v, (model_name, "UV V range")
+                    # Hunter box UVs include intentional negative offsets from the NPC source;
+                    # checked for exact equality above, never clamp or redraw them here.
+                    if not hunter:
+                        assert 0 <= min(u0, u1) and max(u0, u1) <= u, (model_name, "UV U range")
+                        assert 0 <= min(v0, v1) and max(v0, v1) <= v, (model_name, "UV V range")
             else:
                 group = groups[node["uuid"]]
                 name = group["name"]
@@ -94,6 +120,8 @@ def validate(model_name, ids):
 
     walk(model["outliner"])
     assert all(counts.values()), (model_name, "missing slot geometry", counts)
+    if hunter:
+        assert list(counts.values()) == expected, (model_name, counts, expected)
     for item_id in ids:
         json_path = ASSETS / "models/item" / f"{item_id}.json"
         item = json.loads(json_path.read_text(encoding="utf-8"))

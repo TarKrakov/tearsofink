@@ -328,5 +328,6 @@ public final class ModItems {
 
 	public static void init() {
 		ModArmor.init();
+		ModHunterArmor.init();
 	}
 }

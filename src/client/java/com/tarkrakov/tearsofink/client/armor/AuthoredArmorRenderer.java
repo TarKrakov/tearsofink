@@ -91,10 +91,17 @@ public final class AuthoredArmorRenderer implements ArmorRenderer {
         registerSet("blood_light_armor", "blood_veil", "blood_robe", "blood_skirt", "blood_sandals");
         registerSet("blood_medium_armor", "blood_reinforced_mask", "blood_padded_mantle", "blood_reinforced_skirt", "blood_caligae");
         registerSet("blood_heavy_armor", "blood_closed_helmet", "blood_chainmail", "blood_plate_kilt", "blood_armored_boots");
+        registerSetFrom("spire_hunter_armor", "textures/entity/hunter/", "spire_hunter_helmet", "spire_hunter_chestplate", "spire_hunter_leggings", "spire_hunter_boots");
+        registerSetFrom("blood_hunter_armor", "textures/entity/hunter/", "blood_hunter_helmet", "blood_hunter_chestplate", "blood_hunter_leggings", "blood_hunter_boots");
+        registerSetFrom("ink_hunter_armor", "textures/entity/hunter/", "ink_hunter_helmet", "ink_hunter_chestplate", "ink_hunter_leggings", "ink_hunter_boots");
     }
 
     /** Additional sets use the same group contract, with no new renderer class. */
     private static void registerSet(String file, String... ids) {
+        registerSetFrom(file, "textures/armor/", ids);
+    }
+
+    private static void registerSetFrom(String file, String textureDirectory, String... ids) {
         String path = "/assets/tears-of-ink/armor_models/" + file + ".bbmodel";
         try (var stream = AuthoredArmorRenderer.class.getResourceAsStream(path)) {
             if (stream == null) throw new IllegalStateException("Missing " + path);
@@ -104,7 +111,7 @@ public final class AuthoredArmorRenderer implements ArmorRenderer {
             var tex = textures.get(0).getAsJsonObject();
             String filename = tex.get("name").getAsString();
             if (!filename.matches("[a-z0-9_./-]+\\.png") || filename.contains("..")) throw new IllegalArgumentException("Invalid texture name");
-            var result = new AuthoredArmorRenderer(TearsOfInk.id("textures/armor/" + filename));
+            var result = new AuthoredArmorRenderer(TearsOfInk.id(textureDirectory + filename));
             var resolution = model.getAsJsonObject("resolution");
             float uWidth = number(tex, "uv_width", number(resolution, "width", 64));
             float vHeight = number(tex, "uv_height", number(resolution, "height", 64));

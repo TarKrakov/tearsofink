@@ -173,6 +173,7 @@ public final class ModCreativeTab {
 
 	public static final CreativeModeTab ARMOR = register("armor", () -> new ItemStack(ModArmor.items().get(0)), (params, output) -> {
 		ModArmor.items().stream().filter(item -> !RetiredEquipment.contains(item)).forEach(output::accept);
+		ModHunterArmor.items().forEach(output::accept);
 	});
 
 	public static final CreativeModeTab MATERIALS = register("materials", () -> new ItemStack(ModItems.PALE_INGOT), (params, output) -> {
