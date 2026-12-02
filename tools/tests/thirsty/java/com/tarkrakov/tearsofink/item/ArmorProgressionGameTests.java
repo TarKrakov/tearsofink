@@ -28,6 +28,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -39,6 +40,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import java.util.UUID;
 
 public final class ArmorProgressionGameTests implements FabricGameTest {
+    static ServerLevel landsFixture;
     @GameTest(template = EMPTY_STRUCTURE)
     public void armorStacksAndPools(GameTestHelper test) {
         int count = 0;
@@ -92,27 +94,43 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
     @GameTest(template = EMPTY_STRUCTURE)
     public void damageHooksAndLandsContext(GameTestHelper test) {
         var overworld = test.getLevel();
-        var lands = ModDimensions.lands(overworld.getServer());
-        test.assertTrue(lands != null, "Ink Lands exists");
-        var player = new ArmorPlayer(lands);
         var outside = new ArmorPlayer(overworld);
         var attacker = test.spawn(EntityType.ZOMBIE, new BlockPos(1, 1, 1));
+        ItemStack outsideArmor = bloodPiece();
+        Awakening.set(outsideArmor, 0, new Awakening.Slot(Awakening.GUARD, 3));
+        outside.setItemSlot(EquipmentSlot.HEAD, outsideArmor);
+        outside.setAttached(InkPowers.DATA, InkPowers.get(outside).withInside(true));
+        near(test, outside.magicDamage(overworld.damageSources().mobAttack(attacker), 8), 8,
+                "Stale inside flag outside Lands does not enable properties");
+
+        var lands = ModDimensions.lands(overworld.getServer());
+        // Vanilla GameTest can boot only the Overworld. Use the same server combat path
+        // with the Lands key on this level just for the synchronous test.
+        if (lands == null) landsFixture = lands = overworld;
+        try {
+            checkLandsDamage(test, lands, attacker);
+        } finally {
+            landsFixture = null;
+        }
+        test.succeed();
+    }
+
+    private static void checkLandsDamage(GameTestHelper test, ServerLevel lands, LivingEntity attacker) {
+        test.assertTrue(ModDimensions.hasLandsRules(lands), "Lands rules fixture");
+        var player = new ArmorPlayer(lands);
         var direct = lands.damageSources().mobAttack(attacker);
         ItemStack armor = bloodPiece();
         Awakening.set(armor, 0, new Awakening.Slot(Awakening.GUARD, 3));
         player.setItemSlot(EquipmentSlot.HEAD, armor);
         var stats = armor.getItem().getDefaultAttributeModifiers();
         stats.forEach(EquipmentSlot.HEAD, (attribute, modifier) -> player.getAttribute(attribute).addTransientModifier(modifier));
-        outside.setItemSlot(EquipmentSlot.HEAD, armor.copy());
 
         float afterArmor = CombatRules.getDamageAfterAbsorb(player, 8, direct,
                 (float) player.getAttributeValue(Attributes.ARMOR), (float) player.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
         near(test, player.armorDamage(direct, 8), afterArmor, "Fractional armor is used in vanilla combat");
         near(test, player.magicDamage(direct, afterArmor), afterArmor, "Awakenings require inside");
         player.setAttached(InkPowers.DATA, InkPowers.get(player).withInside(true));
-        outside.setAttached(InkPowers.DATA, InkPowers.get(outside).withInside(true));
         near(test, player.magicDamage(direct, afterArmor), afterArmor * (1 - Awakening.GUARD.value(armor, 3)), "Direct melee reduced");
-        near(test, outside.magicDamage(direct, 8), 8, "Stale inside flag outside Lands does not enable properties");
         near(test, player.magicDamage(lands.damageSources().fall(), 8), 8, "Falls are not melee");
         near(test, player.magicDamage(lands.damageSources().fellOutOfWorld(), 8), 8, "Bypass damage unchanged");
 
@@ -126,7 +144,7 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
         ItemStack hood = piece("pale_headband");
         player.setItemSlot(EquipmentSlot.HEAD, hood);
         Awakening.set(hood, 0, new Awakening.Slot(Awakening.DEFLECTION, 3));
-        var arrow = EntityType.ARROW.create(overworld);
+        var arrow = EntityType.ARROW.create(lands);
         var projectile = lands.damageSources().arrow(arrow, attacker);
         near(test, player.magicDamage(projectile, 8), 8 * (1 - Awakening.DEFLECTION.value(hood, 3)), "Only ranged property reduces projectile hit");
 
@@ -156,7 +174,6 @@ public final class ArmorProgressionGameTests implements FabricGameTest {
             wear += hood.getDamageValue();
         }
         test.assertTrue(wear > 64 && wear < 128, "Preservation saves ordinary wear in the real armor damage path");
-        test.succeed();
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
