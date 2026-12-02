@@ -11,6 +11,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.ArmorRenderer;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.ItemRenderer;
@@ -78,11 +80,15 @@ public final class AuthoredArmorRenderer implements ArmorRenderer {
     }
     private static final Map<Item, AuthoredArmorRenderer> RENDERERS = new HashMap<>();
     private final ResourceLocation texture;
+    private final boolean fitHunterArms;
     private final Map<EquipmentSlot, Map<Bone, List<Quad>>> mesh = new EnumMap<>(EquipmentSlot.class);
     private final Map<Bone, Vector3f> neutralPivots = new EnumMap<>(Bone.class);
     private static final List<EquipmentSlot> ITEM_SLOTS = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
 
-    private AuthoredArmorRenderer(ResourceLocation texture) { this.texture = texture; }
+    private AuthoredArmorRenderer(ResourceLocation texture, boolean fitHunterArms) {
+        this.texture = texture;
+        this.fitHunterArms = fitHunterArms;
+    }
 
     public static void init() {
         registerSet("pale_heavy_armor", "pale_closed_helmet", "pale_cuirass", "pale_plate_leggings", "pale_sabatons");
@@ -111,7 +117,7 @@ public final class AuthoredArmorRenderer implements ArmorRenderer {
             var tex = textures.get(0).getAsJsonObject();
             String filename = tex.get("name").getAsString();
             if (!filename.matches("[a-z0-9_./-]+\\.png") || filename.contains("..")) throw new IllegalArgumentException("Invalid texture name");
-            var result = new AuthoredArmorRenderer(TearsOfInk.id(textureDirectory + filename));
+            var result = new AuthoredArmorRenderer(TearsOfInk.id(textureDirectory + filename), file.endsWith("_hunter_armor"));
             var resolution = model.getAsJsonObject("resolution");
             float uWidth = number(tex, "uv_width", number(resolution, "width", 64));
             float vHeight = number(tex, "uv_height", number(resolution, "height", 64));
@@ -265,15 +271,29 @@ public final class AuthoredArmorRenderer implements ArmorRenderer {
         if (parts == null) return;
         VertexConsumer consumer = buffer(buffers, stack);
         for (var entry : parts.entrySet()) {
-            renderPart(pose, consumer, entry.getKey().part(contextModel), entry.getValue(), light);
+            Bone bone = entry.getKey();
+            renderPart(pose, consumer, bone.part(contextModel), entry.getValue(), light,
+                    armFit(bone, entity));
         }
     }
     private VertexConsumer buffer(MultiBufferSource buffers, ItemStack stack) {
         return ItemRenderer.getArmorFoilBuffer(buffers, RenderType.entityCutout(texture), stack.hasFoil());
     }
-    private static void renderPart(PoseStack pose, VertexConsumer consumer, ModelPart part, List<Quad> quads, int light) {
+    private HunterArmFit armFit(Bone bone, LivingEntity entity) {
+        if (!fitHunterArms || !(entity instanceof AbstractClientPlayer player)
+                || (bone != Bone.RIGHT_ARM && bone != Bone.LEFT_ARM)) return null;
+        return HunterArmFit.forArm(bone == Bone.RIGHT_ARM, player.getSkin().model() == PlayerSkin.Model.SLIM);
+    }
+
+    private static void renderPart(PoseStack pose, VertexConsumer consumer, ModelPart part, List<Quad> quads,
+                                   int light, HunterArmFit fit) {
         pose.pushPose();
         part.translateAndRotate(pose);
+        // Apply in the animated arm's local frame, never in world space.
+        if (fit != null) {
+            pose.translate(fit.offsetX() / 16f, 0, 0);
+            pose.scale(fit.scaleX(), 1f, fit.scaleZ());
+        }
         var matrix = pose.last();
         for (Quad quad : quads) {
             Vector3f n = quad.normal();
@@ -345,12 +365,14 @@ public final class AuthoredArmorRenderer implements ArmorRenderer {
 
     /** Vanilla first-person visible hands (empty hand/map). Weapon-only FP paths do not render a player arm. */
     public static void renderHand(PoseStack pose, MultiBufferSource buffers, ItemStack chest,
-                                  ModelPart arm, boolean right, int light) {
+                                  ModelPart arm, boolean right, int light, AbstractClientPlayer player) {
         var renderer = RENDERERS.get(chest.getItem());
         if (renderer == null) return;
         var parts = renderer.mesh.get(EquipmentSlot.CHEST);
         if (parts == null) return;
-        var quads = parts.get(right ? Bone.RIGHT_ARM : Bone.LEFT_ARM);
-        if (quads != null) renderPart(pose, renderer.buffer(buffers, chest), arm, quads, light);
+        Bone bone = right ? Bone.RIGHT_ARM : Bone.LEFT_ARM;
+        var quads = parts.get(bone);
+        if (quads != null) renderPart(pose, renderer.buffer(buffers, chest), arm, quads, light,
+                renderer.armFit(bone, player));
     }
 }
