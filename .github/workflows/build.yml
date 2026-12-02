@@ -57,6 +57,10 @@ jobs:
           java -cp /tmp/toi-diary-test com.tarkrakov.tearsofink.client.prologue.DiaryNavigationTest
       - name: validate armor weights, progression and recipes
         run: python3 tools/check_armor_balance.py
+      - name: validate hunter set effect tuning
+        run: |
+          javac --release 21 -d /tmp/toi-hunter-set-test src/main/java/com/tarkrakov/tearsofink/item/HunterArmorTuning.java tools/tests/HunterArmorTuningTest.java
+          java -cp /tmp/toi-hunter-set-test HunterArmorTuningTest
       - name: validate food balance and soul composition
         run: |
           javac -d /tmp/toi-food-test src/main/java/com/tarkrakov/tearsofink/ink/FoodBalance.java tools/tests/FoodBalanceTest.java

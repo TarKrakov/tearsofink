@@ -1504,5 +1504,14 @@
   "item.tears-of-ink.ink_hunter_helmet": "Ink Hunter Helmet",
   "item.tears-of-ink.ink_hunter_chestplate": "Ink Hunter Chestplate",
   "item.tears-of-ink.ink_hunter_leggings": "Ink Hunter Leggings",
-  "item.tears-of-ink.ink_hunter_boots": "Ink Hunter Boots"
+  "item.tears-of-ink.ink_hunter_boots": "Ink Hunter Boots",
+  "equipment.tears-of-ink.weight.hunter": "Hunter",
+  "equipment.tears-of-ink.armor.role.hunter": "Enhanced protection without a movement penalty.",
+  "equipment.tears-of-ink.armor.hunter.set": "Full set effect (4/4)",
+  "equipment.tears-of-ink.armor.hunter.spire": "Weapon skill Ink cost: −%s%%",
+  "equipment.tears-of-ink.armor.hunter.blood": "Restore %s health every %s s",
+  "equipment.tears-of-ink.armor.hunter.ink": "Successful weapon attack: +%s Ink",
+  "equipment.tears-of-ink.armor.hunter.conditions": "Active in the Ink Lands. Does not stack with other sets.",
+  "equipment.tears-of-ink.armor.hunter.blood_detail": "Healing is affected by Soul strength.",
+  "equipment.tears-of-ink.armor.hunter.ink_detail": "At most one reward per tick; one per volley. Bleeding does not count as an attack."
 }

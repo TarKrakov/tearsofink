@@ -44,7 +44,10 @@ public final class RangedProjectile extends ThrowableItemProjectile {
         super(ModEntities.RANGED_SHOT,owner,level);
         this.damage=damage; this.bleed=bleed; this.slow=slow; this.pairHits=pairHits;
     }
-    public static Map<UUID,Long> pair() { return new HashMap<>(); }
+    private static final class VolleyHits extends HashMap<UUID,Long> {
+        boolean hunterInkGranted;
+    }
+    public static Map<UUID,Long> pair() { return new VolleyHits(); }
     @Override protected Item getDefaultItem(){ return Items.ARROW; }
     public void limitLifetime(int ticks){lifetime=Math.clamp(ticks,1,100);}
     @Override public void tick(){
@@ -99,11 +102,14 @@ public final class RangedProjectile extends ThrowableItemProjectile {
         Vec3 head=crossbowBolt()?CrossbowHeadshots.contact(this,target,collisionStart,collisionEnd):null;
         float finalDamage=head!=null?damage*CrossbowTuning.HEADSHOT_MULTIPLIER:damage;
         if(com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(level))finalDamage=perks.damage(p,target,finalDamage);
-        float before=target.getHealth();
+        float before=target.getHealth(), absorptionBefore=target.getAbsorptionAmount();
         boolean accepted;
         try { accepted=target.hurt(damageSources().thrown(this,p),finalDamage); }
         finally { if(companion) target.invulnerableTime=Math.max(old,target.invulnerableTime); }
         if(!accepted) return;
+        if (!(pairHits instanceof VolleyHits volley && volley.hunterInkGranted)
+                && com.tarkrakov.tearsofink.item.HunterArmorEffects.onWeaponHit(p, target, before, absorptionBefore)
+                && pairHits instanceof VolleyHits volley) volley.hunterInkGranted = true;
         if(com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(level))perks.afterHit(p,Math.max(0,before-target.getHealth()));
         if(head!=null){
             level.sendParticles(ParticleTypes.CRIT,head.x,head.y,head.z,10,.12,.12,.12,.12);

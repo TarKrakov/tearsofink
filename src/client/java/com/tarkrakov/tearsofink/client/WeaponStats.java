@@ -4,6 +4,8 @@ import com.tarkrakov.tearsofink.hunt.HunterWeaponItem;
 import com.tarkrakov.tearsofink.item.Descriptions;
 import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
+import com.tarkrakov.tearsofink.item.HunterArmorItem;
+import com.tarkrakov.tearsofink.item.HunterArmorTuning;
 import com.tarkrakov.tearsofink.skill.Skill;
 import com.tarkrakov.tearsofink.weapon.*;
 import com.tarkrakov.tearsofink.weapon.blood.BloodAbilities;
@@ -276,6 +278,19 @@ public final class WeaponStats {
         add(out, "armor.toughness", ChatFormatting.WHITE, fmt(tough));
         add(out, "armor.speed", speed < -0.00001 ? ChatFormatting.RED : speed > 0.00001 ? ChatFormatting.GREEN : ChatFormatting.GRAY, signed(speed));
         durability(out, stack);
+        if (armor instanceof HunterArmorItem hunter) {
+            add(out, "armor.hunter.set", ChatFormatting.GOLD);
+            switch (hunter.faction()) {
+                case SPIRE -> add(out, "armor.hunter.spire", ChatFormatting.AQUA, fmt(HunterArmorTuning.SPIRE_DISCOUNT * 100));
+                case BLOOD -> add(out, "armor.hunter.blood", ChatFormatting.RED, fmt(HunterArmorTuning.BLOOD_HEAL), fmt(HunterArmorTuning.BLOOD_INTERVAL / 20.0));
+                case INK -> add(out, "armor.hunter.ink", ChatFormatting.DARK_PURPLE, fmt(HunterArmorTuning.INK_PER_HIT));
+            }
+            if (detail) {
+                add(out, "armor.hunter.conditions", ChatFormatting.GRAY);
+                if (hunter.faction() == HunterArmorItem.Faction.BLOOD) add(out, "armor.hunter.blood_detail", ChatFormatting.GRAY);
+                if (hunter.faction() == HunterArmorItem.Faction.INK) add(out, "armor.hunter.ink_detail", ChatFormatting.GRAY);
+            }
+        }
         if (detail) {
             add(out, "armor.role." + armor.weightId(), ChatFormatting.GRAY);
             add(out, "armor.toughness_help", ChatFormatting.GRAY);

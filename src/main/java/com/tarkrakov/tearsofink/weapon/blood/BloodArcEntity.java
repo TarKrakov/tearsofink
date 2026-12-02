@@ -90,10 +90,15 @@ public class BloodArcEntity extends Entity implements net.minecraft.world.entity
 		AABB box = new AABB(position().subtract(side).add(0, -0.8, 0), next.add(side).add(0, 1.0, 0)).inflate(0.3);
 		for (LivingEntity t : level.getEntitiesOfClass(LivingEntity.class, box, t -> t != owner && t.isAlive() && (only == null || only.equals(t.getUUID())))) {
 			if (!hit.add(t.getUUID())) continue;
+			float healthBefore = t.getHealth(), absorptionBefore = t.getAbsorptionAmount();
 			boolean hurt = owner instanceof ServerPlayer p ? t.hurt(p.damageSources().playerAttack(p), damage)
 					: owner instanceof LivingEntity mob ? t.hurt(level.damageSources().mobAttack(mob), damage)
 					: t.hurt(level.damageSources().magic(), damage);
-			if (hurt) Bleeding.apply(t, owner, bleed);
+			if (hurt) {
+				if (owner instanceof ServerPlayer p)
+					com.tarkrakov.tearsofink.item.HunterArmorEffects.onWeaponHit(p, t, healthBefore, absorptionBefore);
+				Bleeding.apply(t, owner, bleed);
+			}
 		}
 		setPos(next);
 		travelled += v.length();

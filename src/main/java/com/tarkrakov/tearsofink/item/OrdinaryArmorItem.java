@@ -17,7 +17,7 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 import java.util.Map;
 
-public final class OrdinaryArmorItem extends ArmorItem {
+public class OrdinaryArmorItem extends ArmorItem {
 	public enum Tier {
 		DIM(0, 1.0),
 		CONTRASTED(0.25, 1.15),
@@ -35,6 +35,9 @@ public final class OrdinaryArmorItem extends ArmorItem {
 	}
 
 	enum Weight {
+		HUNTER("hunter", ArmorMaterials.IRON, 1.5f,
+				new Piece(3.5, 330, 0), new Piece(5.5, 480, 0),
+				new Piece(4.5, 440, 0), new Piece(3.5, 370, 0)),
 		// D-098: per-piece armor (HP-independent points), durability, total movement multiplier.
 		LIGHT("light", ArmorMaterials.LEATHER, 0.25f,
 				new Piece(1.5, 110, 0.02), new Piece(3.5, 160, 0.03),
@@ -122,7 +125,7 @@ public final class OrdinaryArmorItem extends ArmorItem {
 	@Override
 	public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotIndex, boolean selected) {
 		super.inventoryTick(stack, level, entity, slotIndex, selected);
-		if (level.isClientSide || weight == Weight.MEDIUM) return;
+		if (level.isClientSide || weight == Weight.MEDIUM || weight == Weight.HUNTER) return;
 		var stored = stack.get(DataComponents.ATTRIBUTE_MODIFIERS);
 		Tier tier = tier(stack);
 		if (legacyModifiers[tier.ordinal()].equals(stored)) {

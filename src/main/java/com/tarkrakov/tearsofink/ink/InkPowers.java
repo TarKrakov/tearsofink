@@ -94,6 +94,8 @@ public final class InkPowers {
 			InkData data = get(player);
 			if (!data.inside() || !player.isAlive()) continue;
 
+			com.tarkrakov.tearsofink.item.HunterArmorEffects.tick(player);
+
 			// восстановление — только внутри области
 			float soul = Math.min(data.soulMax(), data.soul() + InkData.SOUL_REGEN_PER_SECOND / 20f);
 			float ink = Math.min(data.inkMax(), data.ink() + InkData.INK_REGEN_PER_SECOND / 20f);

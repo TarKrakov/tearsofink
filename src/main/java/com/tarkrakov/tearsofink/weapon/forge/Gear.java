@@ -205,11 +205,38 @@ public final class Gear {
 		}
 		ACTIVE_HIT.set(new HitFrame(target, source, previous));
 		try {
-			return original.hurt(outgoing(target, source, amount));
+			float healthBefore = target.getHealth(), absorptionBefore = target.getAbsorptionAmount();
+			boolean accepted = original.hurt(outgoing(target, source, amount));
+			if (accepted && source.getEntity() instanceof ServerPlayer player && hunterInkWeapon(player, source)) {
+				com.tarkrakov.tearsofink.item.HunterArmorEffects.onWeaponHit(player, target, healthBefore, absorptionBefore);
+			}
+			return accepted;
 		} finally {
 			if (previous == null) ACTIVE_HIT.remove(); else ACTIVE_HIT.set(previous);
 		}
 	}
+
+    /** Weapon provenance only: no fists, bleeding ticks, environmental or potion damage.
+     * RangedProjectile handles its shared volley separately. */
+    private static boolean hunterInkWeapon(ServerPlayer player, DamageSource source) {
+        if (source.is(com.tarkrakov.tearsofink.weapon.blood.Bleeding.DAMAGE)) return false;
+        Entity direct = source.getDirectEntity();
+        if (direct instanceof com.tarkrakov.tearsofink.weapon.ranged.RangedProjectile) return false;
+        if (MOD_WAVE.get() == source || RANGED_HIT.get() == source) return true;
+        if (direct == player && source.is(DamageTypes.PLAYER_ATTACK)) {
+            ItemStack weapon = com.tarkrakov.tearsofink.weapon.combat.PaleLongswordMoves.damageWeapon(player,
+                    com.tarkrakov.tearsofink.weapon.combat.PaleGreatswordMoves.damageWeapon(player));
+            return meleeWeapon(weapon);
+        }
+        if (direct instanceof AbstractArrow || direct instanceof com.tarkrakov.tearsofink.weapon.InkBlotEntity
+                || direct instanceof FireworkRocketEntity rocket && rocket.isShotAtAngle()) return true;
+        if (direct == null || direct == player) return false;
+        ItemStack fired = direct.getWeaponItem();
+        return fired != null && !fired.isEmpty() && (meleeWeapon(fired)
+                || fired.getItem() instanceof net.minecraft.world.item.BowItem
+                || fired.getItem() instanceof net.minecraft.world.item.CrossbowItem
+                || fired.getItem() instanceof com.tarkrakov.tearsofink.weapon.ranged.RangedItem);
+    }
 
 	/** Apply affinity exactly once at the damage boundary; perks still operate only in Lands. */
 	public static float outgoing(LivingEntity target, DamageSource source, float amount) {

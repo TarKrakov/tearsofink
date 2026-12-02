@@ -56,8 +56,11 @@ public final class Skills {
 	public static boolean resourceReady(ServerPlayer p, Skill skill) {
 		if (p.getAbilities().instabuild) return true;
 		InkData data = InkPowers.get(p);
-		float mult = com.tarkrakov.tearsofink.weapon.forge.Awakening.costMult(weaponOf(p, skill));
-		return data.ink() >= skill.inkCost() * mult && data.soul() >= skill.soulCost()
+		ItemStack weapon = weaponOf(p, skill);
+		float mult = com.tarkrakov.tearsofink.weapon.forge.Awakening.costMult(weapon);
+		float inkCost = skill.inkCost() * mult;
+		if (weapon != null) inkCost = com.tarkrakov.tearsofink.item.HunterArmorEffects.weaponInkCost(p, inkCost);
+		return data.ink() >= inkCost && data.soul() >= skill.soulCost()
 				&& (skill.healthCost() <= 0 || p.getHealth() > skill.healthCost() * mult);
 	}
 
@@ -167,6 +170,7 @@ public final class Skills {
         float rangedCooldown=com.tarkrakov.tearsofink.weapon.forge.Awakening.cooldownMult(gearWeapon);
 		float costMult = com.tarkrakov.tearsofink.weapon.forge.Awakening.costMult(gearWeapon);
 		float inkCost = skill.inkCost() * costMult, healthCost = skill.healthCost() * costMult;
+		if (gearWeapon != null) inkCost = com.tarkrakov.tearsofink.item.HunterArmorEffects.weaponInkCost(player, inkCost);
 		// Ранги Пути Чернил усиливают мобильность, но не снижают цену охотничьих приёмов.
 		var inkRank = com.tarkrakov.tearsofink.vow.InkRank.active(player);
 		if (skill == ModSkills.INK_JUMP && inkRank.atLeast(com.tarkrakov.tearsofink.vow.InkRank.TAINTED))

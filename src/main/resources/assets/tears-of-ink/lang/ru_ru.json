@@ -1504,5 +1504,14 @@
   "item.tears-of-ink.ink_hunter_helmet": "Шлем Чернильного охотника",
   "item.tears-of-ink.ink_hunter_chestplate": "Доспех Чернильного охотника",
   "item.tears-of-ink.ink_hunter_leggings": "Поножи Чернильного охотника",
-  "item.tears-of-ink.ink_hunter_boots": "Ботинки Чернильного охотника"
+  "item.tears-of-ink.ink_hunter_boots": "Ботинки Чернильного охотника",
+  "equipment.tears-of-ink.weight.hunter": "Охотничья",
+  "equipment.tears-of-ink.armor.role.hunter": "Усиленная защита без штрафа к движению.",
+  "equipment.tears-of-ink.armor.hunter.set": "Эффект полного комплекта (4/4)",
+  "equipment.tears-of-ink.armor.hunter.spire": "Расход Чернил на приёмы оружия: −%s%%",
+  "equipment.tears-of-ink.armor.hunter.blood": "Восстановление здоровья: %s ед. раз в %s с",
+  "equipment.tears-of-ink.armor.hunter.ink": "Успешная атака оружием: +%s Чернил",
+  "equipment.tears-of-ink.armor.hunter.conditions": "Действует в Чернильных Землях. Не складывается с другими комплектами.",
+  "equipment.tears-of-ink.armor.hunter.blood_detail": "Восстановление зависит от силы Души.",
+  "equipment.tears-of-ink.armor.hunter.ink_detail": "Не более одного начисления за тик; залп — один раз. Кровотечение не считается атакой."
 }
