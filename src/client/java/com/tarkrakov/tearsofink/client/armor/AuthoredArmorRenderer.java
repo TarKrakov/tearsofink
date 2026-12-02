@@ -289,11 +289,8 @@ public final class AuthoredArmorRenderer implements ArmorRenderer {
                                    int light, HunterArmFit fit) {
         pose.pushPose();
         part.translateAndRotate(pose);
-        // Apply in the animated arm's local frame, never in world space.
-        if (fit != null) {
-            pose.translate(fit.offsetX() / 16f, 0, 0);
-            pose.scale(fit.scaleX(), 1f, fit.scaleZ());
-        }
+        // Keep the authored plate thickness and silhouette; align only the arm center.
+        if (fit != null) pose.translate(fit.offsetX() / 16f, 0, 0);
         var matrix = pose.last();
         for (Quad quad : quads) {
             Vector3f n = quad.normal();
