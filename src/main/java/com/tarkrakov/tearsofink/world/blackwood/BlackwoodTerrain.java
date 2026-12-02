@@ -9,11 +9,14 @@ import static com.tarkrakov.tearsofink.world.blackwood.BlackwoodPlan.INNER_END;
 final class BlackwoodTerrain {
     static final int ARENA_MARGIN = 30;
     static final int WALL_MARGIN = 13;
+    static final int PLANT_MARGIN = 3;
     private static final int ROAD_MARGIN = 18;
     private static final int INNER_MARGIN = 12;
     private static final double ROAD_WIDTH = 3.2;
 
     record Grade(int floor, double distance, double reach, double rise) {
+        boolean active() { return distance < reach; }
+
         int height(int natural) {
             double slope = distance * rise;
             double taper = Mth.clamp(3 * (reach - distance) / reach, 0, 1);
@@ -41,16 +44,16 @@ final class BlackwoodTerrain {
             int width = z > 22 ? 4 : z >= 8 && z <= 15 ? 8 : 6;
             double distance = distance(side - width, along);
             int reach = Math.max(0, z - 22);
-            return distance >= INNER_MARGIN ? null :
+            return distance >= INNER_MARGIN + PLANT_MARGIN ? null :
                     new Grade(y + Mth.clamp(natural - y, -reach / 3, reach / 3), distance, INNER_MARGIN, 1.15);
         }
         double arena = distance(side - ARENA_HALF, ARENA_BACK - z);
-        Grade grade = arena < ARENA_MARGIN ? new Grade(y, arena, ARENA_MARGIN, 1.15) : null;
+        Grade grade = arena < ARENA_MARGIN + PLANT_MARGIN ? new Grade(y, arena, ARENA_MARGIN, 1.15) : null;
         if (z < ARENA_BACK && z >= gate.joinZ()) {
             double t = gate.approachProgress(z);
             double road = Math.max(0, Math.abs(x - gate.approachAxis(t)) * ROAD_WIDTH / roadHalfWidth(gate, t) - ROAD_WIDTH);
             double margin = Math.min(ROAD_MARGIN, Math.max(2, (z - gate.joinZ()) * 0.8));
-            if (road < margin && (grade == null || road < grade.distance)) {
+            if (road < margin + PLANT_MARGIN && (grade == null || road < margin && (!grade.active() || road < grade.distance))) {
                 return new Grade(roadY(gate, t), road, margin, 1.1);
             }
         }

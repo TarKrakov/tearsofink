@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -182,7 +183,11 @@ public final class BlackwoodWall {
     }
 
     static boolean ready(World world, BlackwoodPlan.Gate gate) {
+        // A FULL chunk can exist before its entities are visible after a teleport or a spectator return.
+        // Wait for the entrance route to tick before reserving the world encounter.
         for (BlockPos at : List.of(gate.launch(), gate.landing(), gate.front())) {
+            long key = ChunkPos.asLong(at.getX() >> 4, at.getZ() >> 4);
+            if (!world.level.isPositionEntityTicking(at) || !world.level.areEntitiesLoaded(key)) return false;
             if (!ModDimensions.chunksReady(world.level, at, 2)) return false;
             var chunk = world.level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
             if (!Integer.valueOf(BlackwoodPlan.VERSION).equals(chunk.getAttached(DECORATED))) return false;
@@ -360,7 +365,10 @@ public final class BlackwoodWall {
             }
             if (graded) {
                 var grade = BlackwoodTerrain.shoulder(gate, gx, gz, natural == Integer.MIN_VALUE ? gate.front().getY() - 1 : natural);
-                if (grade != null && (shoulder == null || grade.distance() < shoulder.distance())) shoulder = grade;
+                if (grade != null) {
+                    cleanup = true;
+                    if (grade.active() && (shoulder == null || grade.distance() < shoulder.distance())) shoulder = grade;
+                }
             } else if (floor == Integer.MIN_VALUE) {
                 cleanup |= gate.floor(gx - 1, gz, 0) != Integer.MIN_VALUE || gate.floor(gx + 1, gz, 0) != Integer.MIN_VALUE
                         || gate.floor(gx, gz - 1, 0) != Integer.MIN_VALUE || gate.floor(gx, gz + 1, 0) != Integer.MIN_VALUE;
@@ -541,6 +549,35 @@ public final class BlackwoodWall {
                 chunk.markPosForPostprocessing(pos);
             }
         }
+    }
+
+    public static BlockState recheckVine(ServerLevel level, ChunkAccess chunk, BlockPos pos, BlockState state) {
+        if (!(state.getBlock() instanceof VineBlock)) return state;
+        var world = world(level);
+        if (world == null || !world.plan.graded()
+                || !Integer.valueOf(BlackwoodPlan.VERSION).equals(chunk.getAttached(DECORATED))) return state;
+        var stem = new BlockPos.MutableBlockPos();
+        var support = new BlockPos.MutableBlockPos();
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            var face = VineBlock.getPropertyForFace(direction);
+            if (!state.getValue(face)) continue;
+            stem.set(pos);
+            while (true) {
+                var anchor = support.setWithOffset(stem, direction);
+                if (VineBlock.isAcceptableNeighbour(level, anchor, direction)) break;
+                var above = level.getBlockState(stem.move(Direction.UP));
+                if (!above.is(state.getBlock()) || !above.getValue(face)) {
+                    state = state.setValue(face, false);
+                    break;
+                }
+            }
+        }
+        // Vanilla processes from lower sections upward. Validate the entire stem before keeping a face.
+        if (state.getValue(VineBlock.UP)) return state;
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            if (state.getValue(VineBlock.getPropertyForFace(direction))) return state;
+        }
+        return Blocks.AIR.defaultBlockState();
     }
 
     private static void fill(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int from, BlockState fill) {

@@ -151,7 +151,7 @@ public final class BlackwoodPlan {
         for (Gate gate : gates) {
             int low = Math.min(40 - ARENA_HALF, gate.joinX - 6), high = Math.max(40 + ARENA_HALF, gate.joinX + 6);
             var bounds = gate.piece.bounds(low, gate.joinZ, high, INNER_END);
-            index(indexedGates, gate, bounds.expand(graded ? BlackwoodTerrain.ARENA_MARGIN : 1));
+            index(indexedGates, gate, bounds.expand(graded ? BlackwoodTerrain.ARENA_MARGIN + BlackwoodTerrain.PLANT_MARGIN : 1));
         }
         indexedPieces.replaceAll((key, value) -> List.copyOf(value));
         indexedGates.replaceAll((key, value) -> List.copyOf(value));

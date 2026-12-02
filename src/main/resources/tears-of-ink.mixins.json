@@ -6,6 +6,7 @@
     "NoiseGeneratorSettingsMixin",
     "NoiseColumnAccessor",
     "AditLightingMixin",
+    "BlackwoodPlantPostprocessMixin",
     "BlackwoodBlockMixin",
     "BlackwoodExplosionMixin",
     "BlackwoodMovementMixin",
