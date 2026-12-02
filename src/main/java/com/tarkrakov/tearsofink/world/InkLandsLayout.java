@@ -856,6 +856,20 @@ public final class InkLandsLayout {
 		return false;
 	}
 
+	/** Planned trunks in the given square, without accessing any chunks. */
+	public java.util.List<BlockPos> heraldCenters(int reach) {
+		var result = new java.util.ArrayList<BlockPos>();
+		for (int x = -reach / BLOOD_CELL - 1; x <= reach / BLOOD_CELL + 1; x++) {
+			for (int z = -reach / BLOOD_CELL - 1; z <= reach / BLOOD_CELL + 1; z++) {
+				long[] blob = bloodBlob(x, z);
+				if (blob != null && Math.abs(blob[0]) <= reach && Math.abs(blob[1]) <= reach) {
+					result.add(new BlockPos((int) blob[0], 0, (int) blob[1]));
+				}
+			}
+		}
+		return result;
+	}
+
 	/** Ближайшее к точке пятно Кроволесья: {x, z, радиус} или null. */
 	public long[] nearestBloodBlob(int x, int z) {
 		int cellX = Math.floorDiv(x, BLOOD_CELL), cellZ = Math.floorDiv(z, BLOOD_CELL);

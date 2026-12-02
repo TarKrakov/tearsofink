@@ -23,5 +23,6 @@ abstract class AditLightingMixin {
 		AditStructure.finishDecoration(context.level(), chunk);
 		com.tarkrakov.tearsofink.world.TemplePaths.finishDecoration(context.level(), chunk);
 		PantheonRuins.finishDecoration(context.level(), chunk);
+		com.tarkrakov.tearsofink.world.blackwood.BlackwoodWall.finishDecoration(context.level(), chunk);
 	}
 }

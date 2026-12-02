@@ -95,6 +95,7 @@ final class AditSites {
 
 	private static boolean clear(InkLandsLayout layout, ChunkPos chunk, Map<Long, Site> sites) {
 		int cx = chunk.getMiddleBlockX(), cz = chunk.getMiddleBlockZ();
+		if (com.tarkrakov.tearsofink.world.blackwood.BlackwoodWall.reserves(layout, cx, cz, 16)) return false;
 		for (long previous : sites.keySet()) {
 			ChunkPos other = new ChunkPos(previous);
 			if (Math.hypot(cx - other.getMiddleBlockX(), cz - other.getMiddleBlockZ()) < MIN_CENTER_GAP) return false;

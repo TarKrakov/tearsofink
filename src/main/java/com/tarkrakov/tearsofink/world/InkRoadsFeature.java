@@ -92,7 +92,8 @@ public class InkRoadsFeature extends Feature<NoneFeatureConfiguration> {
 			for (int dz = 0; dz < 16; dz++) {
 				int x = minX + dx, z = minZ + dz;
 				double[] hit = layout.roadNear(x, z, InkLandsLayout.ROAD_SHOULDER + CUT_SLOPE_WIDTH);
-				if (hit == null || layout.depthInside(x, z) < 0) continue; // за краем дорог нет
+				if (hit == null || layout.depthInside(x, z) < 0
+						|| com.tarkrakov.tearsofink.world.blackwood.BlackwoodWall.ownsRoadColumn(level.getLevel(), x, z)) continue; // за краем дорог нет
 				int road = (int) hit[0];
 				double along = hit[1], fromAxis = hit[2];
 				// 16 ноя: склон выемки — за обочиной стенки срезаются уступом (не отвесная стена в горах)
@@ -203,6 +204,7 @@ public class InkRoadsFeature extends Feature<NoneFeatureConfiguration> {
 				int y = (int) Math.round(ctx.height(road, along));
 				boolean bridge = layout.roadBridge(road, along);
 				int x = p[0], z = p[1];
+				if (com.tarkrakov.tearsofink.world.blackwood.BlackwoodWall.ownsRoadColumn(level.getLevel(), x, z)) continue;
 
 				if (!bridge) {
 					// подножие: камень от земли до уровня полотна

@@ -1,0 +1,430 @@
+package com.tarkrakov.tearsofink.world.blackwood;
+
+import com.tarkrakov.tearsofink.world.InkLandsLayout;
+import com.tarkrakov.tearsofink.world.ModBiomes;
+import com.tarkrakov.tearsofink.world.RoadTerrain;
+import com.tarkrakov.tearsofink.world.TempleNetwork;
+import com.tarkrakov.tearsofink.world.herald.BloodHerald;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static com.tarkrakov.tearsofink.world.blackwood.BlackwoodTemplates.Kind;
+
+public final class BlackwoodPlan {
+    static final int VERSION = 1;
+    static final int ARENA_BACK = -34;
+    static final int ARENA_HALF = 24;
+    static final int ROAD_JOIN = -74;
+    static final int INNER_END = 45;
+    private static final Rotation[] TURNS = {Rotation.NONE, Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_180, Rotation.COUNTERCLOCKWISE_90};
+
+    record Piece(Kind kind, BlockPos origin, int first, int width, Rotation rotation) {
+        BlockPos at(int x, int y, int z) { return origin.offset(turn(new BlockPos(x, y, z), rotation)); }
+        BlockPos local(int x, int z) { return turn(new BlockPos(x - origin.getX(), 0, z - origin.getZ()), inverse(rotation)); }
+
+        BlackwoodTemplates.Column column(BlackwoodTemplates templates, BlockPos local) {
+            int x = local.getX(), z = local.getZ();
+            if (x < 0 || x >= width || z < 0 || z >= kind.depth) return null;
+            return templates.at(kind, x + first, z);
+        }
+
+        Bounds bounds(int x0, int z0, int x1, int z1) {
+            var a = at(x0, 0, z0);
+            var b = at(x1, 0, z1);
+            return new Bounds(Math.min(a.getX(), b.getX()), Math.min(a.getZ(), b.getZ()),
+                    Math.max(a.getX(), b.getX()), Math.max(a.getZ(), b.getZ()));
+        }
+    }
+
+    record Bounds(int minX, int minZ, int maxX, int maxZ) {
+        boolean contains(int x, int z) { return x >= minX && z >= minZ && x <= maxX && z <= maxZ; }
+    }
+
+    public record Gate(int road, Piece piece, int joinX, int joinY, int joinZ) {
+        public BlockPos front() { return piece.at(40, 0, -9); }
+        public BlockPos center() { return piece.at(40, 0, 11); }
+        public BlockPos landing() { return piece.at(40, 0, -7); }
+        public BlockPos launch() { return piece.at(40, 30, 6); }
+        public Direction outward() { return piece.rotation.rotate(Direction.NORTH); }
+        public boolean arena(BlockPos pos) {
+            var p = piece.local(pos.getX(), pos.getZ());
+            return Math.abs(p.getX() - 40) <= ARENA_HALF && p.getZ() >= ARENA_BACK && p.getZ() <= -2
+                    && pos.getY() >= front().getY() - 5 && pos.getY() <= front().getY() + 42;
+        }
+        public boolean trigger(BlockPos pos) {
+            var p = piece.local(pos.getX(), pos.getZ());
+            return Math.abs(p.getX() - 40) <= 11 && p.getZ() >= -23 && p.getZ() <= -4
+                    && Math.abs(pos.getY() - front().getY()) <= 3;
+        }
+
+        /** Floor local to the approach. At the outer endpoint it matches the existing road profile. */
+        int floor(int x, int z, int natural) {
+            int y = piece.origin.getY() - 1;
+            if (z >= 0 && z <= 22) return Math.abs(x - 40) <= (z >= 8 && z <= 15 ? 8 : 6) ? y : Integer.MIN_VALUE;
+            if (z > 22 && z <= INNER_END && Math.abs(x - 40) <= 4) {
+                int reach = z - 22;
+                return y + Mth.clamp(natural - y, -reach / 3, reach / 3);
+            }
+            if (z < 0 && z >= ARENA_BACK && Math.abs(x - 40) <= ARENA_HALF) return y;
+            if (z >= ARENA_BACK || z < joinZ) return Integer.MIN_VALUE;
+            double t = (double) (ARENA_BACK - z) / (ARENA_BACK - joinZ);
+            double axis = Mth.lerp(t * t, 40, joinX);
+            if (Math.abs(x - axis) > 3.2) return Integer.MIN_VALUE;
+            return (int) Math.round(Mth.lerp(t, y, joinY));
+        }
+    }
+
+    private record Road(int road, int side, int center, double distance) {}
+    private record Square(int x, int z, int half, List<Road> roads, double score) {
+        BlockPos corner(int side) { return new BlockPos(x, 0, z).offset(turn(new BlockPos(-half, 0, -half), TURNS[side])); }
+    }
+    private record Draft(Kind kind, BlockPos origin, int first, int width, Rotation rotation, Road road) {}
+
+    private final int x, z, half;
+    private final List<Piece> pieces;
+    private final List<Gate> gates;
+    private final Map<Long, List<Piece>> piecesByChunk;
+    private final Map<Long, List<Gate>> approachesByChunk;
+
+    private BlackwoodPlan(int x, int z, int half, List<Piece> pieces, List<Gate> gates) {
+        this.x = x;
+        this.z = z;
+        this.half = half;
+        this.pieces = List.copyOf(pieces);
+        this.gates = gates.stream().sorted(Comparator.comparingInt(Gate::road)).toList();
+        var indexedPieces = new HashMap<Long, List<Piece>>();
+        var indexedGates = new HashMap<Long, List<Gate>>();
+        for (Piece piece : pieces) index(indexedPieces, piece, piece.bounds(0, 0, piece.width - 1, piece.kind.depth - 1));
+        for (Gate gate : gates) {
+            int low = Math.min(40 - ARENA_HALF, gate.joinX - 6), high = Math.max(40 + ARENA_HALF, gate.joinX + 6);
+            index(indexedGates, gate, gate.piece.bounds(low, gate.joinZ, high, INNER_END));
+        }
+        indexedPieces.replaceAll((key, value) -> List.copyOf(value));
+        indexedGates.replaceAll((key, value) -> List.copyOf(value));
+        piecesByChunk = Map.copyOf(indexedPieces);
+        approachesByChunk = Map.copyOf(indexedGates);
+    }
+
+    public int centerX() { return x; }
+    public int centerZ() { return z; }
+    public int half() { return half; }
+    public List<Gate> gates() { return gates; }
+    List<Piece> pieces() { return pieces; }
+    List<Piece> pieces(long chunk) { return piecesByChunk.getOrDefault(chunk, List.of()); }
+    List<Gate> approaches(long chunk) { return approachesByChunk.getOrDefault(chunk, List.of()); }
+    Set<Long> affectedChunks() {
+        var result = new java.util.HashSet<>(piecesByChunk.keySet());
+        result.addAll(approachesByChunk.keySet());
+        return result;
+    }
+    public List<BlockPos> corners() { return pieces.stream().filter(p -> p.kind == Kind.CORNER).map(p -> p.at(12, 0, 12)).toList(); }
+
+    /** Signed distance to the middle of the masonry, negative on the inside. */
+    public double distance(double wx, double wz) { return Math.max(Math.abs(wx - x), Math.abs(wz - z)) - (half - 11); }
+
+    private static <T> void index(Map<Long, List<T>> map, T value, Bounds bounds) {
+        for (int cx = bounds.minX >> 4; cx <= bounds.maxX >> 4; cx++) {
+            for (int cz = bounds.minZ >> 4; cz <= bounds.maxZ >> 4; cz++) {
+                map.computeIfAbsent(ChunkPos.asLong(cx, cz), key -> new ArrayList<>()).add(value);
+            }
+        }
+    }
+
+    static BlackwoodPlan create(InkLandsLayout layout, RoadTerrain terrain, TempleNetwork temples,
+                                net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager structures) {
+        Square square = choose(layout, temples, heraldBounds(layout, structures));
+        var drafts = new ArrayList<Draft>();
+        for (int side = 0; side < 4; side++) {
+            Rotation turn = TURNS[side];
+            BlockPos corner = square.corner(side);
+            drafts.add(new Draft(Kind.CORNER, corner, 0, Kind.CORNER.width, turn, null));
+            int cursor = 52;
+            for (Road gate : square.roads) {
+                if (gate.side != side) continue;
+                int start = gate.center - 40;
+                straight(drafts, corner, turn, cursor, start);
+                drafts.add(new Draft(Kind.GATE, corner.offset(turn(new BlockPos(start, 0, -1), turn)), 0, Kind.GATE.width, turn, gate));
+                cursor = start + Kind.GATE.width;
+            }
+            straight(drafts, corner, turn, cursor, square.half * 2 - 51);
+        }
+
+        // Clamp each whole module against the others around the closed loop. A seam is at most one block high.
+        int[] preferred = new int[drafts.size()];
+        int[][] joins = new int[drafts.size()][];
+        for (int i = 0; i < drafts.size(); i++) {
+            var draft = drafts.get(i);
+            if (draft.road == null) {
+                var center = draft.origin.offset(turn(new BlockPos(draft.kind == Kind.CORNER ? 12 : draft.width / 2, 0, 9), draft.rotation));
+                preferred[i] = terrain.surface(center.getX(), center.getZ()) + 1;
+            } else {
+                joins[i] = findJoin(layout, terrain, draft);
+                preferred[i] = (int) Math.round(layout.roadHeight(draft.road.road, draft.road.distance, terrain)) + 1;
+            }
+        }
+        int[] heights = smooth(preferred, joins, terrain.level().getMinBuildHeight() + 8, terrain.level().getMaxBuildHeight() - 55);
+        var pieces = new ArrayList<Piece>();
+        var gates = new ArrayList<Gate>();
+        for (int i = 0; i < drafts.size(); i++) {
+            var draft = drafts.get(i);
+            var piece = new Piece(draft.kind, draft.origin.atY(heights[i]), draft.first, draft.width, draft.rotation);
+            pieces.add(piece);
+            if (draft.road != null) gates.add(new Gate(draft.road.road, piece, joins[i][0], joins[i][1], joins[i][2]));
+        }
+        return new BlackwoodPlan(square.x, square.z, square.half, pieces, gates);
+    }
+
+    private static int[] smooth(int[] preferred, int[][] joins, int min, int max) {
+        int n = preferred.length;
+        int[] heights = new int[n];
+        for (int i = 0; i < n; i++) {
+            int low = min, high = max;
+            double sum = 0, weight = 0;
+            for (int j = 0; j < n; j++) {
+                int d = Math.min(Math.abs(i - j), n - Math.abs(i - j));
+                if (joins[j] != null) {
+                    low = Math.max(low, joins[j][1] + 1 - 17 - d);
+                    high = Math.min(high, joins[j][1] + 1 + 17 + d);
+                }
+                if (d > 7) continue;
+                double w = (8 - d) * (joins[j] == null ? 1 : 8);
+                weight += w;
+                sum += preferred[j] * w;
+            }
+            if (low > high) throw new IllegalStateException("Incompatible road elevations at the Blackwood wall");
+            heights[i] = Mth.clamp((int) Math.round(sum / weight), low, high);
+        }
+        int[] original = heights.clone();
+        for (int i = 0; i < n; i++) {
+            int upper = max, lower = min;
+            for (int j = 0; j < n; j++) {
+                int d = Math.min(Math.abs(i - j), n - Math.abs(i - j));
+                upper = Math.min(upper, original[j] + d);
+                lower = Math.max(lower, original[j] - d);
+            }
+            heights[i] = (upper + lower) >> 1;
+        }
+        return heights;
+    }
+
+    private static int[] findJoin(InkLandsLayout layout, RoadTerrain terrain, Draft gate) {
+        int road = gate.road.road;
+        double lo = gate.road.distance, hi = lo + 260;
+        for (int i = 0; i < 20; i++) {
+            double mid = (lo + hi) / 2;
+            if (localRoad(layout, gate.origin, gate.rotation, road, mid)[1] > ROAD_JOIN) lo = mid;
+            else hi = mid;
+        }
+        hi = Math.max(hi, InkLandsLayout.ROAD_END_RADIUS + InkLandsLayout.BROKEN_BRIDGE_LEN + 4);
+        var at = localRoad(layout, gate.origin, gate.rotation, road, hi);
+        return new int[]{(int) Math.round(at[0]), (int) Math.round(layout.roadHeight(road, hi, terrain)), (int) Math.round(at[1])};
+    }
+
+    /** The wall repeats the four-column masonry motif at 8..11. Full panels retain all authored details. */
+    private static void straight(List<Draft> drafts, BlockPos corner, Rotation turn, int from, int to) {
+        for (int cursor = from; cursor < to;) {
+            int phase = (cursor - 52) & 3;
+            int length = to - cursor;
+            int first = phase == 0 && length >= 32 ? 0 : 8 + phase;
+            int width = Math.min(length, first == 0 ? 32 : 4 - phase);
+            drafts.add(new Draft(Kind.WALL, corner.offset(turn(new BlockPos(cursor, 0, 2), turn)), first, width, turn, null));
+            cursor += width;
+        }
+    }
+
+    private static List<Bounds> heraldBounds(InkLandsLayout layout,
+            net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager structures) {
+        var result = new ArrayList<Bounds>();
+        var shape = BloodHerald.layout(structures);
+        var template = structures.getOrCreate(BloodHerald.TEMPLATE);
+        int minX = shape.trunk().getX(), maxX = minX, minZ = shape.trunk().getZ(), maxZ = minZ;
+        var settings = BloodHerald.settings();
+        var blocks = com.tarkrakov.tearsofink.block.ModBlocks.SCARLET;
+        for (var block : List.of(blocks.log(), blocks.wood(), blocks.strippedLog(), blocks.strippedWood(),
+                net.minecraft.world.level.block.Blocks.GLOWSTONE, blocks.leaves())) {
+            for (var info : template.filterBlocks(BlockPos.ZERO, settings, block)) {
+                var pos = info.pos();
+                minX = Math.min(minX, pos.getX()); maxX = Math.max(maxX, pos.getX());
+                minZ = Math.min(minZ, pos.getZ()); maxZ = Math.max(maxZ, pos.getZ());
+            }
+        }
+        for (var pump : shape.pumps()) {
+            minX = Math.min(minX, pump.getX()); maxX = Math.max(maxX, pump.getX());
+            minZ = Math.min(minZ, pump.getZ()); maxZ = Math.max(maxZ, pump.getZ());
+        }
+        for (var center : layout.heraldCenters(1340)) {
+            int x = center.getX() - shape.trunk().getX(), z = center.getZ() - shape.trunk().getZ();
+            result.add(new Bounds(x + minX - 2, z + minZ - 2, x + maxX + 2, z + maxZ + 2));
+        }
+        return result;
+    }
+
+    private static boolean intersectsStrip(Bounds bounds, int x, int z, int half) {
+        int inner = half - 23;
+        int outer = half + 2;
+        return bounds.minX <= x + outer && bounds.maxX >= x - outer && bounds.minZ <= z + outer && bounds.maxZ >= z - outer
+                && !(bounds.minX > x - inner && bounds.maxX < x + inner && bounds.minZ > z - inner && bounds.maxZ < z + inner);
+    }
+
+    private static Square choose(InkLandsLayout layout, TempleNetwork temples, List<Bounds> heralds) {
+        Square best = null;
+        int lakeClear = 0, templeClear = 0, heraldClear = 0, roadClear = 0;
+        var core = new ArrayList<BlockPos>();
+        for (int x = -840; x <= 840; x += 32) for (int z = -840; z <= 840; z += 32) {
+            if (layout.pick(x, z, null) == ModBiomes.INKWOOD) core.add(new BlockPos(x, 0, z));
+        }
+        for (int half = 522; half <= 938; half += 8) {
+            for (int x = -216; x <= 216; x += 24) for (int z = -216; z <= 216; z += 24) {
+                double lake = Math.abs(Math.max(Math.abs(layout.lakeCenter().getX() - x), Math.abs(layout.lakeCenter().getZ() - z)) - (half - 11));
+                if (lake < InkLandsLayout.LAKE_WATER_RADIUS + InkLandsLayout.LAKE_WOBBLE + 14) continue;
+                lakeClear++;
+                if (temples != null && collides(temples, x, z, half)) continue;
+                templeClear++;
+                boolean crossesHerald = false;
+                for (var herald : heralds) {
+                    if (intersectsStrip(herald, x, z, half)) { crossesHerald = true; break; }
+                }
+                if (crossesHerald) continue;
+                heraldClear++;
+                var roads = roads(layout, x, z, half);
+                if (roads == null) continue;
+                roadClear++;
+                int outside = 0;
+                for (BlockPos p : core) {
+                    if (Math.max(Math.abs(p.getX() - x), Math.abs(p.getZ() - z)) > half - 20) outside++;
+                }
+                double score = outside * 15 + Math.abs(half - 640) * 2 + (Math.abs(x) + Math.abs(z)) * 0.6;
+                for (Road r : roads) {
+                    var at = layout.roadPoint(r.road, r.distance);
+                    var c = new BlockPos(x, 0, z).offset(turn(new BlockPos(-half, 0, -half), TURNS[r.side]));
+                    var local = c.offset(turn(new BlockPos(r.center, 0, 11), TURNS[r.side]));
+                    score += 1.6 * Math.hypot(local.getX() - at[0], local.getZ() - at[1]);
+                    if (layout.nearLake(local.getX(), local.getZ(), InkLandsLayout.LAKE_ZONE_RADIUS + 35)) score += 250;
+                }
+                if (best == null || score < best.score) best = new Square(x, z, half, roads, score);
+            }
+        }
+        if (best == null) throw new IllegalStateException("No Blackwood square clears the lake, temples, heralds and five roads: "
+                + lakeClear + "/" + templeClear + "/" + heraldClear + "/" + roadClear);
+        return best;
+    }
+
+    private static boolean collides(TempleNetwork temples, int x, int z, int half) {
+        for (var temple : temples.temples()) {
+            int distance = Math.max(Math.abs(temple.x() - x), Math.abs(temple.z() - z));
+            if (Math.abs(distance - (half - 11)) < 45 && Math.abs(temple.x() - x) <= half + 45
+                    && Math.abs(temple.z() - z) <= half + 45) return true;
+        }
+        return false;
+    }
+
+    private static List<Road> roads(InkLandsLayout layout, int x, int z, int half) {
+        var result = new ArrayList<Road>();
+        for (int road = 0; road < InkLandsLayout.ROADS; road++) {
+            double lo = 0, hi = 1450;
+            if (squareDistance(layout.roadPoint(road, hi), x, z) < half - 11) return null;
+            for (int i = 0; i < 16; i++) {
+                double mid = (lo + hi) / 2;
+                if (squareDistance(layout.roadPoint(road, mid), x, z) < half - 11) lo = mid;
+                else hi = mid;
+            }
+            if (hi < 470 || hi + 100 >= layout.outpostDistance(0)) return null;
+            var p = layout.roadPoint(road, hi);
+            double dx = p[0] - x, dz = p[1] - z;
+            int side = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 2 : 0);
+            double tangent = switch (side) { case 0 -> dx; case 1 -> dz; case 2 -> -dx; default -> -dz; };
+            int center = Mth.clamp(4 * (int) Math.round((tangent + half) / 4), 104, 2 * half - 104);
+            var corner = new BlockPos(x, 0, z).offset(turn(new BlockPos(-half, 0, -half), TURNS[side]));
+            var gate = corner.offset(turn(new BlockPos(center - 40, 0, -1), TURNS[side]));
+            var beyond = localRoad(layout, gate, TURNS[side], road, Math.max(hi + 170, InkLandsLayout.ROAD_END_RADIUS + 60));
+            if (Math.abs(tangent + half - center) > 85 || beyond[1] > ROAD_JOIN || Math.abs(beyond[0] - 40) > 240) return null;
+            result.add(new Road(road, side, center, hi));
+        }
+        result.sort(Comparator.comparingInt(Road::side).thenComparingInt(Road::center));
+        for (int i = 1; i < result.size(); i++) {
+            var a = result.get(i - 1);
+            var b = result.get(i);
+            if (a.side == b.side && b.center - a.center < Kind.GATE.width + 12) return null;
+        }
+        return result;
+    }
+
+    private static double squareDistance(double[] pos, int x, int z) {
+        return Math.max(Math.abs(pos[0] - x), Math.abs(pos[1] - z));
+    }
+
+    private static double[] localRoad(InkLandsLayout layout, BlockPos origin, Rotation turn, int road, double d) {
+        var p = layout.roadPoint(road, d);
+        double x = p[0] - origin.getX(), z = p[1] - origin.getZ();
+        return switch (turn) {
+            case NONE -> new double[]{x, z};
+            case CLOCKWISE_90 -> new double[]{z, -x};
+            case CLOCKWISE_180 -> new double[]{-x, -z};
+            case COUNTERCLOCKWISE_90 -> new double[]{-z, x};
+        };
+    }
+
+    private static BlockPos turn(BlockPos pos, Rotation rotation) {
+        return StructureTemplate.transform(pos, net.minecraft.world.level.block.Mirror.NONE, rotation, BlockPos.ZERO);
+    }
+
+    private static Rotation inverse(Rotation rotation) {
+        return switch (rotation) { case CLOCKWISE_90 -> Rotation.COUNTERCLOCKWISE_90; case COUNTERCLOCKWISE_90 -> Rotation.CLOCKWISE_90; default -> rotation; };
+    }
+
+    CompoundTag save() {
+        var root = new CompoundTag();
+        root.putIntArray("Square", new int[]{x, z, half});
+        var parts = new ListTag();
+        for (Piece part : pieces) {
+            var tag = new CompoundTag();
+            tag.putIntArray("Piece", new int[]{part.kind.ordinal(), part.origin.getX(), part.origin.getY(), part.origin.getZ(), part.first, part.width, part.rotation.ordinal()});
+            for (Gate gate : gates) {
+                if (gate.piece == part) tag.putIntArray("Gate", new int[]{gate.road, gate.joinX, gate.joinY, gate.joinZ});
+            }
+            parts.add(tag);
+        }
+        root.put("Pieces", parts);
+        return root;
+    }
+
+    static BlackwoodPlan load(CompoundTag root) {
+        int[] square = root.getIntArray("Square");
+        if (square.length != 3 || square[2] < 522 || square[2] > 938) throw new IllegalArgumentException("Invalid frozen Blackwood square");
+        var parts = root.getList("Pieces", Tag.TAG_COMPOUND);
+        if (parts.size() > 550) throw new IllegalArgumentException("Too many Blackwood modules");
+        var pieces = new ArrayList<Piece>();
+        var gates = new ArrayList<Gate>();
+        for (int i = 0; i < parts.size(); i++) {
+            var tag = parts.getCompound(i);
+            int[] p = tag.getIntArray("Piece");
+            if (p.length != 7) throw new IllegalArgumentException("Invalid Blackwood module");
+            var piece = new Piece(Kind.values()[p[0]], new BlockPos(p[1], p[2], p[3]), p[4], p[5], Rotation.values()[p[6]]);
+            if (piece.first < 0 || piece.width < 1 || piece.width + piece.first > piece.kind.width) throw new IllegalArgumentException("Invalid Blackwood segment width");
+            pieces.add(piece);
+            if (piece.kind == Kind.GATE) {
+                int[] gate = tag.getIntArray("Gate");
+                if (gate.length != 4) throw new IllegalArgumentException("Invalid Blackwood gate");
+                gates.add(new Gate(gate[0], piece, gate[1], gate[2], gate[3]));
+            }
+        }
+        if (!Arrays.equals(gates.stream().mapToInt(Gate::road).sorted().toArray(), new int[]{0, 1, 2, 3, 4})
+                || pieces.stream().filter(p -> p.kind == Kind.CORNER).count() != 4) throw new IllegalArgumentException("Incomplete Blackwood plan");
+        return new BlackwoodPlan(square[0], square[1], square[2], pieces, gates);
+    }
+}

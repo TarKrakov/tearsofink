@@ -6,6 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.tarkrakov.tearsofink.world.InkLandsAccess;
 import com.tarkrakov.tearsofink.world.InkLandsLayout;
 import com.tarkrakov.tearsofink.world.TempleNetwork;
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodWall;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
@@ -57,27 +58,46 @@ public class RuinStructure extends Structure {
 		if (!site.temple() && !ScatteredRuinDensity.keep(site.layout().seed(), context.chunkPos().x, context.chunkPos().z)) return Optional.empty();
 		ChunkGenerator generator = context.chunkGenerator();
 		InkLandsLayout layout = site.layout();
-		int x = site.x(), z = site.z(), half = site.half();
 		boolean temple = site.temple();
 		if (site.plannedY() != null) return generationStub(context, site, site.plannedY());
 		// высота: «нижняя середина» земли под постройкой (чтобы не висела, но и не тонула)
 		// (с учётом низин Кроволесья — их выкапывает генерация позже, по рельефу их не видно)
 		java.util.function.IntBinaryOperator base = (bx, bz) ->
 				generator.getBaseHeight(bx, bz, Heightmap.Types.WORLD_SURFACE_WG, context.heightAccessor(), context.randomState()) - 1;
+		int y = elevation(context, site, base);
+		if (y == Integer.MIN_VALUE) return Optional.empty();
+		if (!temple && BlackwoodWall.reserves(layout, site.x(), site.z(), site.half() + 8)) {
+			// These starts have not been generated. Keep the original NBT, rotation and spawn seed.
+			for (int distance : new int[]{24, 40, 56, 72}) {
+				for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+					int x = site.x() + distance * direction.getStepX(), z = site.z() + distance * direction.getStepZ();
+					if (BlackwoodWall.reserves(layout, x, z, site.half() + 8) || !Ruins.clear(layout, x, z, site.half())
+							|| layout.pick(x, z, null) != layout.pick(site.x(), site.z(), null)
+							|| layout.templeNetwork() != null && layout.templeNetwork().overlapsPath(x, z, site.half() + 12)) continue;
+					var battlefield = com.tarkrakov.tearsofink.world.battlefield.BattlefieldWorldPlan.of(layout);
+					if (battlefield != null && battlefield.reserved(x, z, site.half() + 12)) continue;
+					var moved = new Site(layout, site.template(), x, z, site.half(), site.rotation(), false, site.pale(), null);
+					int adjusted = elevation(context, moved, base);
+					if (adjusted != Integer.MIN_VALUE) return generationStub(context, moved, adjusted);
+				}
+			}
+			com.tarkrakov.tearsofink.TearsOfInk.LOGGER.warn("Scattered ruin at {},{} has no safe Blackwood wall clearance", site.x(), site.z());
+			return Optional.empty();
+		}
+		return generationStub(context, site, y);
+	}
+
+	private static int elevation(GenerationContext context, Site site, java.util.function.IntBinaryOperator base) {
+		int half = site.half();
 		int[] ys = new int[9];
 		int k = 0;
 		for (int[] o : new int[][]{{0, 0}, {-half, -half}, {half, -half}, {-half, half}, {half, half}, {0, -half}, {0, half}, {-half, 0}, {half, 0}}) {
-			int px = x + o[0], pz = z + o[1];
-			ys[k++] = (int) Math.floor(layout.valleyHeight(px, pz, base.applyAsInt(px, pz), base));
+			int px = site.x() + o[0], pz = site.z() + o[1];
+			ys[k++] = (int) Math.floor(site.layout().valleyHeight(px, pz, base.applyAsInt(px, pz), base));
 		}
 		Arrays.sort(ys);
-		int y = temple ? ys[4] : ys[2]; // храму рельеф подгоняется (terrain_adaptation), ставим по середине
-		if (!temple) {
-			if (y <= generator.getSeaLevel()) return Optional.empty(); // не в воде
-			if (ys[8] - ys[0] > Ruins.MAX_SLOPE) return Optional.empty(); // не на обрыве
-		}
-
-		return generationStub(context, site, y);
+		if (site.temple()) return ys[4];
+		return ys[2] <= context.chunkGenerator().getSeaLevel() || ys[8] - ys[0] > Ruins.MAX_SLOPE ? Integer.MIN_VALUE : ys[2];
 	}
 
 	private Optional<GenerationStub> generationStub(GenerationContext context, Site site, int y) {

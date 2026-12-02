@@ -13,7 +13,7 @@ public record RoadTerrain(ChunkGenerator generator, LevelHeightAccessor level, R
 
 	record Sample(int surface, boolean water) {}
 
-	int surface(int x, int z) {
+	public int surface(int x, int z) {
 		return generator.getBaseHeight(x, z, SURFACE, level, random) - 1;
 	}
 
