@@ -1,0 +1,19 @@
+{
+  "type": "tears-of-ink:forging",
+  "pattern": [
+    "I I",
+    "IPI",
+    " I "
+  ],
+  "key": {
+    "I": {
+      "item": "tears-of-ink:blood_ingot"
+    },
+    "P": {
+      "item": "tears-of-ink:pigment"
+    }
+  },
+  "result": {
+    "id": "tears-of-ink:blood_hunter_boots"
+  }
+}

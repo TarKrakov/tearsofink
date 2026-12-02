@@ -47,6 +47,8 @@ public final class MadOrders {
 	public static final int MIN_DIST = 150, MAX_DIST = 300, SPAWN_DIST = 64, FORGET_DIST = 112;
 	/** Награда: эссенций (Опытный / Легендарный), Пигмента, шанс на оружие. */
 	public static final int[] ESSENCE = {0, 1, 2};
+	/** Ink mad hunter special orders: raw metal, experienced / legendary. */
+	public static final int[] INK_ORDER_METAL = {0, 4, 6};
 	public static final int PIGMENT_MIN = 3, PIGMENT_MAX = 5;
 	public static final float[] WEAPON_CHANCE = {0f, 0.4f, 0.8f};
 	/** Обмен у Торговки: столько эссенций Души → 1 Частичка Души. */
@@ -262,6 +264,7 @@ public final class MadOrders {
 		// усилитель пробуждений гарантированно: Чернильный — Отголосок, Кровавый — Кристалл крови, Шпиль — один из двух
 		boolean echo = o.type == HunterType.INK || (o.type == HunterType.SPIRE && r.nextBoolean());
 		give(owner, new ItemStack(echo ? ModItems.INK_ECHO : ModItems.BLOOD_CRYSTAL));
+		if (o.type == HunterType.INK) give(owner, new ItemStack(ModItems.RAW_INK_METAL, INK_ORDER_METAL[o.rank]));
 		if (r.nextFloat() < WEAPON_CHANCE[o.rank]) {
 			ItemStack w = (!o.off.isEmpty() && r.nextBoolean() ? o.off : o.main).copy();
 			com.tarkrakov.tearsofink.weapon.forge.Gear.setTier(w, Hunt.rewardTier(o.rank, r.nextFloat())); // Рубрики — только в Купели

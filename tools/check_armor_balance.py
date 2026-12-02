@@ -62,6 +62,41 @@ for region,sets in regions.items():
         if i==0: expected["tears-of-ink:silk_thread"]=6
         if i==2: expected["tears-of-ink:asphoda"]=6
         assert counts==expected,(region,i,counts,expected)
+# Hunter recipes are independent of retired ordinary Ink armor.
+hunter_costs = {
+    "spire": {"pale_ingot": 24, "pigment": 4, "valor_sigil": 1},
+    "blood": {"blood_ingot": 24, "pigment": 4, "crimson_flower": 2},
+    "ink": {"ink_ingot": 12, "asphoda": 12, "pigment": 4, "ink_echo": 1},
+}
+for faction, expected in hunter_costs.items():
+    counts = {}
+    for slot in ("helmet", "chestplate", "leggings", "boots"):
+        item_id = faction + "_hunter_" + slot
+        armor_ids.add(item_id)
+        recipe = json.loads((root / (item_id + ".json")).read_text())
+        assert recipe["type"] == "tears-of-ink:forging"
+        assert recipe["result"]["id"] == "tears-of-ink:" + item_id
+        pattern = recipe["pattern"]
+        assert 1 <= len(pattern) <= 3 and 1 <= len(pattern[0]) <= 3
+        assert all(len(row) == len(pattern[0]) for row in pattern)
+        for symbol in "".join(pattern):
+            if symbol == " ": continue
+            ingredient = recipe["key"][symbol]["item"].removeprefix("tears-of-ink:")
+            counts[ingredient] = counts.get(ingredient, 0) + 1
+        rare = {"spire":"valor_sigil", "blood":"crimson_flower", "ink":"ink_echo"}[faction]
+        assert sum(recipe["key"][symbol]["item"] == "tears-of-ink:" + rare
+                   for symbol in "".join(pattern) if symbol != " ") == int(
+                       slot == "chestplate" or faction == "blood" and slot == "leggings")
+    assert counts == expected, (faction, counts, expected)
+
+hunt_java = Path("src/main/java/com/tarkrakov/tearsofink/hunt/Hunt.java").read_text()
+hunt_tuning = Path("src/main/java/com/tarkrakov/tearsofink/hunt/HuntTuning.java").read_text()
+mad_orders = Path("src/main/java/com/tarkrakov/tearsofink/hunt/MadOrders.java").read_text()
+assert "INK_CONTRACT_METAL = {2, 3, 4}" in hunt_tuning
+assert "if (a.contract()) give(p, new ItemStack(ModItems.RAW_INK_METAL, HuntTuning.INK_CONTRACT_METAL[a.rank]));" in hunt_java
+assert "INK_ORDER_METAL = {0, 4, 6}" in mad_orders
+assert "if (o.type == HunterType.INK) give(owner, new ItemStack(ModItems.RAW_INK_METAL, INK_ORDER_METAL[o.rank]));" in mad_orders
+
 def signature(recipe):
     rows=recipe["pattern"]
     if not rows: return None
@@ -89,7 +124,7 @@ assert len(retired)==17
 archive=Path("reserved/ordinary_ink_equipment/recipes")
 archived={p.stem for p in archive.glob("*.json")}
 assert archived==retired-{"ink_sword","ink_greatsword"}
-assert len(armor_ids)==24
+assert len(armor_ids)==36
 for id in archived:
     recipe=json.loads((archive/(id+".json")).read_text())
     assert recipe["result"]["id"]=="tears-of-ink:"+id
@@ -105,4 +140,4 @@ for folder in (root, root.parent/"loot_table", root.parent/"advancement"/"recipe
             elif isinstance(value,dict):
                 for v in value.values(): yield from strings(v)
         assert not { "tears-of-ink:"+id for id in retired }.intersection(strings(data)), str(path)
-print("D-098: 24 active armor recipes, 15 reserved recipes, 81 mixed sets x 3 tiers, damage and speed verified")
+print("D-098: 36 active armor recipes (24 ordinary, 12 hunter), 15 reserved recipes, 81 mixed sets x 3 tiers, damage and speed verified")

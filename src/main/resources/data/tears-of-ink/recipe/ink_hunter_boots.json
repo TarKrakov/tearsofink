@@ -1,0 +1,21 @@
+{
+  "type": "tears-of-ink:forging",
+  "pattern": [
+    "IAI",
+    "APA"
+  ],
+  "key": {
+    "I": {
+      "item": "tears-of-ink:ink_ingot"
+    },
+    "A": {
+      "item": "tears-of-ink:asphoda"
+    },
+    "P": {
+      "item": "tears-of-ink:pigment"
+    }
+  },
+  "result": {
+    "id": "tears-of-ink:ink_hunter_boots"
+  }
+}

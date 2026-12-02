@@ -1,0 +1,25 @@
+{
+  "type": "tears-of-ink:forging",
+  "pattern": [
+    "IRI",
+    "AIA",
+    "IPA"
+  ],
+  "key": {
+    "I": {
+      "item": "tears-of-ink:ink_ingot"
+    },
+    "R": {
+      "item": "tears-of-ink:ink_echo"
+    },
+    "A": {
+      "item": "tears-of-ink:asphoda"
+    },
+    "P": {
+      "item": "tears-of-ink:pigment"
+    }
+  },
+  "result": {
+    "id": "tears-of-ink:ink_hunter_chestplate"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "type": "tears-of-ink:forging",
+  "pattern": [
+    "IRI",
+    "III",
+    "IPI"
+  ],
+  "key": {
+    "I": {
+      "item": "tears-of-ink:blood_ingot"
+    },
+    "R": {
+      "item": "tears-of-ink:crimson_flower"
+    },
+    "P": {
+      "item": "tears-of-ink:pigment"
+    }
+  },
+  "result": {
+    "id": "tears-of-ink:blood_hunter_chestplate"
+  }
+}

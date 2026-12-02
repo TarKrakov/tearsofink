@@ -127,6 +127,8 @@ public final class HuntTuning {
 	public static final float HARD_CONTRAST_CHANCE = 0.35f;
 	/** Багряный Цветок владельцу контракта с Кровавым охотником: лёгкий / средний / сложный. */
 	public static final float[] FLOWER_CHANCE = {0f, 0.5f, 1f};
+	/** Raw Ink Metal before the Inkwood wall: guaranteed per successful Ink contract, by rank. */
+	public static final int[] INK_CONTRACT_METAL = {2, 3, 4};
 	public static final float[] CONTRACT_WEAPON_CHANCE = {0.3f, 0.6f, 1.0f}; // лёгкий / средний / сложный (= ранг охотника)
 
 	// ===== Мировая Охота и контракты =====

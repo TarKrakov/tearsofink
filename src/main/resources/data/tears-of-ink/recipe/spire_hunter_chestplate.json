@@ -1,0 +1,22 @@
+{
+  "type": "tears-of-ink:forging",
+  "pattern": [
+    "IRI",
+    "III",
+    "IPI"
+  ],
+  "key": {
+    "I": {
+      "item": "tears-of-ink:pale_ingot"
+    },
+    "R": {
+      "item": "tears-of-ink:valor_sigil"
+    },
+    "P": {
+      "item": "tears-of-ink:pigment"
+    }
+  },
+  "result": {
+    "id": "tears-of-ink:spire_hunter_chestplate"
+  }
+}

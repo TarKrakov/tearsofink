@@ -1,0 +1,19 @@
+{
+  "type": "tears-of-ink:forging",
+  "pattern": [
+    "III",
+    "IPI",
+    "I I"
+  ],
+  "key": {
+    "I": {
+      "item": "tears-of-ink:pale_ingot"
+    },
+    "P": {
+      "item": "tears-of-ink:pigment"
+    }
+  },
+  "result": {
+    "id": "tears-of-ink:spire_hunter_leggings"
+  }
+}

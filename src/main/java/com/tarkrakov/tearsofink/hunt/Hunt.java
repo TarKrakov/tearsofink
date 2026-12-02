@@ -885,6 +885,7 @@ public final class Hunt {
 				.create(LootContextParamSets.GIFT);
 		for (ItemStack s : table.getRandomItems(params)) give(p, s);
 		if (a.type == HunterType.INK) { // охотник Чернил — Осколки безумия для Проклятого алтаря
+			if (a.contract()) give(p, new ItemStack(ModItems.RAW_INK_METAL, HuntTuning.INK_CONTRACT_METAL[a.rank]));
 			give(p, new ItemStack(ModItems.MADNESS_SHARD, com.tarkrakov.tearsofink.weapon.forge.Gear.SHARDS_CONTRACT_MIN
 					+ lands.random.nextInt(com.tarkrakov.tearsofink.weapon.forge.Gear.SHARDS_CONTRACT_MAX - com.tarkrakov.tearsofink.weapon.forge.Gear.SHARDS_CONTRACT_MIN + 1)));
 		}
