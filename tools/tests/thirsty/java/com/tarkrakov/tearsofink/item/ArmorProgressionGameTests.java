@@ -40,7 +40,9 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import java.util.UUID;
 
 public final class ArmorProgressionGameTests implements FabricGameTest {
-    static ServerLevel landsFixture;
+    private static ServerLevel landsFixture;
+
+    public static boolean isLandsFixture(Object level) { return level == landsFixture; }
     @GameTest(template = EMPTY_STRUCTURE)
     public void armorStacksAndPools(GameTestHelper test) {
         int count = 0;

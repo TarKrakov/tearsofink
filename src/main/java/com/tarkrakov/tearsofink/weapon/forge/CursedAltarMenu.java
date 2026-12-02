@@ -39,7 +39,7 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 		this.access = access;
 		this.data = new SimpleContainerData(D_COUNT);
 		data.set(D_PENDING, -2);
-		items.addListener(container -> checkEquipment());
+		if (!inventory.player.level().isClientSide) items.addListener(container -> checkEquipment());
 		addDataSlots(data);
 		addSlot(new Slot(items, WEAPON, 12, 20) {
 			@Override

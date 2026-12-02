@@ -133,6 +133,7 @@ public class OrdinaryArmorItem extends ArmorItem {
 	}
 
 	public void setTier(ItemStack stack, Tier next) {
+		if (!stack.is(this)) return;
 		Tier previous = tier(stack);
 		int oldMax = Math.max(1, stack.getMaxDamage());
 		int maxDamage = (int) Math.round(piece.durability() * next.durabilityMultiplier);

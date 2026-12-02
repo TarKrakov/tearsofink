@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.item;
 import com.tarkrakov.tearsofink.ink.InkPowers;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
 import com.tarkrakov.tearsofink.weapon.forge.Awakening;
+import com.tarkrakov.tearsofink.weapon.forge.Gear;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -50,7 +51,8 @@ public final class ArmorAwakeningEffects {
         if (source.is(DamageTypeTags.IS_PROJECTILE) && source.getDirectEntity() instanceof Projectile) {
             return damage * (1 - strength(target, Awakening.DEFLECTION));
         }
-        if (source.getEntity() instanceof LivingEntity && source.getEntity() == source.getDirectEntity()
+        if (!Gear.isWeaponWaveOrRangedSkill(source) && source.getEntity() instanceof LivingEntity
+                && source.getEntity() == source.getDirectEntity()
                 && (source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)
                 || source.is(DamageTypes.PLAYER_ATTACK))) {
             return damage * (1 - strength(target, Awakening.GUARD));

@@ -1,6 +1,6 @@
 {
   "required": true,
-  "package": "com.tarkrakov.tearsofink.item",
+  "package": "com.tarkrakov.tearsofink.item.fixture",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["ArmorTestLevelMixin"],
   "injectors": {"defaultRequire": 1}

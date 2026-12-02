@@ -283,7 +283,8 @@ public enum Awakening {
 	public static void tooltip(ItemStack stack, List<Component> out) {
 		List<Slot> all = read(stack);
 		int active = slots(stack);
-		for (int i = 0; i < Math.max(all.size(), active); i++) {
+		int displayed = stack.getItem() instanceof OrdinaryArmorItem ? active : Math.max(all.size(), active);
+		for (int i = 0; i < displayed; i++) {
 			Slot s = i < all.size() ? all.get(i) : null;
 			if (s == null) {
 				if (i < active) out.add(Component.translatable("awakening.tears-of-ink.empty").withStyle(ChatFormatting.DARK_GRAY));

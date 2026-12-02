@@ -189,6 +189,10 @@ public final class Gear {
 		}
 	}
 
+	public static boolean isWeaponWaveOrRangedSkill(DamageSource source) {
+		return MOD_WAVE.get() == source || RANGED_HIT.get() == source;
+	}
+
 	// Keep recursion context in an ordinary Java class, not a transformed mixin inner class.
 	private record HitFrame(LivingEntity target, DamageSource source, HitFrame parent) {}
 	private static final ThreadLocal<HitFrame> ACTIVE_HIT = new ThreadLocal<>();
