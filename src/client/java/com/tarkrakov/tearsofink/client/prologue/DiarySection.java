@@ -49,6 +49,10 @@ enum DiarySection {
 
 	/** Unknown future entries remain readable. */
 	static DiarySection of(String id) {
-		return id.startsWith("collection_") ? COLLECTION : INDEX.getOrDefault(id, CHRONICLES);
+		var known = INDEX.get(id);
+		if (known != null) return known;
+		if (id.startsWith("collection_")) return COLLECTION;
+		if (id.startsWith("legend_")) return LEGENDS;
+		return CHRONICLES;
 	}
 }

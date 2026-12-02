@@ -1517,5 +1517,17 @@
   "item.tears-of-ink.victory_prize.berengar_trial": "Беренгар",
   "item.tears-of-ink.victory_prize.open": "ПКМ — открыть",
   "item.tears-of-ink.victory_prize.invalid": "Неизвестное испытание",
-  "message.tears-of-ink.victory_prize.received": "Получен Приз Победителя!"
+  "message.tears-of-ink.victory_prize.received": "Получен Приз Победителя!",
+  "diary.tears-of-ink.font.layers": "Слои Купели · вид сверху",
+  "diary.tears-of-ink.font.floor": "−1 · 9 багряных под водой",
+  "diary.tears-of-ink.font.water": "0 · 9 воды, 16 бледных (с углами)",
+  "diary.tears-of-ink.font.pillars_lower": "+1 · 4 багряных над углами",
+  "diary.tears-of-ink.font.pillars_upper": "+2 · 4 багряных над углами",
+  "diary.tears-of-ink.font.transition": "Ступень оружия",
+  "diary.tears-of-ink.font.cost": "Стоимость",
+  "diary.tears-of-ink.font.contrast": "Тусклая → Контрастная",
+  "diary.tears-of-ink.font.contrast_cost": "8 Пигмента + 1 ресурс линии",
+  "diary.tears-of-ink.font.rubric": "Контрастная → Рубрика",
+  "diary.tears-of-ink.font.rubric_cost": "16 Пигмента + 2 ресурса линии",
+  "diary.tears-of-ink.owl.illustration": "Бледная сова · временный рисунок"
 }

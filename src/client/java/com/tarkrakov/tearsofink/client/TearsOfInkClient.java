@@ -46,6 +46,7 @@ import net.minecraft.client.renderer.RenderType;
 public class TearsOfInkClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
+		com.tarkrakov.tearsofink.client.prologue.DiaryScreen.registerResourceReload();
 		com.tarkrakov.tearsofink.client.armor.AuthoredArmorRenderer.init();
 		StriderSongClient.init();
 		com.tarkrakov.tearsofink.client.audio.OrionMusicClient.init();

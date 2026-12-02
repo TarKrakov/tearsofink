@@ -22,7 +22,11 @@ final class DiaryReader {
 	static final int BODY_STEP = 10;
 
 	record Line(FormattedCharSequence glyphs, int start, int end) {}
-	record Book(List<Row<FormattedCharSequence>> rows, List<Page> pages, int[] tops, int height) {
+	record Run(FormattedCharSequence glyphs, int x, int y, int color) {}
+	enum Tone { NONE, QUOTE, INFO, TABLE_HEADER, TABLE_ROW }
+	record Panel(Tone tone, List<Run> runs, DiaryContent.Art art, DiaryContent.Grid grid, int width, int height) {}
+	record Book(List<Row<FormattedCharSequence>> rows, List<Page> pages, int[] tops, int height,
+				Map<Anchor, Panel> panels) {
 		int rowAt(int y) {
 			int index = java.util.Arrays.binarySearch(tops, y);
 			return index >= 0 ? index : Math.max(0, -index - 2);
@@ -49,11 +53,14 @@ final class DiaryReader {
 	}
 
 	static Book layout(Font font, DiaryContent content, int width, int leftHeight, int rightHeight) {
-		var rows = rows(font, content, width, Map.of());
+		Map<Anchor, Panel> panels = new HashMap<>();
+		int capacity = Math.max(12, Math.min(leftHeight, rightHeight) - 2);
+		var rows = rows(font, content, width, capacity, Map.of(), panels);
 		var pages = pages(rows, leftHeight, rightHeight);
 		var cuts = sentenceCuts(content, rows, pages);
 		if (!cuts.isEmpty()) {
-			rows = rows(font, content, width, cuts);
+			panels.clear();
+			rows = rows(font, content, width, capacity, cuts, panels);
 			pages = pages(rows, leftHeight, rightHeight);
 		}
 		int[] tops = new int[rows.size()];
@@ -64,18 +71,26 @@ final class DiaryReader {
 			tops[i] = y;
 			y += row.height();
 		}
-		return new Book(List.copyOf(rows), pages, tops, y);
+		return new Book(List.copyOf(rows), pages, tops, y, Map.copyOf(panels));
 	}
 
-	private static List<Row<FormattedCharSequence>> rows(Font font, DiaryContent content, int width, Map<String, Integer> cuts) {
+	private static List<Row<FormattedCharSequence>> rows(Font font, DiaryContent content, int width, int capacity,
+														  Map<String, Integer> cuts, Map<Anchor, Panel> panels) {
 		List<Row<FormattedCharSequence>> rows = new ArrayList<>();
 		add(font, rows, DiaryContent.TITLE_ID, content.title(), width, true, 0, 0);
+		var rich = new DiaryRichLayout(font, width, capacity, rows, panels);
 		for (var block : content.blocks()) {
-			if (block.kind() == DiaryContent.Kind.DIVIDER) {
-				rows.add(new Row<>(new Anchor(block.id(), 0), 0, null, BODY_STEP, 5, false));
-			} else {
-				add(font, rows, block.id(), block.text(), width, block.kind() == DiaryContent.Kind.HEADING, 5,
-						cuts.getOrDefault(block.id(), 0));
+			switch (block.kind()) {
+				case DIVIDER -> rows.add(new Row<>(new Anchor(block.id(), 0), 0, null, BODY_STEP, 5, false));
+				case PARAGRAPH, HEADING -> {
+					int gap = content.structured() && content.presentation() == DiaryContent.Presentation.DOCUMENT
+							&& block.kind() == DiaryContent.Kind.PARAGRAPH ? 8 : 5;
+					add(font, rows, block.id(), block.text(), width, block.kind() == DiaryContent.Kind.HEADING, gap,
+							cuts.getOrDefault(block.id(), 0));
+				}
+				case QUOTE, INFO -> rich.callout(block, content.presentation());
+				case IMAGE, SCHEMATIC -> rich.visual(block, content.presentation());
+				case TABLE -> rich.table(block);
 			}
 		}
 		return rows;
@@ -134,15 +149,7 @@ final class DiaryReader {
 			lines.addAll(wrap(font, slice(text, cut, plain.length()), width, cut));
 		}
 		var sentences = sentences(plain);
-		var linkedOffsets = new java.util.BitSet();
-		int[] cursor = {0};
-		text.visit((style, run) -> {
-			if (style.getInsertion() != null && run.length() > 1) {
-				linkedOffsets.set(cursor[0] + 1, cursor[0] + run.length());
-			}
-			cursor[0] += run.length();
-			return java.util.Optional.empty();
-		}, Style.EMPTY);
+		var linkedOffsets = linkedOffsets(text);
 		int step = BODY_STEP + (heading ? 1 : 0);
 		if (lines.isEmpty()) {
 			into.add(new Row<>(new Anchor(id, 0), 0, FormattedCharSequence.EMPTY, step, gap, heading));
@@ -152,6 +159,19 @@ final class DiaryReader {
 					!heading && sentenceEnd(plain, line.end(), sentences), false, linkedOffsets.get(line.end())));
 			gap = 0;
 		}
+	}
+
+	static java.util.BitSet linkedOffsets(Component text) {
+		var linkedOffsets = new java.util.BitSet();
+		int[] cursor = {0};
+		text.visit((style, run) -> {
+			if (style.getInsertion() != null && run.length() > 1) {
+				linkedOffsets.set(cursor[0] + 1, cursor[0] + run.length());
+			}
+			cursor[0] += run.length();
+			return java.util.Optional.empty();
+		}, Style.EMPTY);
+		return linkedOffsets;
 	}
 
 	private static BreakIterator sentences(String text) {

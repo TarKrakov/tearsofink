@@ -1,0 +1,16 @@
+{
+  "presentation": "bestiary",
+  "blocks": [
+    {
+      "id": "account",
+      "kind": "paragraph",
+      "key": "diary.tears-of-ink.entry.draft_pale_owl.text"
+    },
+    {
+      "id": "illustration",
+      "kind": "image",
+      "resource": "tears-of-ink:textures/gui/diary/temporary_pale_owl.png",
+      "caption": "diary.tears-of-ink.owl.illustration"
+    }
+  ]
+}

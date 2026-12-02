@@ -35,9 +35,35 @@ public final class DiaryNavigationTest {
                         i + 1, "line", 10, 0, false, false, true, false))
                 .toList();
         check(DiaryPagination.pages(checklist, 100).getFirst().to() == 6, "a short checklist stays together");
+        richContentPagination();
         viewportAndScroll();
         longReadingAndLegacyCoverage();
         System.out.println("Diary catalog, navigation and layout checks passed");
+    }
+
+    private static void richContentPagination() {
+        var title = new DiaryPagination.Row<>(new DiaryPagination.Anchor("title", 0), 5, "title", 12, 0, true);
+        var prose = new DiaryPagination.Row<>(new DiaryPagination.Anchor("prose", 0), 5, "prose", 20, 5, false);
+        var heading = new DiaryPagination.Row<>(new DiaryPagination.Anchor("heading", 0), 7, "heading", 12, 5, true);
+        var picture = new DiaryPagination.Row<String>(new DiaryPagination.Anchor("picture", 0), 14, null, 46, 6, false, true, true, false);
+        var rows = new ArrayList<>(List.of(title, prose, heading, picture));
+        for (int i = 0; i < 180; i++) {
+            var anchor = new DiaryPagination.Anchor("table", i * 1_000_000);
+            rows.add(new DiaryPagination.Row<>(anchor, anchor.offset() + 1, null, 17, 1, false, true, true, false));
+        }
+        var pages = DiaryPagination.pages(rows, 64, 86);
+        check(pages.getFirst().to() == 2, "heading moves with the measured illustration and caption");
+        int next = 0;
+        for (int i = 0; i < pages.size(); i++) {
+            var page = pages.get(i);
+            check(page.from() == next && page.to() > next, "rich rows appear once and preserve order");
+            int height = rows.get(next).height();
+            for (int j = next + 1; j < page.to(); j++) height += rows.get(j).height() + rows.get(j).gap();
+            check(height <= (i % 2 == 0 ? 64 : 86), "rich rows respect both leaf capacities");
+            next = page.to();
+        }
+        check(next == rows.size() && DiaryPagination.locate(rows, new DiaryPagination.Anchor("table", 78_000_000)) == 82,
+                "table row anchor survives reflow");
     }
 
     private static void catalogSizesAndOrdering() {
@@ -75,6 +101,12 @@ public final class DiaryNavigationTest {
         check(fallback.entries(DiarySection.CHRONICLES).getFirst().id().equals("unknown"), "Chronicles fallback");
         check(fallback.entries(DiarySection.COLLECTION).getFirst().id().equals("collection_future"), "Collection fallback");
         check(!fallback.contains("untranslated") && !fallback.contains("intro"), "untranslated and closed IDs");
+        var legends = new DiaryCatalog(List.of("legend_open", "legend_untranslated", "collection_legend"),
+                key -> key.equals(DiaryCatalog.titleKey("legend_untranslated")) ? null : key);
+        check(legends.entries(DiarySection.LEGENDS).stream().map(DiaryCatalog.Entry::id).toList().equals(List.of("legend_open")),
+                "only personally open, translated legend appears in Legends");
+        check(legends.entries(DiarySection.COLLECTION).getFirst().id().equals("collection_legend")
+                && !legends.contains("legend_closed"), "collection ordering and hidden unopened legend");
     }
 
     private static void searchAndNewFilter() {

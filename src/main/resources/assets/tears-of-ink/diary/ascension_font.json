@@ -1,0 +1,121 @@
+{
+  "presentation": "reference",
+  "blocks": [
+    {
+      "id": "construction",
+      "kind": "paragraph",
+      "key": "diary.tears-of-ink.entry.ascension_font.text",
+      "paragraph": 0
+    },
+    {
+      "id": "layers",
+      "kind": "heading",
+      "key": "diary.tears-of-ink.font.layers"
+    },
+    {
+      "id": "floor",
+      "kind": "schematic",
+      "caption": "diary.tears-of-ink.font.floor",
+      "grid": [
+        ".....",
+        ".SSS.",
+        ".SSS.",
+        ".SSS.",
+        "....."
+      ],
+      "palette": {
+        "S": {
+          "color": "#6d313b",
+          "sprite": "tears-of-ink:textures/block/scarlet_planks.png"
+        }
+      }
+    },
+    {
+      "id": "water",
+      "kind": "schematic",
+      "caption": "diary.tears-of-ink.font.water",
+      "grid": [
+        "PPPPP",
+        "PWWWP",
+        "PWWWP",
+        "PWWWP",
+        "PPPPP"
+      ],
+      "palette": {
+        "P": {
+          "color": "#c6af8a",
+          "sprite": "tears-of-ink:textures/block/pale_planks.png"
+        },
+        "W": {
+          "color": "#3e6395"
+        }
+      }
+    },
+    {
+      "id": "pillars-lower",
+      "kind": "schematic",
+      "caption": "diary.tears-of-ink.font.pillars_lower",
+      "grid": [
+        "S...S",
+        ".....",
+        ".....",
+        ".....",
+        "S...S"
+      ],
+      "palette": {
+        "S": {
+          "color": "#6d313b",
+          "sprite": "tears-of-ink:textures/block/scarlet_planks.png"
+        }
+      }
+    },
+    {
+      "id": "pillars-upper",
+      "kind": "schematic",
+      "caption": "diary.tears-of-ink.font.pillars_upper",
+      "grid": [
+        "S...S",
+        ".....",
+        ".....",
+        ".....",
+        "S...S"
+      ],
+      "palette": {
+        "S": {
+          "color": "#6d313b",
+          "sprite": "tears-of-ink:textures/block/scarlet_planks.png"
+        }
+      }
+    },
+    {
+      "id": "use",
+      "kind": "info",
+      "key": "diary.tears-of-ink.entry.ascension_font.text",
+      "paragraph": 1
+    },
+    {
+      "id": "prices",
+      "kind": "table",
+      "headers": [
+        "diary.tears-of-ink.font.transition",
+        "diary.tears-of-ink.font.cost"
+      ],
+      "rows": [
+        [
+          "diary.tears-of-ink.font.contrast",
+          "diary.tears-of-ink.font.contrast_cost"
+        ],
+        [
+          "diary.tears-of-ink.font.rubric",
+          "diary.tears-of-ink.font.rubric_cost"
+        ]
+      ]
+    },
+    {
+      "id": "affinities",
+      "kind": "paragraph",
+      "key": "diary.tears-of-ink.entry.ascension_font.text",
+      "paragraph": 2
+    }
+  ]
+}

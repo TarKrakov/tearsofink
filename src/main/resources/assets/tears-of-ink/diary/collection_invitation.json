@@ -1,0 +1,35 @@
+{
+  "presentation": "document",
+  "blocks": [
+    {
+      "id": "salutation",
+      "kind": "paragraph",
+      "key": "letter.tears-of-ink.invitation",
+      "paragraph": 0
+    },
+    {
+      "id": "invitation",
+      "kind": "paragraph",
+      "key": "letter.tears-of-ink.invitation",
+      "paragraph": 2
+    },
+    {
+      "id": "request",
+      "kind": "paragraph",
+      "key": "letter.tears-of-ink.invitation",
+      "paragraph": 4
+    },
+    {
+      "id": "regards",
+      "kind": "paragraph",
+      "key": "letter.tears-of-ink.invitation",
+      "paragraph": 6
+    },
+    {
+      "id": "signature",
+      "kind": "paragraph",
+      "key": "letter.tears-of-ink.invitation",
+      "paragraph": 7
+    }
+  ]
+}

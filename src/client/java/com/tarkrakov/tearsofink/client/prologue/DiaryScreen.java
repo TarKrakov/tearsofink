@@ -6,6 +6,8 @@ import com.tarkrakov.tearsofink.prologue.DiaryEntries;
 import com.tarkrakov.tearsofink.prologue.FateProgress;
 import com.tarkrakov.tearsofink.sound.ModSounds;
 import com.tarkrakov.tearsofink.vow.Vow;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
@@ -21,6 +23,8 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
@@ -75,7 +79,24 @@ public class DiaryScreen extends Screen {
 	private int fateRows, fateRightRows;
 	private double fateScroll;
 	private List<String> builtFrom;
+	private static volatile int resourceRevision;
+	private int builtResourceRevision = -1;
 	private Language builtLanguage;
+
+	public static void registerResourceReload() {
+		ResourceManagerHelper.get(PackType.CLIENT_RESOURCES)
+				.registerReloadListener(new SimpleSynchronousResourceReloadListener() {
+					@Override
+					public ResourceLocation getFabricId() {
+						return TearsOfInk.id("diary_content");
+					}
+
+					@Override
+					public void onResourceManagerReload(ResourceManager resources) {
+						resourceRevision++;
+					}
+				});
+	}
 	private DiaryCatalog catalog;
 	private int builtSeenRevision = -1;
 	private Set<String> fresh = Set.of();
@@ -122,8 +143,10 @@ public class DiaryScreen extends Screen {
 		if (tooSmall()) return;
 		Language language = Language.getInstance();
 		boolean languageChanged = language != builtLanguage;
-		if (languageChanged) {
+		int revision = resourceRevision;
+		if (languageChanged || revision != builtResourceRevision) {
 			builtLanguage = language;
+			builtResourceRevision = revision;
 			readerKey = null;
 			content = null;
 			resetReading();
@@ -651,7 +674,22 @@ public class DiaryScreen extends Screen {
 				var row = reader.rows().get(index);
 				int y = origin + reader.tops()[index];
 				if (y >= col.bottom()) break;
-				if (row.text() == null) {
+				var panel = reader.panels().get(row.start());
+				if (panel != null) {
+					drawPanel(g, col, y, row.height(), panel);
+					for (var run : panel.runs()) {
+						int x = col.left() + run.x(), top = y + run.y();
+						drawText(g, font, run.glyphs(), x, top, run.color());
+						if (recipe == null && col.contains(mx, my)) recipe = hitText(run.glyphs(), x, top, mx, my);
+						if (mayCount && !eligible && panel.tone() != DiaryReader.Tone.TABLE_HEADER) {
+							eligible = readable(run.glyphs(), col, run.x(), top);
+						}
+					}
+					if (mayCount && content.titleOnly() && panel.height() > 0) {
+						eligible |= DiaryFamiliarity.fullyVisible(y, panel.height(), col.top(), col.bottom(),
+								panel.width(), col.width());
+					}
+				} else if (row.text() == null) {
 					g.hLine(col.left() + col.width() / 4, col.right() - col.width() / 4, y + 5, 0xFFAA8163);
 				} else {
 					drawText(g, font, row.text(), col.left(), y, row.heading() ? TITLE : TEXT);
@@ -659,11 +697,10 @@ public class DiaryScreen extends Screen {
 						recipe = hitText(row.text(), col.left(), y, mx, my);
 					}
 				}
-				if (mayCount && !eligible && row.text() != null
-						&& (!row.heading() || (content.titleOnly() && DiaryContent.TITLE_ID.equals(row.start().block())))
-						&& DiaryFamiliarity.fullyVisible(y, font.lineHeight * DiaryReader.TEXT_SCALE, col.top(),
-								col.bottom(), font.width(row.text()) * DiaryReader.TEXT_SCALE, col.width())) {
-					eligible = !row.text().accept((offset, style, codePoint) -> Character.isWhitespace(codePoint));
+				boolean legacyTitle = content.titleOnly() && !content.structured()
+						&& DiaryContent.TITLE_ID.equals(row.start().block());
+				if (mayCount && !eligible && row.text() != null && (!row.heading() || legacyTitle)) {
+					eligible = readable(row.text(), col, 0, y);
 				}
 			}
 			g.disableScissor();
@@ -671,6 +708,45 @@ public class DiaryScreen extends Screen {
 		}
 		visibleEntry = eligible ? content.id() : null;
 		return recipe;
+	}
+
+	private boolean readable(FormattedCharSequence text, DiaryLayout.Bounds col, int inset, int y) {
+		return DiaryFamiliarity.fullyVisible(y, font.lineHeight * DiaryReader.TEXT_SCALE, col.top(),
+				col.bottom(), font.width(text) * DiaryReader.TEXT_SCALE, col.width() - inset)
+				&& !text.accept((offset, style, codePoint) -> Character.isWhitespace(codePoint));
+	}
+
+	private static void drawPanel(GuiGraphics g, DiaryLayout.Bounds col, int y, int height, DiaryReader.Panel panel) {
+		switch (panel.tone()) {
+			case QUOTE -> g.fill(col.left() + 1, y, col.left() + 2, y + height, 0xFFA78365);
+			case INFO -> {
+				g.fill(col.left(), y, col.right(), y + height, 0x20A77855);
+				g.fill(col.left(), y, col.left() + 1, y + height, 0xFF986551);
+			}
+			case TABLE_HEADER -> g.fill(col.left(), y, col.right(), y + height, 0x42A77855);
+			case TABLE_ROW -> g.fill(col.left(), y, col.right(), y + height, 0x1AA77855);
+			case NONE -> {}
+		}
+		int x = col.left() + (col.width() - panel.width()) / 2;
+		if (panel.art() != null) blitArt(g, panel.art(), x, y, panel.width(), panel.height());
+		if (panel.grid() != null) {
+			var grid = panel.grid();
+			int tile = panel.height() / grid.rows().size();
+			for (int z = 0; z < grid.rows().size(); z++) {
+				String cells = grid.rows().get(z);
+				for (int column = 0; column < cells.length(); column++) {
+					var entry = grid.palette().get(cells.charAt(column));
+					int left = x + column * tile, top = y + z * tile;
+					int size = tile > 3 ? tile - 1 : tile;
+					g.fill(left, top, left + size, top + size, entry == null ? 0x2399795E : entry.color());
+					if (entry != null && entry.sprite() != null) blitArt(g, entry.sprite(), left, top, size, size);
+				}
+			}
+		}
+	}
+
+	private static void blitArt(GuiGraphics g, DiaryContent.Art art, int x, int y, int width, int height) {
+		g.blit(art.resource(), x, y, width, height, 0, 0, art.width(), art.height(), art.width(), art.height());
 	}
 
 	private ResourceLocation drawFate(GuiGraphics g, double mx, double my) {
