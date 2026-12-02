@@ -9,6 +9,8 @@ import com.tarkrakov.tearsofink.client.alchemy.AlchemyScreen;
 import com.tarkrakov.tearsofink.client.forge.InkAnvilScreen;
 import com.tarkrakov.tearsofink.client.prologue.PersonalPanelBounds;
 import com.tarkrakov.tearsofink.item.ModItems;
+import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
+import com.tarkrakov.tearsofink.weapon.forge.AscensionFont;
 import com.tarkrakov.tearsofink.item.RetiredEquipment;
 import com.tarkrakov.tearsofink.weapon.forge.ForgingRecipe;
 import com.tarkrakov.tearsofink.weapon.forge.InkAnvilMenu;
@@ -75,6 +77,12 @@ public class TearsOfInkJei implements IModPlugin {
 		for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
 			var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
 			if (!TearsOfInk.MOD_ID.equals(key.getNamespace()) || RetiredEquipment.contains(item)) continue;
+			if (item instanceof OrdinaryArmorItem armor) {
+				registration.addIngredientInfo(new ItemStack(item), VanillaTypes.ITEM_STACK,
+						Component.translatable("jei.tears-of-ink.info.armor_progression",
+								AscensionFont.ARMOR_CONTRAST_PIGMENT, AscensionFont.ARMOR_RUBRICS_PIGMENT,
+								AscensionFont.ARMOR_RUBRICS_RESOURCE, new ItemStack(armor.line().ascensionResource()).getHoverName()));
+			}
 			String lang = "jei.tears-of-ink.info." + key.getPath();
 			if (net.minecraft.locale.Language.getInstance().has(lang))
 				registration.addIngredientInfo(new ItemStack(item), VanillaTypes.ITEM_STACK, Component.translatable(lang));

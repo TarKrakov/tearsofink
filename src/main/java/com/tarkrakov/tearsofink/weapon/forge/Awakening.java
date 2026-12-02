@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.weapon.forge;
 import com.tarkrakov.tearsofink.hunt.HunterType;
 import com.tarkrakov.tearsofink.hunt.HunterWeaponItem;
 import com.tarkrakov.tearsofink.item.ModItems;
+import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
 import com.tarkrakov.tearsofink.weapon.ArsenalWeaponItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
@@ -54,7 +55,15 @@ public enum Awakening {
 	/** Замедление от удара связки (тики). */
 	VISCOUS("viscous", false, 15, 25, 35),
     /** Ranged-only: lower projectile inaccuracy, not extra range or projectiles. */
-    PRECISION("precision", false, .08f, .14f, .20f);
+    PRECISION("precision", false, .08f, .14f, .20f),
+
+	// Append to preserve the menu's existing wire ordinals.
+	BRACING("bracing", true, 0.25f, .03f, .05f, .08f),
+	CLOTTING("clotting", true, 0.30f, .06f, .09f, .12f),
+	GUARD("guard", true, 0.12f, .02f, .03f, .04f),
+	PRESERVATION("preservation", false, 1f, .08f, .14f, .20f),
+	UNYIELDING("unyielding", false, 0.35f, .06f, .10f, .14f),
+	DEFLECTION("deflection", false, 0.20f, .03f, .05f, .07f);
 
 	// ===== Общие настройки =====
 	/** Свойство чужой линии работает на 60%. */
@@ -71,12 +80,22 @@ public enum Awakening {
 	public final String id;
 	public final boolean blood;
 	private final float[] power;
+	private final float armorCap;
 
-	Awakening(String id, boolean blood, float... power) {
+	Awakening(String id, boolean blood, float one, float two, float three) {
+		this(id, blood, 0, one, two, three);
+	}
+
+	Awakening(String id, boolean blood, float armorCap, float one, float two, float three) {
+		this.armorCap = armorCap;
 		this.id = id;
 		this.blood = blood;
-		this.power = power;
+		this.power = new float[] {one, two, three};
 	}
+
+	public boolean armorOnly() { return armorCap > 0; }
+
+	public float armorCap() { return armorCap; }
 
 	public static final int MAX_LEVEL = 3;
 	private static final String KEY = "Awake", ROLLS = "AwakeRolls";
@@ -92,6 +111,8 @@ public enum Awakening {
 
 	/** «Впитывание» нельзя установить на охотничье/магическое оружие, даже чужой линией. */
 	public static boolean allowedOn(ItemStack weapon, Awakening awakening) {
+		if (weapon.getItem() instanceof OrdinaryArmorItem) return awakening.armorOnly();
+		if (awakening.armorOnly() || !Gear.ours(weapon)) return false;
 		var kind=com.tarkrakov.tearsofink.weapon.ranged.RangedItem.kind(weapon);
         if(kind!=null) return switch(awakening) {
             case BLOODLETTING, THIRST -> kind==com.tarkrakov.tearsofink.weapon.ranged.RangedItem.Kind.DAGGER;
@@ -107,7 +128,7 @@ public enum Awakening {
 	public static Awakening random(boolean blood, ItemStack weapon, RandomSource r) {
 		List<Awakening> pool = new ArrayList<>();
 		for (Awakening a : values()) if (a.blood == blood && allowedOn(weapon, a)) pool.add(a);
-		return pool.get(r.nextInt(pool.size()));
+		return pool.isEmpty() ? null : pool.get(r.nextInt(pool.size()));
 	}
 
 	// ===== Слоты и хранение =====
@@ -115,7 +136,8 @@ public enum Awakening {
 
 	/** Слоты всех видов оружия: Тусклое 1, Контрастное 2, Рубрики 3. При снижении ступени верхние спят. */
 	public static int slots(ItemStack stack) {
-		return Gear.tier(stack) + 1;
+		if (stack.getItem() instanceof OrdinaryArmorItem) return OrdinaryArmorItem.AWAKENING_SLOTS;
+		return Gear.ours(stack) ? Gear.tier(stack) + 1 : 0;
 	}
 
 	/** Все записанные слоты (включая спящие); пустой — null. */
@@ -135,11 +157,12 @@ public enum Awakening {
 	@Nullable
 	public static Slot get(ItemStack stack, int index) {
 		List<Slot> all = read(stack);
-		return index < all.size() ? all.get(index) : null;
+		return index >= 0 && index < all.size() ? all.get(index) : null;
 	}
 
 	public static void set(ItemStack stack, int index, @Nullable Slot slot) {
-		if (slot != null && !allowedOn(stack, slot.awakening())) return; // не удалять старые записи из сохранений
+		if (index < 0 || index >= slots(stack) || (slot != null
+				&& (!allowedOn(stack, slot.awakening()) || slot.level() < 1 || slot.level() > MAX_LEVEL))) return; // не удалять старые записи из сохранений
 		CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
 			ListTag list = tag.getList(KEY, Tag.TAG_COMPOUND);
 			while (list.size() <= index) list.add(new CompoundTag());
@@ -159,7 +182,7 @@ public enum Awakening {
 	}
 
 	public static void addRoll(ItemStack stack) {
-		int n = rolls(stack) + 1;
+		int n = Math.clamp(rolls(stack), 0, Integer.MAX_VALUE - 1) + 1;
 		CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putInt(ROLLS, n));
 	}
 
@@ -174,6 +197,7 @@ public enum Awakening {
 
 	/** Линия оружия «кровь» (иначе — Чернила: Шпиль и Чернила). */
 	public static boolean bloodWeapon(ItemStack stack) {
+		if (stack.getItem() instanceof OrdinaryArmorItem armor) return armor.line() == OrdinaryArmorItem.Line.BLOOD;
 		if (stack.getItem() instanceof com.tarkrakov.tearsofink.weapon.ranged.RangedItem r) return r.kind==com.tarkrakov.tearsofink.weapon.ranged.RangedItem.Kind.DAGGER;
 		if (stack.getItem() instanceof ArsenalWeaponItem a) return a.blood();
 		if (stack.getItem() instanceof OrdinaryWeaponItem o) return o.line() == HunterType.BLOOD;
@@ -211,6 +235,9 @@ public enum Awakening {
         if(ranged&&this==THIRST)key+=".ranged";
         if(ranged&&this==BLOODLETTING)key+=".ranged";
         if(this==FLOW)key+=".ability";
+        if (armorOnly() && this != PRESERVATION) {
+            return Component.translatable(key, formatted, Math.round(armorCap * 100)).withStyle(ChatFormatting.GRAY);
+        }
         return Component.translatable(key,formatted).withStyle(ChatFormatting.GRAY);
     }
 

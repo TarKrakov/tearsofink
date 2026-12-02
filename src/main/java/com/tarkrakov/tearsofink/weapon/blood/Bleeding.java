@@ -2,6 +2,8 @@ package com.tarkrakov.tearsofink.weapon.blood;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.effect.ModEffects;
+import com.tarkrakov.tearsofink.item.ArmorAwakeningEffects;
+import com.tarkrakov.tearsofink.weapon.forge.Awakening;
 import com.tarkrakov.tearsofink.particle.ModParticles;
 import com.tarkrakov.tearsofink.weapon.ArsenalWeaponItem;
 import net.minecraft.core.registries.Registries;
@@ -30,7 +32,8 @@ public final class Bleeding {
 		if (!(target.level() instanceof ServerLevel level) || !target.isAlive() || stacks <= 0) return;
 		MobEffectInstance cur = target.getEffect(ModEffects.BLEEDING);
 		int amp = Math.min(BloodTuning.BLEED_MAX - 1, (cur == null ? -1 : cur.getAmplifier()) + stacks);
-		target.addEffect(new MobEffectInstance(ModEffects.BLEEDING, BloodTuning.BLEED_TICKS, amp, false, true, true));
+		int duration = ArmorAwakeningEffects.shorten(target, Awakening.CLOTTING, BloodTuning.BLEED_TICKS);
+		target.addEffect(new MobEffectInstance(ModEffects.BLEEDING, duration, amp, false, true, true));
 		if (owner != null) OWNER.put(target.getUUID(), owner.getUUID());
 		level.sendParticles(ModParticles.BLOOD_DRIP_FALL, target.getX(), target.getY() + target.getBbHeight() * 0.6, target.getZ(),
 				6 + amp * 4, target.getBbWidth() * 0.4, target.getBbHeight() * 0.25, target.getBbWidth() * 0.4, 0);

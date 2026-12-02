@@ -49,6 +49,7 @@
     "PreyDamageMixin",
     "GearDamageMixin",
     "PlayerArmorMixin",
+    "MobEffectInstanceAccessor",
     "PlayerArmorMixin$EquippedArmor",
     "InventoryMenuMixin",
     "CreativePersonalSlotsMixin"

@@ -131,10 +131,10 @@ public final class WeaponStats {
             }
         }
 
-        boolean upgrades = Gear.ours(stack) && Screen.hasControlDown();
+        boolean upgrades = (Gear.ours(stack) || item instanceof OrdinaryArmorItem) && Screen.hasControlDown();
         boolean detail = Screen.hasShiftDown() && !upgrades;
         List<Component> out = new ArrayList<>();
-        if (item instanceof OrdinaryArmorItem armor) armor(out, stack, armor, detail, inside);
+        if (item instanceof OrdinaryArmorItem armor) armor(out, stack, armor, detail, upgrades, inside);
         else if (item instanceof RangedItem ranged) ranged(out, stack, ranged, detail,upgrades);
         else weapon(out, stack, (AbilityWeapon) item, detail, upgrades);
         if (mc.level != null && !inside && (item instanceof OrdinaryArmorItem || item instanceof SwordItem || item instanceof SoulShieldItem)) {
@@ -266,7 +266,7 @@ public final class WeaponStats {
         }
     }
 
-    private static void armor(List<Component> out, ItemStack stack, OrdinaryArmorItem armor, boolean detail, boolean inside) {
+    private static void armor(List<Component> out, ItemStack stack, OrdinaryArmorItem armor, boolean detail, boolean upgrades, boolean inside) {
         var slot = armor.getEquipmentSlot();
         double defense = amount(stack, slot, Attributes.ARMOR), tough = amount(stack, slot, Attributes.ARMOR_TOUGHNESS);
         double multiplierHere = EquipmentAffinity.multiplier(inside, true);
@@ -290,6 +290,14 @@ public final class WeaponStats {
                 if (hunter.faction() == HunterArmorItem.Faction.BLOOD) add(out, "armor.hunter.blood_detail", ChatFormatting.GRAY);
                 if (hunter.faction() == HunterArmorItem.Faction.INK) add(out, "armor.hunter.ink_detail", ChatFormatting.GRAY);
             }
+        }
+        Awakening.Slot property = Awakening.get(stack, 0);
+        boolean installed = property != null && Awakening.allowedOn(stack, property.awakening());
+        add(out, "awakening.count", ChatFormatting.LIGHT_PURPLE, installed ? 1 : 0, OrdinaryArmorItem.AWAKENING_SLOTS);
+        if (upgrades) {
+            Awakening.tooltip(stack, out);
+            if (installed) out.add(property.awakening().description(stack, property.level()));
+            add(out, "armor.awakening_lands", ChatFormatting.GRAY);
         }
         if (detail) {
             add(out, "armor.role." + armor.weightId(), ChatFormatting.GRAY);

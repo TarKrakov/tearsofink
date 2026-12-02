@@ -98,16 +98,19 @@
       "kind": "table",
       "headers": [
         "diary.tears-of-ink.font.transition",
-        "diary.tears-of-ink.font.cost"
+        "diary.tears-of-ink.font.cost",
+        "diary.tears-of-ink.font.armor_cost"
       ],
       "rows": [
         [
           "diary.tears-of-ink.font.contrast",
-          "diary.tears-of-ink.font.contrast_cost"
+          "diary.tears-of-ink.font.contrast_cost",
+          "diary.tears-of-ink.font.armor_contrast_cost"
         ],
         [
           "diary.tears-of-ink.font.rubric",
-          "diary.tears-of-ink.font.rubric_cost"
+          "diary.tears-of-ink.font.rubric_cost",
+          "diary.tears-of-ink.font.armor_rubric_cost"
         ]
       ]
     },
