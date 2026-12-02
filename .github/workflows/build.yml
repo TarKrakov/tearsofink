@@ -24,6 +24,8 @@ jobs:
         run: chmod +x ./gradlew
       - name: validate advancement icon paths
         run: python3 tools/check_advancement_icons.py
+      - name: validate Sanctuary victory prize tables
+        run: python3 tools/tests/check_victory_prizes.py
       - name: validate chest loot progression
         run: python3 tools/check_chest_loot.py
       - name: validate duckweed harvest and automatic collapse

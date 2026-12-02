@@ -1517,5 +1517,11 @@
   "equipment.tears-of-ink.armor.hunter.ink": "Успешная атака оружием: +%s Чернил",
   "equipment.tears-of-ink.armor.hunter.conditions": "Действует в Чернильных Землях. Не складывается с другими комплектами.",
   "equipment.tears-of-ink.armor.hunter.blood_detail": "Восстановление зависит от силы Души.",
-  "equipment.tears-of-ink.armor.hunter.ink_detail": "Не более одного начисления за тик; залп — один раз. Кровотечение не считается атакой."
+  "equipment.tears-of-ink.armor.hunter.ink_detail": "Не более одного начисления за тик; залп — один раз. Кровотечение не считается атакой.",
+  "item.tears-of-ink.victory_prize": "Приз Победителя",
+  "item.tears-of-ink.victory_prize.orion_trial": "Орион, Верный Клинок",
+  "item.tears-of-ink.victory_prize.berengar_trial": "Беренгар",
+  "item.tears-of-ink.victory_prize.open": "ПКМ — открыть",
+  "item.tears-of-ink.victory_prize.invalid": "Неизвестное испытание",
+  "message.tears-of-ink.victory_prize.received": "Получен Приз Победителя!"
 }
