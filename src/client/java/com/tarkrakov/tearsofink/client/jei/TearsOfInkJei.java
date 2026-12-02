@@ -9,6 +9,7 @@ import com.tarkrakov.tearsofink.client.alchemy.AlchemyScreen;
 import com.tarkrakov.tearsofink.client.forge.InkAnvilScreen;
 import com.tarkrakov.tearsofink.client.prologue.PersonalPanelBounds;
 import com.tarkrakov.tearsofink.item.ModItems;
+import com.tarkrakov.tearsofink.item.RetiredEquipment;
 import com.tarkrakov.tearsofink.weapon.forge.ForgingRecipe;
 import com.tarkrakov.tearsofink.weapon.forge.InkAnvilMenu;
 import com.tarkrakov.tearsofink.weapon.forge.ModForge;
@@ -33,6 +34,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -72,7 +74,7 @@ public class TearsOfInkJei implements IModPlugin {
 		// страницы «откуда это»: у любого предмета мода, для которого в языковом файле есть jei.tears-of-ink.info.<имя>
 		for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
 			var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
-			if (!TearsOfInk.MOD_ID.equals(key.getNamespace())) continue;
+			if (!TearsOfInk.MOD_ID.equals(key.getNamespace()) || RetiredEquipment.contains(item)) continue;
 			String lang = "jei.tears-of-ink.info." + key.getPath();
 			if (net.minecraft.locale.Language.getInstance().has(lang))
 				registration.addIngredientInfo(new ItemStack(item), VanillaTypes.ITEM_STACK, Component.translatable(lang));
@@ -122,13 +124,15 @@ public class TearsOfInkJei implements IModPlugin {
 	@Override
 	public void onRuntimeAvailable(IJeiRuntime runtime) {
 		// Служебные и выведенные из обращения предметы (ID остаются для сохранений).
-		List<ItemStack> hidden = List.of(
+		List<ItemStack> hidden = new ArrayList<>(List.of(
 				new ItemStack(ModItems.INK_BLOT),
 				new ItemStack(ModItems.HUNTER_GREATSWORD), new ItemStack(ModItems.HUNTER_SABER),
 				new ItemStack(ModItems.PALE_SWORD), new ItemStack(ModItems.PALE_GREATSWORD),
 				new ItemStack(ModItems.BLOOD_SWORD), new ItemStack(ModItems.BLOOD_GREATSWORD),
-				new ItemStack(ModItems.INK_SWORD), new ItemStack(ModItems.INK_GREATSWORD),
-				new ItemStack(ModItems.BLOOD_KATANA), new ItemStack(ModItems.BLOOD_OBSI_CLUB));
+				new ItemStack(ModItems.BLOOD_KATANA), new ItemStack(ModItems.BLOOD_OBSI_CLUB)));
+		for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+			if (RetiredEquipment.contains(item)) hidden.add(new ItemStack(item));
+		}
 		runtime.getIngredientManager().removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, hidden);
 	}
 

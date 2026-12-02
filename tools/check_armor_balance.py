@@ -42,8 +42,7 @@ assert math.isclose(received(6,13,3),3.4036363636363633)
 root=Path("src/main/resources/data/tears-of-ink/recipe")
 regions={
  "pale":[["headband","quilted_jacket","pants","shoes"],["chain_hood","brigandine","reinforced_leggings","leather_boots"],["closed_helmet","cuirass","plate_leggings","sabatons"]],
- "blood":[["veil","robe","skirt","sandals"],["reinforced_mask","padded_mantle","reinforced_skirt","caligae"],["closed_helmet","chainmail","plate_kilt","armored_boots"]],
- "ink":[["woven_hood","leather_jerkin","cloth_pants","travel_boots"],["kettle_hat","scale_armor","padded_leggings","high_boots"],["bascinet","plate_cuirass","plate_leggings","armored_boots"]]
+ "blood":[["veil","robe","skirt","sandals"],["reinforced_mask","padded_mantle","reinforced_skirt","caligae"],["closed_helmet","chainmail","plate_kilt","armored_boots"]]
 }
 armor_ids=set()
 for region,sets in regions.items():
@@ -83,4 +82,27 @@ for path in root.glob("*.json"):
     if key is not None: by_pattern.setdefault(key,[]).append(path.stem)
 for ids in by_pattern.values():
     assert len(ids)==1 or not armor_ids.intersection(ids), f"armor recipe collision: {ids}"
-print("D-098: 36 armor recipes, 81 mixed sets x 3 tiers, damage and speed verified")
+# Retired Ink equipment must remain unavailable as recipe/loot output.
+retired_source=Path("src/main/java/com/tarkrakov/tearsofink/item/RetiredEquipment.java").read_text()
+retired=set(re.findall(r'"(ink_[a-z_]+)"', retired_source))
+assert len(retired)==17
+archive=Path("reserved/ordinary_ink_equipment/recipes")
+archived={p.stem for p in archive.glob("*.json")}
+assert archived==retired-{"ink_sword","ink_greatsword"}
+assert len(armor_ids)==24
+for id in archived:
+    recipe=json.loads((archive/(id+".json")).read_text())
+    assert recipe["result"]["id"]=="tears-of-ink:"+id
+    assert not (root/(id+".json")).exists()
+for folder in (root, root.parent/"loot_table"):
+    for path in folder.rglob("*.json"):
+        data=json.loads(path.read_text())
+        def strings(value):
+            if isinstance(value,str):
+                yield value
+            elif isinstance(value,list):
+                for v in value: yield from strings(v)
+            elif isinstance(value,dict):
+                for v in value.values(): yield from strings(v)
+        assert not { "tears-of-ink:"+id for id in retired }.intersection(strings(data)), str(path)
+print("D-098: 24 active armor recipes, 15 reserved recipes, 81 mixed sets x 3 tiers, damage and speed verified")

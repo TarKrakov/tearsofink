@@ -169,13 +169,10 @@ public final class ModCreativeTab {
 		output.accept(ModItems.BLOOD_KATAR);
 		output.accept(ModItems.BLOOD_PATA);
 		output.accept(ModItems.BLOOD_CURVED_GREATSWORD);
-		output.accept(ModItems.INK_SEAX);
-		output.accept(ModItems.INK_FALCHION);
-		output.accept(ModItems.INK_KRIEGSMESSER);
 	});
 
 	public static final CreativeModeTab ARMOR = register("armor", () -> new ItemStack(ModArmor.items().get(0)), (params, output) -> {
-		ModArmor.items().forEach(output::accept);
+		ModArmor.items().stream().filter(item -> !RetiredEquipment.contains(item)).forEach(output::accept);
 	});
 
 	public static final CreativeModeTab MATERIALS = register("materials", () -> new ItemStack(ModItems.PALE_INGOT), (params, output) -> {
