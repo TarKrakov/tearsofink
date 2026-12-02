@@ -94,7 +94,6 @@ public class TearsOfInk implements ModInitializer {
         com.tarkrakov.tearsofink.world.battlefield.BattlefieldFaunaBoundary.init();
 		com.tarkrakov.tearsofink.command.DebugCommands.init();
 		com.tarkrakov.tearsofink.command.StructureCommands.init();
-		com.tarkrakov.tearsofink.compat.jaber.JaberCompat.init();
 		LOGGER.info("Tears of Ink: чернила проливаются в мир.");
 	}
 

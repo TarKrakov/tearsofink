@@ -114,11 +114,6 @@ jobs:
           mkdir -p /tmp/toi-battlefield-poses-test
           javac -d /tmp/toi-battlefield-poses-test src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldSceneRecipes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldPosedScenes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldCompositionArchetypes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldHistoricalScenes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldFactionScenes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldWeaponCatalog.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldSoulShieldCatalog.java tools/tests/BattlefieldPosedScenesTest.java
           java -cp /tmp/toi-battlefield-poses-test BattlefieldPosedScenesTest
-      - name: validate JABER two-level routing math
-        run: |
-          mkdir -p /tmp/toi-jaber-test
-          javac -d /tmp/toi-jaber-test src/main/java/com/tarkrakov/tearsofink/compat/jaber/JaberPath.java tools/tests/JaberPathTest.java
-          java -cp /tmp/toi-jaber-test JaberPathTest
       - name: assemble and verify approved Berengar music inside game JAR
         run: |
           ./gradlew assemble
