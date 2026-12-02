@@ -17,8 +17,6 @@ final class DiaryNavigation {
 
 	private final Map<DiarySection, IndexPosition> indices = new EnumMap<>(DiarySection.class);
 	private final Map<String, DiaryPagination.Anchor> anchors = new HashMap<>();
-	private final Map<String, DiaryReadCoverage> coverage = new HashMap<>();
-	private Object coverageLanguage;
 	private DiarySection section = DiarySection.CHRONICLES;
 	private Mode mode = Mode.INDEX;
 	private String entry;
@@ -74,14 +72,6 @@ final class DiaryNavigation {
 	}
 
 	void setAnchor(DiaryPagination.Anchor anchor) { anchors.put(entry, anchor); }
-
-	DiaryReadCoverage coverage(Object language) {
-		if (language != coverageLanguage) {
-			coverage.clear();
-			coverageLanguage = language;
-		}
-		return coverage.computeIfAbsent(entry, ignored -> new DiaryReadCoverage());
-	}
 
 	int fatePart() { return fatePart; }
 

@@ -55,8 +55,11 @@ jobs:
       - name: validate diary catalog, navigation and layout
         run: |
           diary_src=src/client/java/com/tarkrakov/tearsofink/client/prologue
-          javac --release 21 -d /tmp/toi-diary-test "$diary_src"/Diary{Catalog,Section,Navigation,Layout,Pagination,ReadCoverage}.java tools/tests/DiaryNavigationTest.java
+          javac --release 21 -d /tmp/toi-diary-test "$diary_src"/Diary{Catalog,Section,Navigation,Layout,Pagination,Familiarity}.java tools/tests/DiaryNavigationTest.java
           java -cp /tmp/toi-diary-test com.tarkrakov.tearsofink.client.prologue.DiaryNavigationTest
+          diary_server=src/main/java/com/tarkrakov/tearsofink/prologue
+          javac --release 21 -d /tmp/toi-diary-test "$diary_server"/Diary{Seen,Notices}.java tools/tests/DiarySeenTest.java
+          java -cp /tmp/toi-diary-test com.tarkrakov.tearsofink.prologue.DiarySeenTest
       - name: validate armor weights, progression and recipes
         run: python3 tools/check_armor_balance.py
       - name: validate hunter set effect tuning

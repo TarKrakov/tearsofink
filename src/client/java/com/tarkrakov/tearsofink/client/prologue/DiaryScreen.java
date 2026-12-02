@@ -24,10 +24,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import static com.tarkrakov.tearsofink.client.prologue.DiaryPagination.*;
@@ -39,51 +37,39 @@ public class DiaryScreen extends Screen {
 	private static final int AW = 18, AH = 12;
 	private static final float FOOTER_SCALE = .5f;
 	private static final int TEXT = 0x2A1E2C, TITLE = DiaryReader.TITLE, FADED = 0x6E5E62, NUMBER = 0x5A4A40;
-	private static final int READ_TICKS = 10;
 
 	private static List<String> entries = List.of();
 	/** -1 until the personal snapshot arrives. Also used by FateHud. */
 	public static int fateMask = -1;
-	private static final Set<String> readPages = new HashSet<>();
-	private static boolean readReady;
-	private static int readRevision;
+	private static final DiaryFamiliarity familiarity = new DiaryFamiliarity();
 	private static DiaryNavigation session;
 
 	public static void receiveEntries(List<String> unlocked) {
 		entries = List.copyOf(unlocked);
 	}
 
-	public static void receiveRead(List<String> pages) {
-		readPages.clear();
-		readPages.addAll(pages);
-		readReady = true;
-		readRevision++;
+	public static void receiveSeen(List<String> seen) {
+		familiarity.confirm(seen);
 	}
 
 	public static void resetConnection() {
 		entries = List.of();
 		fateMask = -1;
-		readPages.clear();
-		readReady = false;
-		readRevision++;
+		familiarity.resetConnection();
 		session = null;
 	}
 
 	private record Sheet(List<Row<FormattedCharSequence>> rows, int height) {}
 	private record ReaderKey(String entry, int width, int height, int rightHeight, boolean spread, boolean scroll) {}
-	private record VisibleRow(int index, int y, DiaryLayout.Bounds column) {}
 
 	private final DiaryNavigation navigation;
 	private final long openedAt = System.nanoTime();
-	private final Map<String, List<DiaryReadCoverage.Part>> legacy = new HashMap<>();
 	private ReaderKey readerKey;
 	private DiaryContent content;
-	private Map<String, Integer> legacyOffsets = Map.of();
 	private DiaryReader.Book reader;
 	private int readerPage;
 	private double readerScroll;
-	private List<VisibleRow> visible = List.of();
-	private int[] dwell = new int[0];
+	private String visibleEntry;
 	private List<Sheet> fateSheets = List.of();
 	private int fateWidth;
 	private int fateRows, fateRightRows;
@@ -91,7 +77,7 @@ public class DiaryScreen extends Screen {
 	private List<String> builtFrom;
 	private Language builtLanguage;
 	private DiaryCatalog catalog;
-	private int builtReadRevision = -1;
+	private int builtSeenRevision = -1;
 	private Set<String> fresh = Set.of();
 	private Set<DiarySection> freshTabs = Set.of();
 	private int builtFate = Integer.MIN_VALUE;
@@ -138,7 +124,6 @@ public class DiaryScreen extends Screen {
 		boolean languageChanged = language != builtLanguage;
 		if (languageChanged) {
 			builtLanguage = language;
-			legacy.clear();
 			readerKey = null;
 			content = null;
 			resetReading();
@@ -157,19 +142,16 @@ public class DiaryScreen extends Screen {
 				controlsDirty = true;
 			}
 		}
-		boolean freshnessChanged = catalogChanged || builtReadRevision != readRevision;
+		boolean freshnessChanged = catalogChanged || builtSeenRevision != familiarity.revision();
 		if (freshnessChanged) {
-			builtReadRevision = readRevision;
+			builtSeenRevision = familiarity.revision();
 			Set<String> unread = new HashSet<>();
 			Set<DiarySection> tabs = new HashSet<>();
-			if (readReady) {
-				for (DiarySection section : DiarySection.values()) {
-					for (var entry : catalog.entries(section)) {
-						String id = entry.id();
-						if (DiaryCatalog.isNew(true, part -> !unreadPart(id, part), () -> legacyParts(id).size())) {
-							unread.add(id);
-							tabs.add(section.physicalTab());
-						}
+			for (DiarySection section : DiarySection.values()) {
+				for (var entry : catalog.entries(section)) {
+					if (familiarity.isNew(entry.id())) {
+						unread.add(entry.id());
+						tabs.add(section.physicalTab());
 					}
 				}
 			}
@@ -185,21 +167,8 @@ public class DiaryScreen extends Screen {
 		}
 	}
 
-	private boolean unreadPart(String id, int part) {
-		return readReady && !readPages.contains(DiaryEntries.readKey(id, part));
-	}
-
 	private void updateLayout() {
 		layout = DiaryLayout.fit(width, height, navigation.mode() == ENTRY);
-	}
-
-	private List<DiaryReadCoverage.Part> legacyParts(String id) {
-		return legacy.computeIfAbsent(id, entry -> {
-			var title = DiaryRecipeLinks.decorate(Component.translatable(DiaryCatalog.titleKey(entry)));
-			String key = entry.equals(DiaryEntries.COLLECTION_INVITATION)
-					? "letter.tears-of-ink.invitation" : DiaryCatalog.textKey(entry);
-			return DiaryReader.legacyParts(font, title, Component.translatableWithFallback(key, "").getString());
-		});
 	}
 
 	private void refreshReader() {
@@ -211,9 +180,6 @@ public class DiaryScreen extends Screen {
 		if (key.equals(readerKey)) return;
 		if (content == null || !content.id().equals(key.entry())) {
 			content = DiaryContent.load(key.entry(), builtLanguage, minecraft.getResourceManager());
-			var offsets = new HashMap<String, Integer>();
-			for (var block : content.blocks()) offsets.put(block.id(), block.legacyOffset());
-			legacyOffsets = Map.copyOf(offsets);
 		}
 		readerKey = key;
 		reader = DiaryReader.layout(font, content, textWidth(width), inkCapacity(column.height()), inkCapacity(rightHeight));
@@ -221,38 +187,28 @@ public class DiaryScreen extends Screen {
 		readerPage = firstPage(pageAt(reader.pages(), row), columns());
 		readerScroll = DiaryLayout.clampScroll(reader.tops()[row], reader.height(), column.height());
 		resetReading();
-		dwell = new int[reader.rows().size()];
 	}
 
 	@Override
 	public void tick() {
 		super.tick();
 		refresh();
-		if (tooSmall() || navigation.mode() != ENTRY || !content.legacy() || !readReady || visible.isEmpty()
-				|| !minecraft.isWindowActive() || !ClientPlayNetworking.canSend(DiaryEntries.ReadPage.TYPE)) {
+		String id = navigation.entry();
+		if (tooSmall() || navigation.mode() != ENTRY || !minecraft.isWindowActive()
+				|| minecraft.screen != this || minecraft.getOverlay() != null
+				|| !ClientPlayNetworking.canSend(DiaryEntries.SeenEntry.TYPE)) {
 			resetReading();
 			return;
 		}
-		var coverage = navigation.coverage(builtLanguage);
-		var parts = legacyParts(content.id());
-		boolean changed = false;
-		for (var v : visible) {
-			if (v.y() < v.column().top() || v.y() + font.lineHeight * DiaryReader.TEXT_SCALE > v.column().bottom()) continue;
-			if (dwell[v.index()] >= READ_TICKS || ++dwell[v.index()] < READ_TICKS) continue;
-			var row = reader.rows().get(v.index());
-			String block = row.start().block();
-			boolean title = DiaryContent.TITLE_ID.equals(block);
-			int base = title ? 0 : legacyOffsets.get(block);
-			coverage.see(title, base + row.start().offset(), base + row.end());
-			changed = true;
+		if (familiarity.observe(id, visibleEntry != null && visibleEntry.equals(id) && entries.contains(id))) {
+			ClientPlayNetworking.send(new DiaryEntries.SeenEntry(id));
 		}
-		if (!changed) return;
-		for (int part = 0; part < Math.min(64, parts.size()); part++) {
-			if (!unreadPart(content.id(), part) || !coverage.covers(parts.get(part))) continue;
-			ClientPlayNetworking.send(new DiaryEntries.ReadPage(content.id(), part));
-			readPages.add(DiaryEntries.readKey(content.id(), part));
-			readRevision++;
-		}
+	}
+
+	@Override
+	public void removed() {
+		resetReading();
+		super.removed();
 	}
 
 	private void refreshFate() {
@@ -679,7 +635,9 @@ public class DiaryScreen extends Screen {
 	private int columns() { return layout.spread() ? 2 : 1; }
 
 	private ResourceLocation drawReader(GuiGraphics g, double mx, double my) {
-		List<VisibleRow> shown = new ArrayList<>();
+		boolean mayCount = content.hasTranslatedBody() && minecraft.isWindowActive() && minecraft.getOverlay() == null;
+		if (!mayCount) familiarity.resetView();
+		boolean eligible = false;
 		ResourceLocation recipe = null;
 		int last = lastPage(readerPage, columns(), reader.pages().size());
 		for (int page = readerPage; page <= last; page++) {
@@ -701,12 +659,17 @@ public class DiaryScreen extends Screen {
 						recipe = hitText(row.text(), col.left(), y, mx, my);
 					}
 				}
-				shown.add(new VisibleRow(index, y, col));
+				if (mayCount && !eligible && row.text() != null
+						&& (!row.heading() || (content.titleOnly() && DiaryContent.TITLE_ID.equals(row.start().block())))
+						&& DiaryFamiliarity.fullyVisible(y, font.lineHeight * DiaryReader.TEXT_SCALE, col.top(),
+								col.bottom(), font.width(row.text()) * DiaryReader.TEXT_SCALE, col.width())) {
+					eligible = !row.text().accept((offset, style, codePoint) -> Character.isWhitespace(codePoint));
+				}
 			}
 			g.disableScissor();
 			if (layout.scroll()) drawScrollbar(g, col, readerScroll, reader.height());
 		}
-		visible = shown;
+		visibleEntry = eligible ? content.id() : null;
 		return recipe;
 	}
 
@@ -882,10 +845,8 @@ public class DiaryScreen extends Screen {
 	}
 
 	private void resetReading() {
-		if (!visible.isEmpty()) {
-			for (var v : visible) dwell[v.index()] = 0;
-			visible = List.of();
-		}
+		visibleEntry = null;
+		familiarity.resetView();
 	}
 
 	private boolean scrollReader(double amount) {

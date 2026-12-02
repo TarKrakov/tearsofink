@@ -14,11 +14,13 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -33,9 +35,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Записи Дневника: вступление (саквояж открыт), прибытие в Земли, получение
@@ -75,39 +78,61 @@ public final class DiaryEntries {
 			.buildAndRegister(TearsOfInk.id("diary"));
 
 	/** Read state is personal, persistent and independent of discovery. Page parts start at zero. */
-	private static final AttachmentType<List<String>> READ = AttachmentRegistry.<List<String>>builder()
+	static final AttachmentType<List<String>> READ = AttachmentRegistry.<List<String>>builder()
 			.persistent(Codec.STRING.listOf()).copyOnDeath().initializer(List::of)
 			.buildAndRegister(TearsOfInk.id("diary_read"));
 
-	public record ReadSync(List<String> pages) implements CustomPacketPayload {
-		public static final Type<ReadSync> TYPE = new Type<>(TearsOfInk.id("diary_read_sync"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, ReadSync> CODEC =
-				ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()).map(ReadSync::new, ReadSync::pages).cast();
+	static final AttachmentType<List<String>> SEEN = AttachmentRegistry.<List<String>>builder()
+			.persistent(Codec.STRING.listOf()).copyOnDeath().initializer(List::of)
+			.buildAndRegister(TearsOfInk.id("diary_seen"));
+	private static final Map<MinecraftServer, DiaryNotices> NOTICES = new ConcurrentHashMap<>();
+
+	public record SeenSync(List<String> entries) implements CustomPacketPayload {
+		public SeenSync { entries = List.copyOf(entries); }
+		public static final Type<SeenSync> TYPE = new Type<>(TearsOfInk.id("diary_seen_sync"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SeenSync> CODEC =
+				ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())
+						.map(SeenSync::new, SeenSync::entries).cast();
 		@Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 	}
 
-	public record ReadPage(String entry, int part) implements CustomPacketPayload {
-		public static final Type<ReadPage> TYPE = new Type<>(TearsOfInk.id("diary_read_page"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, ReadPage> CODEC = StreamCodec.composite(
-				ByteBufCodecs.STRING_UTF8, ReadPage::entry, ByteBufCodecs.VAR_INT, ReadPage::part, ReadPage::new);
+	public record SeenEntry(String entry) implements CustomPacketPayload {
+		public static final Type<SeenEntry> TYPE = new Type<>(TearsOfInk.id("diary_seen_entry"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SeenEntry> CODEC =
+				ByteBufCodecs.stringUtf8(DiarySeen.MAX_ID_LENGTH).map(SeenEntry::new, SeenEntry::entry).cast();
 		@Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 	}
 
-	public static String readKey(String entry, int part) { return entry + "#" + part; }
-
-	private static void markRead(ServerPlayer p, ReadPage message) {
-		// Only the sender's unlocked diary entries can be acknowledged; bounded parts prevent unbounded storage.
-		if (message.part() < 0 || message.part() >= 64 || !p.getAttachedOrCreate(DATA).contains(message.entry())) return;
-		String key = readKey(message.entry(), message.part());
-		List<String> have = p.getAttachedOrCreate(READ);
-		if (have.contains(key)) return;
-		List<String> next = new ArrayList<>(have);
-		next.add(key);
-		p.setAttached(READ, List.copyOf(next));
+	private static void markSeen(ServerPlayer p, String id) {
+		if (p.server.getPlayerList().getPlayer(p.getUUID()) == p && acknowledgeSeen(p, id)) {
+			sendSeen(p, List.of(id));
+		}
 	}
 
-	private static void syncRead(ServerPlayer p) {
-		ServerPlayNetworking.send(p, new ReadSync(p.getAttachedOrCreate(READ)));
+	static boolean acknowledgeSeen(ServerPlayer p, String id) {
+		if (!DiarySeen.accepts(p.getAttachedOrElse(DATA, List.of()), id)) return false;
+		var saved = p.getAttachedOrElse(SEEN, List.of());
+		if (saved.contains(id)) return false;
+		var next = new ArrayList<>(saved);
+		next.add(id);
+		p.setAttached(SEEN, List.copyOf(next));
+		return true;
+	}
+
+	static List<String> migrateSeen(ServerPlayer p) {
+		var saved = p.getAttachedOrElse(SEEN, List.of());
+		var savedRead = p.getAttachedOrElse(READ, List.of());
+		var migrated = DiarySeen.migrate(p.getAttachedOrElse(DATA, List.of()), savedRead, saved);
+		if (!saved.equals(migrated)) p.setAttached(SEEN, migrated);
+		return migrated;
+	}
+
+	private static void syncSeen(ServerPlayer p) {
+		sendSeen(p, migrateSeen(p));
+	}
+
+	private static void sendSeen(ServerPlayer p, List<String> entries) {
+		if (ServerPlayNetworking.canSend(p, SeenSync.TYPE)) ServerPlayNetworking.send(p, new SeenSync(entries));
 	}
 
 	public record Sync(List<String> entries) implements CustomPacketPayload {
@@ -125,25 +150,30 @@ public final class DiaryEntries {
 
 	public static void init() {
 		PayloadTypeRegistry.playS2C().register(Sync.TYPE, Sync.CODEC);
-		PayloadTypeRegistry.playS2C().register(ReadSync.TYPE, ReadSync.CODEC);
-		PayloadTypeRegistry.playC2S().register(ReadPage.TYPE, ReadPage.CODEC);
-		ServerPlayNetworking.registerGlobalReceiver(ReadPage.TYPE, (message, context) ->
-				context.server().execute(() -> markRead(context.player(), message)));
+		PayloadTypeRegistry.playS2C().register(SeenSync.TYPE, SeenSync.CODEC);
+		PayloadTypeRegistry.playC2S().register(SeenEntry.TYPE, SeenEntry.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(SeenEntry.TYPE, (message, context) ->
+				markSeen(context.player(), message.entry()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			var queue = NOTICES.get(server);
+			if (queue != null) queue.discard(handler.getPlayer().getUUID());
+		});
+		ServerLifecycleEvents.SERVER_STOPPED.register(NOTICES::remove);
 		FateProgress.init();
 		ServerPlayConnectionEvents.JOIN.register((h, s, server) -> {
-			checkArrival(h.getPlayer()); // в том числе старые сохранения уже в Землях
+			checkArrival(h.getPlayer(), false); // в том числе старые сохранения уже в Землях
 			sync(h.getPlayer());
-			syncRead(h.getPlayer());
+			syncSeen(h.getPlayer());
 			FateProgress.refresh(h.getPlayer(), true);
 		});
 		ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((p, origin, destination) -> {
-			checkArrival(p);
+			checkArrival(p, true);
 			FateProgress.refresh(p, true);
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
-			checkArrival(newPlayer);
+			checkArrival(newPlayer, false);
 			sync(newPlayer);
-			syncRead(newPlayer);
+			syncSeen(newPlayer);
 			FateProgress.refresh(newPlayer, true);
 		});
 		// В Fabric 1.21.1 нет общего события получения предмета для всех способов
@@ -151,6 +181,8 @@ public final class DiaryEntries {
 		// печь и перенос из контейнеров без нового Mixin.
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			int tick = server.getTickCount();
+			var notices = NOTICES.get(server);
+			if (notices != null) notices.flush(tick, (id, count) -> sendNotice(server, id, count));
 			if (tick % 20 != 0) return;
 			boolean discover = tick % INVENTORY_CHECK_TICKS == 0;
 			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -180,17 +212,17 @@ public final class DiaryEntries {
 		});
 	}
 
-	private static void checkArrival(ServerPlayer p) {
+	private static void checkArrival(ServerPlayer p, boolean notify) {
 		if (!ModDimensions.isLands(p.level())) return;
 		PersonalSlots.migrateStarterItems(p);
 		// Backfill old characters: signing already consumed the physical invitation.
 		if (com.tarkrakov.tearsofink.travel.Travel.get(p).stage() >=
 				com.tarkrakov.tearsofink.travel.LandsTravel.STAGE_SIGNED)
-			unlock(p, COLLECTION_INVITATION);
+			unlock(p, notify, COLLECTION_INVITATION);
 		Vow vow = Vows.vow(p);
-		if (vow == Vow.SOUL) unlock(p, FIRST_STEPS, DRAFT_FOG, DRAFT_SOUL);
-		else if (vow == Vow.INK) unlock(p, FIRST_STEPS, DRAFT_FOG, DRAFT_INK);
-		else unlock(p, FIRST_STEPS, DRAFT_FOG);
+		if (vow == Vow.SOUL) unlock(p, notify, FIRST_STEPS, DRAFT_FOG, DRAFT_SOUL);
+		else if (vow == Vow.INK) unlock(p, notify, FIRST_STEPS, DRAFT_FOG, DRAFT_INK);
+		else unlock(p, notify, FIRST_STEPS, DRAFT_FOG);
 	}
 
 	/** Небоевые открытия на основе уже сохранённых посещений и текущих предметов. */
@@ -309,16 +341,29 @@ public final class DiaryEntries {
 	}
 
 	public static void unlock(ServerPlayer p, String... entries) {
+		unlock(p, true, entries);
+	}
+
+	private static void unlock(ServerPlayer p, boolean notify, String... entries) {
 		List<String> have = p.getAttachedOrCreate(DATA);
-		Set<String> next = new LinkedHashSet<>(have);
-		for (String e : entries) next.add(e);
-		if (next.size() == have.size()) return;
+		var added = DiaryNotices.additions(have, List.of(entries));
+		if (added.isEmpty()) return;
+		var next = new ArrayList<>(have);
+		next.addAll(added);
 		p.setAttached(DATA, List.copyOf(next));
 		sync(p);
-		if (!(entries.length == 1 && entries[0].equals(INTRO))) {
-			p.sendSystemMessage(Component.translatable("message.tears-of-ink.diary_new").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
-			p.playNotifySound(ModSounds.DIARY_QUILL_WRITE, SoundSource.PLAYERS, 0.55f, 1.25f);
-		}
+		if (!notify || added.equals(List.of(INTRO))) return;
+		MinecraftServer server = p.server;
+		NOTICES.computeIfAbsent(server, ignored -> new DiaryNotices())
+				.add(p.getUUID(), server.getTickCount(), added.size(), (id, count) -> sendNotice(server, id, count));
+	}
+
+	private static void sendNotice(MinecraftServer server, UUID id, int count) {
+		var player = server.getPlayerList().getPlayer(id);
+		if (player == null) return;
+		player.sendSystemMessage(Component.translatable("message.tears-of-ink.diary_new_batch", count)
+				.withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+		player.playNotifySound(ModSounds.DIARY_QUILL_WRITE, SoundSource.PLAYERS, 0.55f, 1.25f);
 	}
 
 	public static void sync(ServerPlayer p) {

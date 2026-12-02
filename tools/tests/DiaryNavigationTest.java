@@ -107,11 +107,10 @@ public final class DiaryNavigationTest {
         } finally {
             Locale.setDefault(previous);
         }
-        check(!DiaryCatalog.isNew(false, part -> false, () -> 2), "unknown read state");
-        check(DiaryCatalog.isNew(true, part -> false, () -> { throw new AssertionError("unneeded pagination"); }),
-                "unread first sheet");
-        check(DiaryCatalog.isNew(true, part -> part == 0, () -> 2), "unread continuation");
-        check(!DiaryCatalog.isNew(true, part -> true, () -> 2), "all sheets read");
+        check(!DiaryCatalog.isNew(false, "intro", Set.of()), "unknown read state");
+        check(DiaryCatalog.isNew(true, "intro", Set.of("another")), "unfamiliar entry");
+        check(!DiaryCatalog.isNew(true, "intro", Set.of("intro")), "stable seen ID");
+
     }
 
     private static void connectionNavigation() {
@@ -252,14 +251,29 @@ public final class DiaryNavigationTest {
         check(DiaryPagination.pages(List.of(), 200).size() == 1, "empty reader");
         check(DiaryPagination.lastPage(2, 2, 3) == 2, "odd last leaf stands alone");
         check(DiaryPagination.lastPage(2, 2, 4) == 3, "even last spread contains both leaves");
-        var part = new DiaryReadCoverage.Part(DiaryReadCoverage.glyphs("Title", 0, 5),
-                DiaryReadCoverage.glyphs("first second", 0, 12));
-        var coverage = new DiaryReadCoverage();
-        coverage.see(false, 0, 5);
-        check(!coverage.covers(part), "first visible range does not mark the legacy part");
-        coverage.see(true, 0, 5);
-        coverage.see(false, 6, 12);
-        check(coverage.covers(part), "ranges from distinct visible leaves cover one legacy part");
+        var view = new DiaryFamiliarity();
+        for (int i = 0; i < 12; i++) check(!view.observe("entry", true), "wait for initial snapshot");
+        view.confirm(List.of());
+        for (int i = 0; i < 9; i++) check(!view.observe("entry", true), "below dwell threshold");
+        check(!view.observe("entry", false), "obscured or clipped");
+        for (int i = 0; i < 9; i++) check(!view.observe("entry", true), "dwell restarted");
+        check(!view.observe("letter", true), "switch resets dwell");
+        for (int i = 0; i < 9; i++) check(!view.observe("entry", true), "new visit");
+        check(view.observe("entry", true), "tenth visible tick yields an ACK");
+        check(view.isNew("entry") && !view.observe("entry", true), "pending stays NEW without duplicates");
+        view.confirm(List.of("entry"));
+        view.confirm(List.of("letter"));
+        view.confirm(List.of());
+        check(!view.isNew("entry") && !view.isNew("letter"), "monotone shared snapshot and deltas");
+        view.resetConnection();
+        check(!view.isNew("entry"), "new connection waits for its own snapshot");
+        view.confirm(List.of());
+        check(view.isNew("entry"), "new connection has no prior marks");
+        check(DiaryFamiliarity.fullyVisible(10, 8.1f, 10, 19, 50.4f, 51), "scaled row fits");
+        check(!DiaryFamiliarity.fullyVisible(9, 8.1f, 10, 19, 50, 51), "clipped above");
+        check(!DiaryFamiliarity.fullyVisible(11, 8.1f, 10, 19, 50, 51), "clipped below");
+        check(!DiaryFamiliarity.fullyVisible(10, 8.1f, 10, 19, 51.1f, 51), "clipped horizontally");
+
     }
 
     private static void check(boolean condition, String description) {

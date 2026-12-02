@@ -17,10 +17,10 @@ import java.util.Optional;
 import java.util.Set;
 
 record DiaryContent(String id, DiarySection section, Presentation presentation, Component title,
-					List<Block> blocks, boolean legacy) {
+					List<Block> blocks, boolean hasTranslatedBody, boolean titleOnly) {
 	enum Presentation { NARRATIVE, REFERENCE, BESTIARY, DOCUMENT }
 	enum Kind { PARAGRAPH, HEADING, DIVIDER }
-	record Block(String id, Kind kind, Component text, int legacyOffset) {}
+	record Block(String id, Kind kind, Component text) {}
 	static final String TITLE_ID = "@title";
 
 	static DiaryContent load(String id, Language language, ResourceManager resources) {
@@ -45,9 +45,9 @@ record DiaryContent(String id, DiarySection section, Presentation presentation, 
 					if (kind != Kind.DIVIDER && !language.has(key)) {
 						throw new IllegalArgumentException("Missing diary translation: " + key);
 					}
-					blocks.add(new Block(blockId, kind, DiaryRecipeLinks.decorate(Component.translatableWithFallback(key, "")), -1));
+					blocks.add(new Block(blockId, kind, DiaryRecipeLinks.decorate(Component.translatableWithFallback(key, ""))));
 				}
-				return new DiaryContent(id, section, presentation, title, List.copyOf(blocks), false);
+				return create(id, section, presentation, title, blocks, true);
 			} catch (IOException | RuntimeException error) {
 				TearsOfInk.LOGGER.warn("Could not load diary layout for {}", id, error);
 			}
@@ -59,11 +59,9 @@ record DiaryContent(String id, DiarySection section, Presentation presentation, 
 		String body = translated ? Component.translatable(key).getString()
 				: Component.translatable("diary.tears-of-ink.reader.unavailable").getString();
 		List<Block> blocks = new ArrayList<>();
-		int offset = 0;
 		for (String paragraph : body.split("\n", -1)) {
 			Component text = DiaryRecipeLinks.decorate(Component.literal(paragraph));
-			blocks.add(new Block(Integer.toString(blocks.size()), Kind.PARAGRAPH, text, offset));
-			offset += text.getString().length() + 1;
+			blocks.add(new Block(Integer.toString(blocks.size()), Kind.PARAGRAPH, text));
 		}
 		var presentation = switch (section) {
 			case CHRONICLES, LEGENDS -> Presentation.NARRATIVE;
@@ -71,6 +69,13 @@ record DiaryContent(String id, DiarySection section, Presentation presentation, 
 			case COLLECTION -> Presentation.DOCUMENT;
 			default -> Presentation.REFERENCE;
 		};
-		return new DiaryContent(id, section, presentation, title, List.copyOf(blocks), translated);
+		return create(id, section, presentation, title, blocks, translated);
+	}
+
+	private static DiaryContent create(String id, DiarySection section, Presentation presentation,
+									   Component title, List<Block> blocks, boolean translated) {
+		boolean titleOnly = translated && blocks.stream().noneMatch(block ->
+				block.kind() == Kind.PARAGRAPH && !block.text().getString().isBlank());
+		return new DiaryContent(id, section, presentation, title, List.copyOf(blocks), translated, titleOnly);
 	}
 }

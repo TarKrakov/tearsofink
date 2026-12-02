@@ -5,6 +5,6 @@
   "environment": "server",
   "depends": {"tears-of-ink": "*", "fabric-gametest-api-v1": "*"},
   "entrypoints": {
-    "fabric-gametest": ["com.tarkrakov.tearsofink.entity.ThirstyGameTests"]
+    "fabric-gametest": ["com.tarkrakov.tearsofink.entity.ThirstyGameTests", "com.tarkrakov.tearsofink.prologue.DiaryGameTests"]
   }
 }

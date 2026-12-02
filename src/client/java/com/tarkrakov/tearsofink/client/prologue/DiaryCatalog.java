@@ -8,8 +8,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.IntPredicate;
-import java.util.function.IntSupplier;
 import java.util.regex.Pattern;
 
 /** The client catalog is built from the personal discovery snapshot and the current language. */
@@ -55,13 +53,7 @@ final class DiaryCatalog {
 				.toList();
 	}
 
-	static boolean isNew(boolean ready, IntPredicate hasRead, IntSupplier countParts) {
-		if (!ready) return false;
-		if (!hasRead.test(0)) return true;
-		int parts = countParts.getAsInt();
-		for (int part = 1; part < parts; part++) {
-			if (!hasRead.test(part)) return true;
-		}
-		return false;
+	static boolean isNew(boolean ready, String id, Set<String> seen) {
+		return ready && !seen.contains(id);
 	}
 }

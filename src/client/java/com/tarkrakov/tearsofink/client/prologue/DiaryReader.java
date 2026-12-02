@@ -20,7 +20,6 @@ final class DiaryReader {
 	static final int TITLE = 0x5A1018;
 	static final float TEXT_SCALE = .9f;
 	static final int BODY_STEP = 10;
-	private static final int LEGACY_WIDTH = 130;
 
 	record Line(FormattedCharSequence glyphs, int start, int end) {}
 	record Book(List<Row<FormattedCharSequence>> rows, List<Page> pages, int[] tops, int height) {
@@ -167,30 +166,4 @@ final class DiaryReader {
 		return sentences.isBoundary(end);
 	}
 
-	/** Exact A capacities and widow rule. Used exclusively by the existing entry#part protocol. */
-	static List<DiaryReadCoverage.Part> legacyParts(Font font, Component title, String rawBody) {
-		Component body = DiaryRecipeLinks.decorate(Component.literal(rawBody));
-		var heading = wrap(font, title, LEGACY_WIDTH);
-		var lines = wrap(font, body, LEGACY_WIDTH);
-		String plainBody = body.getString();
-		List<DiaryReadCoverage.Part> parts = new ArrayList<>();
-		int offset = 0;
-		do {
-			int count = parts.isEmpty() ? heading.size() : 0;
-			int textStart = count == 0 ? 27 : 23 + count * 12 + 8;
-			int capacity = Math.max(1, (220 - 9 - textStart) / 11 + 1);
-			int length = Math.min(capacity, lines.size() - offset);
-			int tail = lines.size() - offset - length;
-			if (tail > 0 && tail <= 2 && length >= 7) length -= 4 - tail;
-			var requiredTitle = parts.isEmpty() ? DiaryReadCoverage.glyphs(title.getString(), 0, title.getString().length())
-					: new java.util.BitSet();
-			var requiredBody = new java.util.BitSet();
-			for (var line : lines.subList(offset, offset + length)) {
-				requiredBody.or(DiaryReadCoverage.glyphs(plainBody, line.start(), line.end()));
-			}
-			parts.add(new DiaryReadCoverage.Part(requiredTitle, requiredBody));
-			offset += length;
-		} while (offset < lines.size());
-		return List.copyOf(parts);
-	}
 }

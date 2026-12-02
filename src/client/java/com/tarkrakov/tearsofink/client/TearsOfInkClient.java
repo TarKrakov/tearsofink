@@ -163,8 +163,8 @@ public class TearsOfInkClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(com.tarkrakov.tearsofink.prologue.DiaryEntries.Sync.TYPE, (payload, context) ->
 				context.client().execute(() -> com.tarkrakov.tearsofink.client.prologue.DiaryScreen.receiveEntries(payload.entries())));
 
-		ClientPlayNetworking.registerGlobalReceiver(com.tarkrakov.tearsofink.prologue.DiaryEntries.ReadSync.TYPE, (payload, context) ->
-				context.client().execute(() -> com.tarkrakov.tearsofink.client.prologue.DiaryScreen.receiveRead(payload.pages())));
+		ClientPlayNetworking.registerGlobalReceiver(com.tarkrakov.tearsofink.prologue.DiaryEntries.SeenSync.TYPE, (payload, context) ->
+				com.tarkrakov.tearsofink.client.prologue.DiaryScreen.receiveSeen(payload.entries()));
 		ClientPlayNetworking.registerGlobalReceiver(com.tarkrakov.tearsofink.prologue.FateProgress.Sync.TYPE, (payload, context) ->
 				context.client().execute(() -> com.tarkrakov.tearsofink.client.prologue.DiaryScreen.fateMask = payload.mask()));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
