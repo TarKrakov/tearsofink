@@ -11,7 +11,7 @@ public final class PistolTuning {
     // Speed in blocks/tick; SPREAD is vanilla projectile inaccuracy, not degrees.
     public static final float SPEED = 3.2f, HIP_SPREAD = 18f, AIM_SPREAD = 10f;
     public static final int AIM_DISTANCE = 8;
-    public static final double RELOAD_SLOW = .18;
+    public static final double RELOAD_SLOW = .35, DUAL_RELOAD_SLOW = .45;
     public static final double WILD_RANGE = 3.3, WILD_RANGE_SQUARED = 10.89;
     public static final double WILD_FORWARD_DOT = .45;
     public static final double WILD_KNOCKBACK = 1.1, WILD_RECOIL = .75, WILD_LIFT = .14;

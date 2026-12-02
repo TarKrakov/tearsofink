@@ -242,7 +242,7 @@ public final class WeaponStats {
                 add(out, "ranged.wild_recoil", ChatFormatting.GRAY);
                 add(out, "ranged.spread", ChatFormatting.GRAY, fmt(PistolTuning.HIP_SPREAD*(1-Awakening.power(stack,Awakening.PRECISION))), fmt(PistolTuning.AIM_SPREAD*(1-Awakening.power(stack,Awakening.PRECISION))));
                 add(out, "ranged.range", ChatFormatting.GRAY, fmt(PistolTuning.SPEED*PistolTuning.PELLET_LIFETIME));
-                add(out, "ranged.reload_slow", ChatFormatting.RED, fmt(PistolTuning.RELOAD_SLOW*100));
+                add(out, "ranged.reload_slow_pair", ChatFormatting.RED, fmt(PistolTuning.RELOAD_SLOW*100), fmt(PistolTuning.DUAL_RELOAD_SLOW*100));
                 add(out, "ranged.supply", ChatFormatting.GRAY,
                         RangedSupply.capacity(new ItemStack(ModItems.HOLY_BANDOLIER)), RangedSupply.FULL_REFILL_ITEMS);
             } else {
@@ -251,9 +251,13 @@ public final class WeaponStats {
                 add(out, "ranged.knife_aim_range", ChatFormatting.GRAY, fmt(KnifeTuning.SPEED*KnifeTuning.LIFETIME), fmt(KnifeTuning.AIM_DISTANCE));
                 add(out, "ranged.spread", ChatFormatting.GRAY, fmt(KnifeTuning.SPREAD*(1-Awakening.power(stack,Awakening.PRECISION))), fmt(KnifeTuning.AIM_SPREAD*(1-Awakening.power(stack,Awakening.PRECISION))));
                 add(out, "ranged.knife_refill", ChatFormatting.GRAY, KnifeTuning.REFILL_PER_INGOT);
+                add(out, "ranged.throw_slow", ChatFormatting.RED, fmt(KnifeTuning.THROW_SLOW*100));
             }
         } else {
             add(out, "ranged.ink_shot", ChatFormatting.GRAY);
+            add(out, "ranged.crossbow_focus", ChatFormatting.GRAY, fmt(CrossbowTuning.FOCUS_TICKS/20.0));
+            add(out, "ranged.crossbow_aim_slow", ChatFormatting.RED, fmt(CrossbowTuning.AIM_SLOW*100));
+            add(out, "ranged.reload_slow", ChatFormatting.RED, fmt(CrossbowTuning.RELOAD_SLOW*100));
             add(out, "ranged.headshot_damage", ChatFormatting.GOLD,
                 fmt(CrossbowTuning.DAMAGE*rank*CrossbowTuning.HEADSHOT_MULTIPLIER),
                 fmt(CrossbowTuning.INK_DAMAGE*rank*CrossbowTuning.HEADSHOT_MULTIPLIER));

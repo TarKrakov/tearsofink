@@ -45,7 +45,7 @@ public final class RangedCombat {
     private static final net.minecraft.resources.ResourceLocation SLOW=TearsOfInk.id("ranged_reload_slow");
     private static final Map<UUID,State> STATES=new HashMap<>();
     private static final class Job { ItemStack stack=ItemStack.EMPTY; int ticks, duration; }
-    private static final class State { final Job main=new Job(), off=new Job(); long nextMain, nextOff; double slow; boolean aim, hadPistol; long aimSince, crossbowShotUntil; ItemStack crossbowShotStack=ItemStack.EMPTY, aimStack=ItemStack.EMPTY; PendingKnife mainKnife, offKnife; PendingCrossbow crossbowPending; }
+    private static final class State { final Job main=new Job(), off=new Job(); long nextMain, nextOff; double slow; boolean aim, hadPistol; long aimSince, crossbowShotUntil; ItemStack crossbowShotStack=ItemStack.EMPTY, aimStack=ItemStack.EMPTY; PendingKnife mainKnife, offKnife; PendingCrossbow crossbowPending; Vec3 focusPosition; net.minecraft.server.level.ServerLevel focusLevel; ItemStack focusStack=ItemStack.EMPTY; int focusTicks; }
     private record PendingCrossbow(net.minecraft.server.level.ServerLevel level,ItemStack stack,long release) {}
     private static final class PendingKnife {
         final net.minecraft.server.level.ServerLevel level; final ItemStack first, second;
@@ -132,7 +132,10 @@ public final class RangedCombat {
             return;
         }
         if(s==null){s=new State();STATES.put(p.getUUID(),s);}
-        if(!s.aim||s.aimStack!=p.getMainHandItem())s.aimSince=p.serverLevel().getGameTime();
+        if(!s.aim||s.aimStack!=p.getMainHandItem()){
+            s.aimSince=p.serverLevel().getGameTime();
+            if(s.crossbowPending==null)s.focusTicks=0;
+        }
         s.aim=true;s.aimStack=p.getMainHandItem();broadcastAim(p,true);
     }
     private static void sendReload(ServerPlayer p,State s){
@@ -181,6 +184,7 @@ public final class RangedCombat {
             if(s.mainKnife!=null)knifePose(p,s.mainKnife,KNIFE_CANCEL);
             if(s.offKnife!=null)knifePose(p,s.offKnife,KNIFE_CANCEL);
             s.mainKnife=s.offKnife=null;s.crossbowShotStack=ItemStack.EMPTY;s.crossbowShotUntil=0;s.crossbowPending=null;
+            s.focusTicks=0;s.focusStack=ItemStack.EMPTY;s.focusPosition=null;s.focusLevel=null;
             aim(p,false);s.main.stack=ItemStack.EMPTY;s.main.ticks=s.main.duration=0;
             s.off.stack=ItemStack.EMPTY;s.off.ticks=s.off.duration=0;slow(p,s,0);sendReload(p,s);sendCrossbow(p,s);
         }
@@ -193,6 +197,22 @@ public final class RangedCombat {
         if(value>0)a.addTransientModifier(new AttributeModifier(SLOW,-value,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         s.slow=value;
     }
+    private static boolean crossbowMoving(ServerPlayer p,State s){
+        if(p.isSprinting()||s.focusPosition==null||s.focusLevel!=p.serverLevel())return true;
+        Vec3 delta=p.position().subtract(s.focusPosition);
+        return delta.x*delta.x+delta.z*delta.z>CrossbowTuning.FOCUS_MOVEMENT*CrossbowTuning.FOCUS_MOVEMENT
+            ||Math.abs(delta.y)>CrossbowTuning.FOCUS_MOVEMENT;
+    }
+    private static void updateFocus(ServerPlayer p,State s){
+        ItemStack stack=p.getMainHandItem();
+        boolean aiming=blocksOffhand(p)&&loaded(stack)&&
+            (s.aim&&s.aimStack==stack||s.crossbowPending!=null&&s.crossbowPending.stack==stack&&s.crossbowPending.level==p.serverLevel());
+        if(!aiming||s.focusStack!=stack||crossbowMoving(p,s))s.focusTicks=0;
+        else s.focusTicks=Math.min(CrossbowTuning.FOCUS_TICKS,s.focusTicks+1);
+        s.focusStack=aiming?stack:ItemStack.EMPTY;
+        s.focusPosition=p.position();s.focusLevel=p.serverLevel();
+    }
+    private static boolean windingKnife(PendingKnife k){return k!=null&&!k.released;}
     private static void tick(ServerPlayer p){
         State s=STATES.get(p.getUUID());
         boolean has=RangedItem.kind(p.getMainHandItem())!=null||RangedItem.kind(p.getOffhandItem())!=null;
@@ -201,14 +221,21 @@ public final class RangedCombat {
         if(!valid(p)){resetReload(p);return;}
         s.mainKnife=tickKnife(p,s.mainKnife);
         s.offKnife=tickKnife(p,s.offKnife);
-        tickCrossbow(p,s);
         if(s.aim&&(!canAim(p)||s.aimStack!=p.getMainHandItem()))aim(p,false);
+        updateFocus(p,s);
+        tickCrossbow(p,s);
         boolean blocked=blocksOffhand(p);
         if(blocked&&p.isUsingItem()&&p.getUsedItemHand()==InteractionHand.OFF_HAND)p.stopUsingItem();
         boolean pair=paired(p,Kind.PISTOL);
         boolean m=reload(p,s.main,p.getMainHandItem(),false,pair);
         boolean o=reload(p,s.off,p.getOffhandItem(),true,pair);
-        slow(p,s,m&&blocked?.50:m||o?PistolTuning.RELOAD_SLOW:0);
+        // Reload remains automatic while moving; use the strongest applicable penalty, not a sum.
+        double penalty=m&&blocked?CrossbowTuning.RELOAD_SLOW:m||o?(pair?PistolTuning.DUAL_RELOAD_SLOW:PistolTuning.RELOAD_SLOW):0;
+        if(blocked&&(loaded(p.getMainHandItem())&&(s.aim||s.crossbowPending!=null)
+            ||s.crossbowShotStack==p.getMainHandItem()&&p.serverLevel().getGameTime()<s.crossbowShotUntil))
+            penalty=Math.max(penalty,CrossbowTuning.AIM_SLOW);
+        if(windingKnife(s.mainKnife)||windingKnife(s.offKnife))penalty=Math.max(penalty,KnifeTuning.THROW_SLOW);
+        slow(p,s,penalty);
         if(p.tickCount%4==0||!has){sendReload(p,s);sendCrossbow(p,s);}
         if(!has)STATES.remove(p.getUUID());
     }
@@ -227,7 +254,7 @@ public final class RangedCombat {
         if(++job.ticks==1&&kind==Kind.CROSSBOW&&state!=null)sendCrossbow(p,state);
         if(job.ticks>=duration){
             flag(stack,LOADED,true);job.ticks=job.duration=0;
-            if(kind==Kind.CROSSBOW&&state!=null){state.aimSince=p.serverLevel().getGameTime();sendCrossbow(p,state);}
+            if(kind==Kind.CROSSBOW&&state!=null){state.aimSince=p.serverLevel().getGameTime();state.focusTicks=0;state.focusStack=ItemStack.EMPTY;sendCrossbow(p,state);}
             p.level().playSound(null,p.blockPosition(),SoundEvents.CROSSBOW_LOADING_END.value(),SoundSource.PLAYERS,.5f,1f);
             return false;
         }
@@ -295,7 +322,7 @@ public final class RangedCombat {
         if(pair)launch(p,second,kind,true,aimed,special,hits);
         if(kind==Kind.PISTOL)pistolShot(p,off,pair,aimed&&!off,false);
         int gap=kind==Kind.CROSSBOW?CROSSBOW_SHOT_TICKS:5;
-        if(kind==Kind.CROSSBOW){s.crossbowShotStack=first;s.crossbowShotUntil=now+CROSSBOW_SHOT_TICKS;sendCrossbow(p,s);}
+        if(kind==Kind.CROSSBOW){s.focusTicks=0;s.focusStack=ItemStack.EMPTY;s.crossbowShotStack=first;s.crossbowShotUntil=now+CROSSBOW_SHOT_TICKS;sendCrossbow(p,s);}
         if(off)s.nextOff=now+gap;else s.nextMain=now+gap;
         if(pair)s.nextOff=now+gap;
         p.getInventory().setChanged();
@@ -388,7 +415,9 @@ public final class RangedCombat {
         var obstruction=p.level().clip(new net.minecraft.world.level.ClipContext(p.getEyePosition(),start,
             net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,p));
         if(obstruction.getType()!=net.minecraft.world.phys.HitResult.Type.MISS)start=p.getEyePosition();
-        float spread=kind==Kind.CROSSBOW?(aimed?.5f:3f):pistol?(aimed?PistolTuning.AIM_SPREAD:PistolTuning.HIP_SPREAD):(aimed?KnifeTuning.AIM_SPREAD:KnifeTuning.SPREAD);
+        State state=STATES.get(p.getUUID());
+        float spread=kind==Kind.CROSSBOW?CrossbowTuning.spread(
+            state!=null&&state.focusStack==stack?state.focusTicks:0,state==null||crossbowMoving(p,state)):pistol?(aimed?PistolTuning.AIM_SPREAD:PistolTuning.HIP_SPREAD):(aimed?KnifeTuning.AIM_SPREAD:KnifeTuning.SPREAD);
         spread*=1-perks.precision();
         Vec3 direction=aimed?(kind==Kind.DAGGER?aimedKnifeDirection(p,start,look):p.getEyePosition().add(look.scale(pistol?PistolTuning.AIM_DISTANCE:24)).subtract(start).normalize()):look;
         int count=pistol?PistolTuning.PELLETS:1;
