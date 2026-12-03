@@ -110,6 +110,7 @@ public final class PantheonCombat {
     private static String lastResult;
     private static boolean pendingDirty;
     private static boolean reconciling;
+    private static volatile boolean stopping;
 
     private PantheonCombat() {}
 
@@ -137,6 +138,7 @@ public final class PantheonCombat {
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) ->
                 observing(player) ? InteractionResult.FAIL : InteractionResult.PASS);
         ServerLifecycleEvents.SERVER_STARTED.register(PantheonCombat::recover);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> stopping = true);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             session = null;
             pendingHub.clear();
@@ -157,7 +159,13 @@ public final class PantheonCombat {
             syncBerengarMusic(server);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> onArrival(handler.player));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> forfeit(handler.player));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            // Shutdown disconnects can run on Netty, after the arena has released its scene.
+            // Leave the durable combat journal for startup recovery in that case.
+            if (!stopping) server.execute(() -> {
+                if (!stopping && server.isRunning()) forfeit(handler.player);
+            });
+        });
         ServerPlayerEvents.AFTER_RESPAWN.register((previous, next, alive) -> onArrival(next));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
             if (PantheonTemple.isTemple(origin)) {
@@ -230,10 +238,15 @@ public final class PantheonCombat {
             player.sendSystemMessage(Component.translatable(LANG + "error", "Peaceful"));
             return;
         }
+        String problem = PantheonArena.preparationProblem(trial.scene());
+        if (problem != null) {
+            player.sendSystemMessage(Component.translatable(LANG + "error", problem));
+            return;
+        }
         session = new Session(UUID.randomUUID(), player.getUUID(), trial, UUID.randomUUID(), trial.scene());
         phase(level, Phase.PREPARING, TRANSITION_TIMEOUT);
         if (!persist(level)) return;
-        String problem = PantheonArena.changeScene(level, session.scene);
+        problem = PantheonArena.changeScene(level, session.scene);
         if (problem != null) {
             error(level, problem);
             return;
@@ -909,6 +922,7 @@ public final class PantheonCombat {
     }
 
     private static void recover(MinecraftServer server) {
+        stopping = false;
         try {
             PantheonAltar.loadTransfer(server);
             CompoundTag saved = PantheonCombatJournal.read(server);

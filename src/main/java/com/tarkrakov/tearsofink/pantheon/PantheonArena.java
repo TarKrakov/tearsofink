@@ -321,6 +321,21 @@ final class PantheonArena {
         }
     }
 
+    static String preparationProblem(Scene target) {
+        if (target != BERENGAR_GATE_V1) return null;
+        try {
+            prepareLayout(NEUTRAL, target);
+            return null;
+        } catch (Exception ex) {
+            return ex.toString();
+        }
+    }
+
+    private static void prepareLayout(Scene source, Scene target) throws Exception {
+        if (layout == null) layout = inspect();
+        verifyGateLayout(source, target);
+    }
+
     private static void verifyGateLayout(Scene source, Scene target) throws IOException {
         if ((source == BERENGAR_GATE_V1 || target == BERENGAR_GATE_V1) && layout.gateConflict() != null)
             throw new IOException("Конфликт ворот Беренгара с основанием храма: " + layout.gateConflict().toShortString());
@@ -388,8 +403,7 @@ final class PantheonArena {
         Scene from = locked ? transitionSource : selected;
         if (locked && target != selected) return "Retry the interrupted scene first.";
         try {
-            if (layout == null) layout = inspect();
-            verifyGateLayout(from, target);
+            prepareLayout(from, target);
             save(level.getServer(), from, target);
         } catch (Exception ex) {
             return "Арена: не удалось сохранить переход. " + ex.getMessage();
