@@ -15,6 +15,7 @@ import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
+import java.util.ArrayList;
 import java.util.Map;
 
 public class OrdinaryArmorItem extends ArmorItem {
@@ -87,13 +88,15 @@ public class OrdinaryArmorItem extends ArmorItem {
 
 	private final Piece piece;
 	private final Weight weight;
+	private final Line line;
 	private final ItemAttributeModifiers defaultModifiers;
 	private final ItemAttributeModifiers[] legacyModifiers;
 
-	OrdinaryArmorItem(Holder<ArmorMaterial> material, Type type, Weight weight) {
+	OrdinaryArmorItem(Holder<ArmorMaterial> material, Type type, Weight weight, Line line) {
 		super(material, type, new Properties().durability(weight.pieces.get(type).durability())
 				.component(ModArmor.TIER, Tier.DIM.ordinal()));
 		this.weight = weight;
+		this.line = line;
 		this.piece = weight.pieces.get(type);
 		this.defaultModifiers = modifiers(Tier.DIM);
 		this.legacyModifiers = new ItemAttributeModifiers[Tier.BY_ID.length];
@@ -101,20 +104,64 @@ public class OrdinaryArmorItem extends ArmorItem {
 		for (Tier tier : Tier.BY_ID) legacyModifiers[tier.ordinal()] = legacyModifiers(tier);
 	}
 
+	public enum Line {
+		SPIRE, BLOOD, INK;
+
+		public net.minecraft.world.item.Item ascensionResource() {
+			return switch (this) {
+				case SPIRE -> ModItems.VALOR_SIGIL;
+				case BLOOD -> ModItems.CRIMSON_FLOWER;
+				case INK -> ModItems.HOPE_MOTE;
+			};
+		}
+
+		net.minecraft.world.item.Item repairIngot() {
+			return switch (this) {
+				case SPIRE -> ModItems.PALE_INGOT;
+				case BLOOD -> ModItems.BLOOD_INGOT;
+				case INK -> ModItems.INK_INGOT;
+			};
+		}
+	}
+
+	public Line line() { return line; }
+
 	public String weightId() { return weight.id(); }
 
 	public Tier tier(ItemStack stack) {
 		return Tier.BY_ID[Mth.clamp(stack.getOrDefault(ModArmor.TIER, 0), 0, Tier.BY_ID.length - 1)];
 	}
 
-	/** Серверный вызов для будущего возвышения. Обновляет ступень, атрибуты и лимит износа вместе. */
-	public void setTier(ItemStack stack, Tier tier) {
-		int maxDamage = (int) Math.round(piece.durability() * tier.durabilityMultiplier);
-		int damage = (int) Math.round((double) stack.getDamageValue() / stack.getMaxDamage() * maxDamage);
-		stack.set(ModArmor.TIER, tier.ordinal());
+	public void setTier(ItemStack stack, Tier next) {
+		if (!stack.is(this)) return;
+		Tier previous = tier(stack);
+		int oldMax = Math.max(1, stack.getMaxDamage());
+		int maxDamage = (int) Math.round(piece.durability() * next.durabilityMultiplier);
+		int oldDamage = Math.clamp(stack.getDamageValue(), 0, oldMax);
+		int damage = Math.clamp((int) Math.round((double) oldDamage / oldMax * maxDamage), 0, maxDamage - 1);
+		updateProtection(stack, previous, next);
+		stack.set(ModArmor.TIER, next.ordinal());
 		stack.set(DataComponents.MAX_DAMAGE, maxDamage);
-		stack.set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers(tier));
-		stack.setDamageValue(Math.min(damage, maxDamage - 1));
+		stack.setDamageValue(damage);
+	}
+
+	private void updateProtection(ItemStack stack, Tier previous, Tier next) {
+		var stored = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
+		boolean inherited = stored.modifiers().isEmpty();
+		boolean showInTooltip = stored.showInTooltip();
+		if (inherited || ((weight == Weight.LIGHT || weight == Weight.HEAVY)
+				&& legacyModifiers[previous.ordinal()].equals(stored))) stored = modifiers(previous);
+		var old = modifiers(previous).modifiers();
+		var legacy = legacyModifiers[previous.ordinal()].modifiers();
+		var expected = modifiers(next).modifiers();
+		var entries = new ArrayList<ItemAttributeModifiers.Entry>(stored.modifiers().size());
+		for (var entry : stored.modifiers()) {
+			int index = old.indexOf(entry);
+			if (index < 0 && (weight == Weight.LIGHT || weight == Weight.HEAVY)) index = legacy.indexOf(entry);
+			// Only the two generated protection entries belong to ascension.
+			entries.add(index == 0 || index == 1 ? expected.get(index) : entry);
+		}
+		stack.set(DataComponents.ATTRIBUTE_MODIFIERS, new ItemAttributeModifiers(entries, showInTooltip));
 	}
 
 	@Override

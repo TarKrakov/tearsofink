@@ -1,5 +1,7 @@
 package com.tarkrakov.tearsofink.weapon.shield;
 
+import com.tarkrakov.tearsofink.vow.SoulRank;
+
 /** Числа стойки двух щитов Души (Путь Души, этап 1). Код → перезапуск. */
 public final class ShieldTuning {
 	// ===== Блок =====
@@ -66,5 +68,9 @@ public final class ShieldTuning {
 	public static final int PHANTOM_MAX_TICKS = (int)Math.ceil(PHANTOM_RANGE / PHANTOM_SPEED);
 	public static final float PHANTOM_DAMAGE_MULT = 0.60f;
 	public static final int ABILITY_SHARED_TICKS = 0;
+	public static float blockPrice(float damage, float profile, SoulRank rank) {
+		return damage * SOUL_PER_DAMAGE * profile * (rank.atLeast(SoulRank.STEADFAST) ? STEADFAST_COST_MULT : 1f);
+	}
+
 	private ShieldTuning() {}
 }

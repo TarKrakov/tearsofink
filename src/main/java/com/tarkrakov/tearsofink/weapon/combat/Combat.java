@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.weapon.combat;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -169,6 +170,7 @@ public final class Combat {
 	}
 
 	private static void swing(ServerPlayer p) {
+		if (PantheonCombat.observing(p)) return;
 		if (!p.isAlive() || p.isSpectator()) return;
 		PaleGreatswordMoves.cancelParryForSwing(p);
 		PaleLongswordMoves.cancelParryForSwing(p);
@@ -418,8 +420,9 @@ public final class Combat {
 		if (shieldAttack) {
 			var main = (com.tarkrakov.tearsofink.weapon.SoulShieldItem)p.getMainHandItem().getItem();
 			var off = (com.tarkrakov.tearsofink.weapon.SoulShieldItem)p.getOffhandItem().getItem();
-			float handDamage = shieldBoth ? (main.baseDamage() + off.baseDamage()) / 2f : shieldLeft ? off.baseDamage() : main.baseDamage();
-			base *= handDamage / main.baseDamage();
+			float mainDamage = main.bashDamage(p.getMainHandItem()), offDamage = off.bashDamage(p.getOffhandItem());
+			float handDamage = shieldBoth ? (mainDamage + offDamage) / 2f : shieldLeft ? offDamage : mainDamage;
+			base *= handDamage / mainDamage;
 		}
 		boolean hitAny = false;
 		boolean physicalContact = false;

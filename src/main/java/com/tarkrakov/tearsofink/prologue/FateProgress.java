@@ -11,6 +11,7 @@ import com.tarkrakov.tearsofink.travel.FountainTravel;
 import com.tarkrakov.tearsofink.vow.Vows;
 import com.tarkrakov.tearsofink.vow.Vow;
 import com.tarkrakov.tearsofink.weapon.SoulShieldItem;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldAscension;
 import com.tarkrakov.tearsofink.weapon.forge.AscensionFont;
 import com.tarkrakov.tearsofink.weapon.forge.Gear;
 import com.tarkrakov.tearsofink.world.ModDimensions;
@@ -44,6 +45,7 @@ public final class FateProgress {
 
         /** The same persistent weapon milestone has vow-specific guidance, not new completion bits. */
         public String textId(Vow vow) {
+            if (vow == Vow.SOUL && (this == CONTRAST || this == RUBRICS)) return id + ".soul";
             return this == WEAPON && vow != Vow.NONE ? id + "." + vow.id : id;
         }
     }
@@ -124,15 +126,22 @@ public final class FateProgress {
                     mask |= Goal.CONTRACT.bit;
                 if (inside) {
                     var inv = p.getInventory();
+                    Vow vow = Vows.vow(p);
                     for (int i = 0; i < inv.getContainerSize(); i++)
-                        mask |= itemBits(inv.getItem(i));
+                        mask |= itemBits(inv.getItem(i), vow);
                 }
             }
         }
         save(p, mask, force);
     }
 
-    private static int itemBits(ItemStack stack) {
+    public static int qualifyingTier(ItemStack stack, Vow vow) {
+        if (Gear.ours(stack)) return Gear.tier(stack);
+        if (vow == Vow.SOUL && stack.getItem() instanceof SoulShieldItem) return ShieldAscension.of(stack).ordinal();
+        return 0;
+    }
+
+    private static int itemBits(ItemStack stack, Vow vow) {
         if (stack.isEmpty()) return 0;
         int bits = 0;
         if (stack.is(ModItems.PALE_INGOT)) bits |= Goal.INGOT.bit;
@@ -142,17 +151,16 @@ public final class FateProgress {
         if ((Gear.ours(stack) && !stack.is(ModItems.DIM_SCIMITAR))
                 || (stack.getItem() instanceof SoulShieldItem shield && shield.power() >= 1f))
             bits |= Goal.WEAPON.bit | Goal.GEAR.bit;
-        if (Gear.ours(stack)) {
-            if (Gear.tier(stack) >= 1) bits |= Goal.CONTRAST.bit;
-            if (Gear.tier(stack) >= 2) bits |= Goal.RUBRICS.bit;
-        }
+        int tier = qualifyingTier(stack, vow);
+        if (tier >= 1) bits |= Goal.CONTRAST.bit;
+        if (tier >= 2) bits |= Goal.RUBRICS.bit;
         return bits;
     }
 
     /** Forge result access catches even a piece that is immediately equipped, stored or given away. */
     public static void obtained(ServerPlayer player, ItemStack stack) {
         if (!ModDimensions.isLands(player.level()) || player.isSpectator() || !player.isAlive()) return;
-        save(player, player.getAttachedOrCreate(DATA) | itemBits(stack), false);
+        save(player, player.getAttachedOrCreate(DATA) | itemBits(stack, Vows.vow(player)), false);
     }
 
     private static Goal first(int mask, Goal... goals) {

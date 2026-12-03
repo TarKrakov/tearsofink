@@ -26,14 +26,17 @@ final class ModArmor {
 	private static final List<OrdinaryArmorItem> ITEMS = new ArrayList<>();
 
 	enum Region {
-		PALE("pale", ModItems.PALE_INGOT),
-		BLOOD("blood", ModItems.BLOOD_INGOT),
-		INK("ink", ModItems.INK_INGOT);
+		PALE("pale", ModItems.PALE_INGOT, OrdinaryArmorItem.Line.SPIRE),
+		BLOOD("blood", ModItems.BLOOD_INGOT, OrdinaryArmorItem.Line.BLOOD),
+		INK("ink", ModItems.INK_INGOT, OrdinaryArmorItem.Line.INK);
 
 		final String id;
 		final Item ingot;
 
-		Region(String id, Item ingot) {
+		final OrdinaryArmorItem.Line line;
+
+		Region(String id, Item ingot, OrdinaryArmorItem.Line line) {
+			this.line = line;
 			this.id = id;
 			this.ingot = ingot;
 		}
@@ -75,7 +78,7 @@ final class ModArmor {
 
 	private static void register(Region region, OrdinaryArmorItem.Weight weight, Holder<ArmorMaterial> material,
 								 Type type, String name) {
-		var item = new OrdinaryArmorItem(material, type, weight);
+		var item = new OrdinaryArmorItem(material, type, weight, region.line);
 		ITEMS.add(Registry.register(BuiltInRegistries.ITEM, TearsOfInk.id(region.id + "_" + name), item));
 	}
 }

@@ -20,8 +20,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
-final class BlackwoodTemplates {
-    enum Kind {
+public final class BlackwoodTemplates {
+    public enum Kind {
         WALL("blackwood_wall", 11, 6, 32, 36, 18, 11010, 34,
                 "96db03f379af99bb862cfe196f7d0fcfed3ac2dc6e623172c8366437b81b6324"),
         CORNER("blackwood_wall_corner", 6, 0, 52, 43, 52, 29517, 79,
@@ -62,6 +62,24 @@ final class BlackwoodTemplates {
     }
 
     Column at(Kind kind, int x, int z) { return templates[kind.ordinal()].columns[x * kind.depth + z]; }
+
+    /** Visits non-air cells in a normalized, unrotated authored slice. */
+    public static void visitSlice(Kind kind, BlockPos min, BlockPos max,
+                                  java.util.function.BiConsumer<BlockPos, BlockState> visit) {
+        Template template = ArenaSources.TEMPLATES.get(kind);
+        for (int x = min.getX(); x <= max.getX(); x++) for (int z = min.getZ(); z <= max.getZ(); z++) {
+            Column column = template.columns[x * kind.depth + z];
+            if (column == null) continue;
+            for (Cell cell : column.cells()) {
+                if (cell.y >= min.getY() && cell.y <= max.getY())
+                    visit.accept(new BlockPos(x, cell.y, z), cell.state(Rotation.NONE));
+            }
+        }
+    }
+
+    private static final class ArenaSources {
+        static final Map<Kind, Template> TEMPLATES = Map.of(Kind.GATE, load(Kind.GATE), Kind.WALL, load(Kind.WALL));
+    }
 
     int foundationDistance(BlackwoodPlan.Piece piece, int x, int z) {
         int margin = BlackwoodTerrain.WALL_MARGIN;

@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.weapon;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.effect.ModEffects;
 import com.tarkrakov.tearsofink.skill.Skill;
@@ -483,7 +484,7 @@ public final class WeaponAbilities {
 				var data = com.tarkrakov.tearsofink.ink.InkPowers.get(player);
 				boolean creative = player.getAbilities().instabuild;
 				float drain = SOUL_PER_SECOND / 20f;
-				if (!player.isAlive() || !data.inside() || !holdsShield(player, aura) || (!creative && data.soul() < drain)) {
+				if (!player.isAlive() || PantheonCombat.observing(player) || !data.inside() || !holdsShield(player, aura) || (!creative && data.soul() < drain)) {
 					stop(player);
 					continue;
 				}
@@ -502,7 +503,7 @@ public final class WeaponAbilities {
 				}
 				if (t % 20 == 0) {
 					for (ServerPlayer ally : level.getEntitiesOfClass(ServerPlayer.class, player.getBoundingBox().inflate(RADIUS),
-							p -> p.isAlive() && (p == player || player.hasLineOfSight(p)) && (player.getTeam() == null || p.getTeam() == null || p.isAlliedTo(player)) && p.distanceToSqr(player) <= RADIUS * RADIUS)) {
+							p -> p.isAlive() && !PantheonCombat.observing(p) && (p == player || player.hasLineOfSight(p)) && (player.getTeam() == null || p.getTeam() == null || p.isAlliedTo(player)) && p.distanceToSqr(player) <= RADIUS * RADIUS)) {
 						float before = ally.getHealth();
 						if (!com.tarkrakov.tearsofink.weapon.shield.ShieldAuraHealing.heal(ally, HEAL_PER_SECOND * aura.power() * com.tarkrakov.tearsofink.ink.SoulPenalty.multiplier(ally), false)) continue;
 						com.tarkrakov.tearsofink.vow.SoulFeats.onEmergencyHeal(player, ally, before);

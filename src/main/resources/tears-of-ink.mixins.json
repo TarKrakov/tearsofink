@@ -48,7 +48,10 @@
     "NoSunBurnMixin",
     "PreyDamageMixin",
     "GearDamageMixin",
+    "SingleSoulShieldMixin",
+    "SoulShieldVanillaUseMixin",
     "PlayerArmorMixin",
+    "MobEffectInstanceAccessor",
     "PlayerArmorMixin$EquippedArmor",
     "InventoryMenuMixin",
     "CreativePersonalSlotsMixin"

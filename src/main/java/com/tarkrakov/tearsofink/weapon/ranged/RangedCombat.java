@@ -154,7 +154,7 @@ public final class RangedCombat {
     private static void flag(ItemStack s,String key,boolean value){CustomData.update(DataComponents.CUSTOM_DATA,s,t->t.putBoolean(key,value));}
     public static boolean blocksOffhand(Player p){return RangedItem.kind(p.getMainHandItem())==Kind.CROSSBOW;}
     private static boolean paired(Player p,Kind kind){return kind!=Kind.CROSSBOW && RangedItem.kind(p.getMainHandItem())==kind && RangedItem.kind(p.getOffhandItem())==kind;}
-    private static boolean valid(ServerPlayer p){return p.isAlive()&&!p.isSpectator()&&!p.isSleeping()&&!p.isPassenger()
+    private static boolean valid(ServerPlayer p){return p.isAlive()&&!p.isSpectator()&&!p.isSleeping()&&!p.isPassenger()&&!PantheonCombat.observing(p)
         &&p.containerMenu==p.inventoryMenu&&ModDimensions.hasLandsRules(p.level());}
     public static void init(){
         PayloadTypeRegistry.playC2S().register(Fire.TYPE,Fire.CODEC);

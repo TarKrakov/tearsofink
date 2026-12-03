@@ -39,8 +39,8 @@ record PantheonTrial(ResourceLocation id, Supplier<Item> relic, PantheonArenaSce
             PantheonTemple.world(new BlockPos(58, 2, 86)), level -> ModMobs.ORION.create(level),
             target -> target.setNoAi(false), id -> {}, Mob::discard);
     private static final PantheonTrial BERENGAR = new PantheonTrial(TearsOfInk.id("berengar_trial"),
-            () -> ModItems.BERENGAR_TEST_RELIC, PantheonArenaScenes.Scene.BERENGAR_BATTLEFIELD,
-            PantheonTemple.world(new BlockPos(58, 2, 95)), level -> {
+            () -> ModItems.BERENGAR_TEST_RELIC, PantheonArenaScenes.Scene.BERENGAR_GATE_V1,
+            BerengarGate.SPAWN, level -> {
                 var boss = ModMobs.BERENGAR.create(level);
                 if (boss != null) boss.setEncounter(new BerengarEncounter() {
                     @Override public List<ServerPlayer> opponents() {
@@ -49,8 +49,9 @@ record PantheonTrial(ResourceLocation id, Supplier<Item> relic, PantheonArenaSce
                     @Override public boolean allows(Vec3 destination) {
                         return PantheonCombat.canMoveBerengar(boss, destination);
                     }
+                    @Override public boolean elevatedEntrance() { return true; }
                     @Override public Vec3 entranceLanding() {
-                        return Vec3.atBottomCenterOf(PantheonTemple.world(new BlockPos(58, 2, 86)));
+                        return Vec3.atBottomCenterOf(BerengarGate.LANDING);
                     }
                 });
                 return boss;

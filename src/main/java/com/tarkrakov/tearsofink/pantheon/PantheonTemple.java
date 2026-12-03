@@ -73,6 +73,7 @@ public final class PantheonTemple {
     private static boolean autoAttempted;
     private static int cleanupCursor;
     private static boolean interiorChecked;
+    private static boolean balconyAttempted;
     private static Template cleanupTemplate;
 
     record Placement(BlockPos relative, BlockState state) {}
@@ -137,6 +138,8 @@ public final class PantheonTemple {
             autoAttempted = false;
             cleanupCursor = 0;
             interiorChecked = false;
+            balconyAttempted = false;
+            PantheonBalcony.reset();
             cleanupTemplate = null;
         });
     }
@@ -424,7 +427,10 @@ public final class PantheonTemple {
         Job current = job;
         if (current == null) {
             if (!level.getBlockState(FINISHED).is(Blocks.EMERALD_BLOCK)) return;
-            if (!interiorChecked) upgradeInterior(level);
+            if (!interiorChecked) {
+                upgradeInterior(level);
+                if (PantheonEditor.active()) PantheonBalcony.restoreDuringEdit(level);
+            }
             if (level.getBlockState(CLEANED).isAir()) {
                 if (cleanupTemplate == null) {
                     try {
@@ -434,6 +440,9 @@ public final class PantheonTemple {
                     }
                 }
                 cleanup(level, cleanupTemplate);
+            } else if (!balconyAttempted && !PantheonEditor.active() && !PantheonArena.preparing()) {
+                balconyAttempted = true;
+                if (!PantheonBalcony.ready()) PantheonBalcony.install(level);
             }
             return;
         }

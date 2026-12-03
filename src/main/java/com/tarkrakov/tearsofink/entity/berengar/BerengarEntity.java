@@ -141,6 +141,17 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         }
     }
 
+    /** Check the elevated approach before inviting the party into the scene. */
+    public boolean canIntroduce() {
+        intro = true;
+        try {
+            return encounter != null && prepareJump(encounter.entranceLanding());
+        } finally {
+            intro = false;
+            jumpTo = null;
+        }
+    }
+
     public boolean introducing() { return intro; }
 
     @Override public boolean hurt(DamageSource source, float amount) {

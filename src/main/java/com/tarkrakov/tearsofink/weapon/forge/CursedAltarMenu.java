@@ -1,6 +1,7 @@
 package com.tarkrakov.tearsofink.weapon.forge;
 
 import com.tarkrakov.tearsofink.block.ModBlocks;
+import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -28,7 +29,11 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 	private final SimpleContainer items = new SimpleContainer(3);
 	private final ContainerData data;
 	private final ContainerLevelAccess access;
-	private ItemStack pendingFor = ItemStack.EMPTY;
+	private ItemStack observedEquipment = ItemStack.EMPTY;
+
+	private static boolean accepts(ItemStack stack) {
+		return !stack.isEmpty() && (Gear.ours(stack) || stack.getItem() instanceof OrdinaryArmorItem);
+	}
 
 	public CursedAltarMenu(int id, Inventory inventory) {
 		this(id, inventory, ContainerLevelAccess.NULL);
@@ -39,11 +44,12 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 		this.access = access;
 		this.data = new SimpleContainerData(D_COUNT);
 		data.set(D_PENDING, -2);
+		if (!inventory.player.level().isClientSide) items.addListener(container -> checkEquipment());
 		addDataSlots(data);
 		addSlot(new Slot(items, WEAPON, 12, 20) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
-				return Gear.ours(stack);
+				return accepts(stack);
 			}
 
 			@Override
@@ -78,6 +84,22 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 		return items.getItem(WEAPON);
 	}
 
+	public boolean canAwaken() {
+		ItemStack gear = weapon();
+		ItemStack reagent = items.getItem(REAGENT);
+		return selected() >= 0 && selected() < Awakening.slots(gear)
+				&& Awakening.reagentIsBlood(reagent) != null && reagent.getCount() >= Awakening.cost(gear);
+	}
+
+	public boolean canEmpower() {
+		ItemStack gear = weapon();
+		if (selected() < 0 || selected() >= Awakening.slots(gear)) return false;
+		Awakening.Slot property = Awakening.get(gear, selected());
+		Boolean blood = Awakening.catalystIsBlood(items.getItem(CATALYST));
+		return property != null && Awakening.allowedOn(gear, property.awakening())
+				&& property.level() < Awakening.MAX_LEVEL && blood != null && blood == property.awakening().blood;
+	}
+
 	public int selected() {
 		return data.get(D_SLOT);
 	}
@@ -92,54 +114,56 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 
 	@Override
 	public boolean clickMenuButton(Player player, int id) {
-		if (!(player instanceof ServerPlayer sp)) return false;
+		if (!(player instanceof ServerPlayer sp) || !sp.isAlive() || sp.isSpectator() || !stillValid(sp)) return false;
+		checkEquipment();
 		ItemStack weapon = items.getItem(WEAPON);
-		if (pendingFor != weapon) clearPending(); // оружие сменили — выпавшее сгорело
 		if (id >= 0 && id < 3) {
 			if (weapon.isEmpty() || id >= Awakening.slots(weapon)) return false;
 			if (id != data.get(D_SLOT)) clearPending();
 			data.set(D_SLOT, id);
 			return true;
 		}
-		if (weapon.isEmpty() || data.get(D_SLOT) >= Awakening.slots(weapon)) return false;
+		if (data.get(D_SLOT) < 0 || data.get(D_SLOT) >= Awakening.slots(weapon)) return false;
 		switch (id) {
 			case BTN_AWAKEN -> {
 				ItemStack reagent = items.getItem(REAGENT);
 				Boolean blood = Awakening.reagentIsBlood(reagent);
 				int cost = Awakening.cost(weapon);
-				if (blood == null || reagent.getCount() < cost) return false;
+				if (!canAwaken() || blood == null) return false;
+				var random = sp.getRandom();
+				Awakening candidate = Awakening.random(blood, weapon, random);
+				if (candidate == null) return false;
 				reagent.shrink(cost);
 				Awakening.addRoll(weapon);
-				var r = sp.getRandom();
-				if (r.nextFloat() < Awakening.NOTHING_CHANCE) {
+				if (random.nextFloat() < Awakening.NOTHING_CHANCE) {
 					data.set(D_PENDING, -1);
 					data.set(D_LEVEL, 0);
 				} else {
-					data.set(D_PENDING, Awakening.random(blood, weapon, r).ordinal());
-					data.set(D_LEVEL, r.nextFloat() < Awakening.LEVEL_TWO_CHANCE ? 2 : 1);
+					data.set(D_PENDING, candidate.ordinal());
+					data.set(D_LEVEL, random.nextFloat() < Awakening.LEVEL_TWO_CHANCE ? 2 : 1);
 				}
-				pendingFor = weapon;
 				sound(SoundEvents.ENCHANTMENT_TABLE_USE, 0.9f);
 			}
 			case BTN_KEEP -> {
-				if (data.get(D_PENDING) < 0) return false;
-				Awakening candidate = Awakening.values()[data.get(D_PENDING)];
+				int index = data.get(D_PENDING);
+				int level = data.get(D_LEVEL);
+				if (index < 0 || index >= Awakening.values().length || level < 1 || level > 2) return false;
+				Awakening candidate = Awakening.values()[index];
 				if (!Awakening.allowedOn(weapon, candidate)) return false;
 				Awakening.set(weapon, data.get(D_SLOT),
-						new Awakening.Slot(candidate, data.get(D_LEVEL)));
-				com.tarkrakov.tearsofink.prologue.FateProgress.mark(sp, com.tarkrakov.tearsofink.prologue.FateProgress.Goal.ALTAR, com.tarkrakov.tearsofink.prologue.FateProgress.Goal.AWAKENING);
+						new Awakening.Slot(candidate, level));
+				com.tarkrakov.tearsofink.prologue.FateProgress.mark(sp, com.tarkrakov.tearsofink.prologue.FateProgress.Goal.ALTAR);
+				if (Gear.ours(weapon)) com.tarkrakov.tearsofink.prologue.FateProgress.mark(sp,
+						com.tarkrakov.tearsofink.prologue.FateProgress.Goal.AWAKENING);
 				clearPending();
-				pendingFor = weapon;
 				sound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.2f);
 			}
 			case BTN_EMPOWER -> {
-				Awakening.Slot s = Awakening.get(weapon, data.get(D_SLOT));
+				if (!canEmpower()) return false;
+				Awakening.Slot property = Awakening.get(weapon, selected());
 				ItemStack cat = items.getItem(CATALYST);
-				Boolean blood = Awakening.catalystIsBlood(cat);
-				if (s == null || !Awakening.allowedOn(weapon, s.awakening())
-						|| blood == null || blood != s.awakening().blood || s.level() >= Awakening.MAX_LEVEL) return false;
 				cat.shrink(1);
-				Awakening.set(weapon, data.get(D_SLOT), new Awakening.Slot(s.awakening(), s.level() + 1));
+				Awakening.set(weapon, selected(), new Awakening.Slot(property.awakening(), property.level() + 1));
 				sound(SoundEvents.RESPAWN_ANCHOR_CHARGE, 1.3f);
 			}
 			default -> {
@@ -149,6 +173,13 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 		items.setChanged();
 		broadcastChanges();
 		return true;
+	}
+
+	private void checkEquipment() {
+		if (observedEquipment == weapon()) return;
+		observedEquipment = weapon();
+		data.set(D_SLOT, 0);
+		clearPending();
 	}
 
 	private void clearPending() {
@@ -162,6 +193,7 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 
 	@Override
 	public void removed(Player player) {
+		clearPending();
 		super.removed(player);
 		access.execute((level, pos) -> clearContainer(player, items));
 	}
@@ -173,13 +205,14 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 
 	@Override
 	public ItemStack quickMoveStack(Player player, int index) {
+		if (index < 0 || index >= slots.size()) return ItemStack.EMPTY;
 		Slot slot = slots.get(index);
 		if (!slot.hasItem()) return ItemStack.EMPTY;
 		ItemStack stack = slot.getItem();
 		ItemStack copy = stack.copy();
 		if (index < INV_START) {
 			if (!moveItemStackTo(stack, INV_START, INV_END, true)) return ItemStack.EMPTY;
-		} else if (Gear.ours(stack)) {
+		} else if (accepts(stack)) {
 			if (!moveItemStackTo(stack, WEAPON, WEAPON + 1, false)) return ItemStack.EMPTY;
 		} else if (Awakening.reagentIsBlood(stack) != null) {
 			if (!moveItemStackTo(stack, REAGENT, REAGENT + 1, false)) return ItemStack.EMPTY;

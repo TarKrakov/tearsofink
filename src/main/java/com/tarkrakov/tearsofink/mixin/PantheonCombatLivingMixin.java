@@ -18,7 +18,8 @@ abstract class PantheonCombatLivingMixin {
             at = @At("HEAD"), cancellable = true)
     private void tearsofink$separateEffects(MobEffectInstance effect, Entity source, CallbackInfoReturnable<Boolean> cir) {
         Entity target = (Entity) (Object) this;
-        if (source != null && !target.level().isClientSide && !PantheonCombat.permitsInteraction(target, source))
+        if (!target.level().isClientSide && (PantheonCombat.observing(target)
+                || source != null && !PantheonCombat.permitsInteraction(target, source)))
             cir.setReturnValue(false);
     }
 

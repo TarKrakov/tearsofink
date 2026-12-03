@@ -93,7 +93,7 @@ final class PantheonArena {
                     || state.equals(state(FOREST)) || state.equals(state(ISLAND))));
         }
     }
-    private record Layout(List<Cell> cells, List<ChunkPos> chunks, int freeColumns) {}
+    private record Layout(List<Cell> cells, List<ChunkPos> chunks, int freeColumns, BlockPos gateConflict) {}
     private record Stats(int writes, double durationMs, double peakMs) {}
 
     private static Scene selected = NEUTRAL;
@@ -133,7 +133,7 @@ final class PantheonArena {
                     .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
                     .then(Commands.literal("reset").executes(ctx -> request(ctx.getSource(), NEUTRAL)));
             for (Scene scene : Scene.values()) {
-                if (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD) continue;
+                if (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD || scene == BERENGAR_GATE_V1) continue;
                 arena.then(Commands.literal(scene.id()).executes(ctx -> request(ctx.getSource(), scene)));
             }
             dispatcher.register(Commands.literal("tearsofink").requires(source -> source.hasPermission(2))
@@ -225,13 +225,26 @@ final class PantheonArena {
         chunks.add(new ChunkPos(PantheonTemple.entrance()));
         List<Cell> cells = new ArrayList<>();
         Scene[] presets = Scene.values();
-        for (int index = 0; index < VOLUME; index++) {
-            BlockPos p = local(index);
-            boolean baseFree = free[p.getX() - MIN_X][p.getZ() - MIN_Z];
-            boolean battleFree = orionFree[p.getX() - MIN_X][p.getZ() - MIN_Z];
+        Map<BlockPos, BlockState> gate = BerengarGate.blocks();
+        BlockPos gateConflict = gate.keySet().stream()
+                .filter(p -> !PantheonTemple.authored(template, p).isAir()
+                        || !PantheonTemple.authored(template, p.atY(FLOOR))
+                                .isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, p.atY(FLOOR)))
+                .findFirst().orElse(null);
+        // Keep the original iteration order, with only the gate's upper courses added above the mask.
+        var positions = new ArrayList<BlockPos>(VOLUME + gate.size());
+        for (int index = 0; index < VOLUME; index++) positions.add(local(index));
+        gate.keySet().stream().filter(p -> p.getY() > CEILING).forEach(positions::add);
+        for (BlockPos p : positions) {
             BlockState neutral = PantheonTemple.authored(template, p);
-            boolean remove = OrionBattlefield.innerColumnPart(p, neutral, original);
-            if (!baseFree && !battleFree && !remove) continue;
+            if (PantheonBalcony.reserved(p) && neutral.isAir()) continue;
+            BlockState gateState = gateConflict == null ? gate.get(p) : null;
+            boolean withinMask = p.getY() <= CEILING;
+
+            boolean baseFree = withinMask && free[p.getX() - MIN_X][p.getZ() - MIN_Z];
+            boolean battleFree = withinMask && orionFree[p.getX() - MIN_X][p.getZ() - MIN_Z];
+            boolean remove = withinMask && OrionBattlefield.innerColumnPart(p, neutral, original);
+            if (!baseFree && !battleFree && !remove && gateState == null) continue;
             boolean lantern = remove && neutral.is(ModBlocks.INK_LANTERN);
             BlockState oldBattle = baseFree ? OrionBattlefield.legacyBlock(p, neutral, free, false) : neutral;
             BlockState oldBloom = baseFree ? OrionBattlefield.legacyBlock(p, neutral, free, true) : neutral;
@@ -239,12 +252,13 @@ final class PantheonArena {
             boolean changes = false;
             for (Scene preset : presets) {
                 boolean orion = preset == ORION_BATTLEFIELD_V1 || preset == ORION_BLOOM_V1
-                        || preset == BERENGAR_BATTLEFIELD;
+                        || preset == BERENGAR_BATTLEFIELD || preset == BERENGAR_GATE_V1;
                 BlockState state = neutral;
                 if (orion && (battleFree || remove)) {
                     BlockState stripped = remove ? Blocks.AIR.defaultBlockState() : neutral;
                     state = battleFree ? preset.block(p, stripped, orionFree) : stripped;
                 } else if (!orion && baseFree) state = preset.block(p, neutral, free);
+                if (preset == BERENGAR_GATE_V1 && gateState != null) state = gateState;
                 if (neutral.hasBlockEntity() && !lantern
                         || state.hasBlockEntity() && !(lantern && state.equals(neutral)) && !ownsDecorState(state, preset))
                     throw new IOException("Блок-сущность в маске арены");
@@ -257,7 +271,7 @@ final class PantheonArena {
             chunks.add(new ChunkPos(world));
         }
         verifyBasin(template, cells);
-        return new Layout(List.copyOf(cells), List.copyOf(chunks), columns);
+        return new Layout(List.copyOf(cells), List.copyOf(chunks), columns, gateConflict);
     }
 
     private static void verifyBasin(PantheonTemple.Template template, List<Cell> cells) throws IOException {
@@ -296,6 +310,7 @@ final class PantheonArena {
             if (from == null && (destination == ORION_BATTLEFIELD_V1 || destination == ORION_BLOOM_V1))
                 throw new IOException("Missing prior scene in Orion transition");
             layout = inspect();
+            verifyGateLayout(from, destination);
             transitionSource = from;
             selected = destination;
             job = new Job(from, destination);
@@ -306,7 +321,27 @@ final class PantheonArena {
         }
     }
 
-    private static Scene byId(String id) throws IOException {
+    static String preparationProblem(Scene target) {
+        if (target != BERENGAR_GATE_V1) return null;
+        try {
+            prepareLayout(NEUTRAL, target);
+            return null;
+        } catch (Exception ex) {
+            return ex.toString();
+        }
+    }
+
+    private static void prepareLayout(Scene source, Scene target) throws Exception {
+        if (layout == null) layout = inspect();
+        verifyGateLayout(source, target);
+    }
+
+    private static void verifyGateLayout(Scene source, Scene target) throws IOException {
+        if ((source == BERENGAR_GATE_V1 || target == BERENGAR_GATE_V1) && layout.gateConflict() != null)
+            throw new IOException("Конфликт ворот Беренгара с основанием храма: " + layout.gateConflict().toShortString());
+    }
+
+    static Scene byId(String id) throws IOException {
         for (Scene scene : Scene.values()) if (scene.id().equals(id)) return scene;
         throw new IOException("Unknown arena scene: " + id);
     }
@@ -368,7 +403,7 @@ final class PantheonArena {
         Scene from = locked ? transitionSource : selected;
         if (locked && target != selected) return "Retry the interrupted scene first.";
         try {
-            if (layout == null) layout = inspect();
+            prepareLayout(from, target);
             save(level.getServer(), from, target);
         } catch (Exception ex) {
             return "Арена: не удалось сохранить переход. " + ex.getMessage();
@@ -428,11 +463,16 @@ final class PantheonArena {
         }
 
         if (!active.inPlace && active.target != NEUTRAL
-                && !level.getEntitiesOfClass(Entity.class, INTERIOR, entity -> !(entity instanceof ServerPlayer)).isEmpty()) {
+                && (occupied(level, INTERIOR) || (active.target == BERENGAR_GATE_V1 || active.source == BERENGAR_GATE_V1)
+                && occupied(level, BerengarGate.UPPER_MASONRY))) {
             fail(level, "внутри маски осталась сущность");
             return;
         }
         runBatch(level, active);
+    }
+
+    private static boolean occupied(ServerLevel level, AABB area) {
+        return !level.getEntitiesOfClass(Entity.class, area, entity -> !(entity instanceof ServerPlayer)).isEmpty();
     }
 
     private static void runBatch(ServerLevel level, Job active) {
@@ -499,9 +539,10 @@ final class PantheonArena {
     }
 
     private static boolean ownsDecorState(BlockState state, Scene scene) {
-        return (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD)
+        return (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD || scene == BERENGAR_GATE_V1)
                 && (state.is(ModBlocks.BATTLEFIELD_BANNER) || state.is(ModBlocks.BATTLEFIELD_SCENE)
-                || state.is(ModBlocks.BATTLEFIELD_RELIC_PATCH));
+                || state.is(ModBlocks.BATTLEFIELD_RELIC_PATCH))
+                || scene == BERENGAR_GATE_V1 && state.is(ModBlocks.INK_LANTERN);
     }
 
     private static boolean ownedDecor(LevelChunk chunk, BlockPos pos, BlockState state, boolean removableLantern) {
@@ -510,7 +551,10 @@ final class PantheonArena {
         if (removableLantern && state.is(ModBlocks.INK_LANTERN)) return entity instanceof LanternBeaconBlockEntity;
         if (entity == null) return false;
         String plan = entity.getAttached(SCENE_DECOR);
-        if (!ORION_PLAN.equals(plan) && !BERENGAR_BATTLEFIELD.id().equals(plan)) return false;
+        if (state.is(ModBlocks.INK_LANTERN))
+            return BERENGAR_GATE_V1.id().equals(plan) && entity instanceof LanternBeaconBlockEntity;
+        if (!ORION_PLAN.equals(plan) && !BERENGAR_BATTLEFIELD.id().equals(plan)
+                && !BERENGAR_GATE_V1.id().equals(plan)) return false;
         if (state.is(ModBlocks.BATTLEFIELD_BANNER)) return entity instanceof BattlefieldBannerBlockEntity;
         if (state.is(ModBlocks.BATTLEFIELD_RELIC_PATCH)) return entity instanceof BattlefieldRelicPatchBlockEntity
                 && Arrays.equals(entity.getUpdateTag(chunk.getLevel().registryAccess()).getIntArray("Contacts"),
@@ -527,9 +571,11 @@ final class PantheonArena {
             patch.configure(OrionBattlefield.patchContacts(state, pos));
         else if (state.is(ModBlocks.BATTLEFIELD_SCENE) && entity instanceof BattlefieldSceneBlockEntity scene)
             scene.configure(OrionBattlefield.contacts(state));
-        else if (!state.is(ModBlocks.BATTLEFIELD_BANNER) || !(entity instanceof BattlefieldBannerBlockEntity))
+        else if (!(state.is(ModBlocks.BATTLEFIELD_BANNER) && entity instanceof BattlefieldBannerBlockEntity)
+                && !(target == BERENGAR_GATE_V1 && state.is(ModBlocks.INK_LANTERN)
+                && entity instanceof LanternBeaconBlockEntity))
             return false;
-        entity.setAttached(SCENE_DECOR, target == BERENGAR_BATTLEFIELD ? target.id() : ORION_PLAN);
+        entity.setAttached(SCENE_DECOR, target == BERENGAR_BATTLEFIELD || target == BERENGAR_GATE_V1 ? target.id() : ORION_PLAN);
         entity.setChanged();
         level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
         return true;

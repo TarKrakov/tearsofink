@@ -1,5 +1,13 @@
 package com.tarkrakov.tearsofink.pantheon;
 
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.item.VictoryPrizeItem;
 import net.minecraft.world.item.ItemStack;
@@ -56,6 +64,7 @@ public final class PantheonCombat {
     private static final int HUB_LIMIT_Z = 19;
     private static final String ENTITY_TAG = "toi.pantheon.session.";
     private static final String TARGET_TAG = "toi.pantheon.target";
+    private static final String LEAVE_BALCONY = "/pantheon leave_balcony";
     private static final String LANG = "message.tears-of-ink.pantheon.combat.";
 
     private enum Phase {
@@ -70,8 +79,10 @@ public final class PantheonCombat {
         final UUID id, initiator;
         final PantheonTrial trial;
         final UUID target;
+        final PantheonArenaScenes.Scene scene;
         final Set<UUID> members = new LinkedHashSet<>();
         final Set<UUID> eliminated = new LinkedHashSet<>();
+        final Set<UUID> viewers = new LinkedHashSet<>();
         Phase phase = Phase.PREPARING;
         long deadline;
         long entryEnds;
@@ -81,11 +92,12 @@ public final class PantheonCombat {
         boolean completed;
         String reason = "";
 
-        Session(UUID id, UUID initiator, PantheonTrial trial, UUID target) {
+        Session(UUID id, UUID initiator, PantheonTrial trial, UUID target, PantheonArenaScenes.Scene scene) {
             this.id = id;
             this.initiator = initiator;
             this.trial = trial;
             this.target = target;
+            this.scene = scene;
         }
     }
 
@@ -98,6 +110,7 @@ public final class PantheonCombat {
     private static String lastResult;
     private static boolean pendingDirty;
     private static boolean reconciling;
+    private static volatile boolean stopping;
 
     private PantheonCombat() {}
 
@@ -107,7 +120,25 @@ public final class PantheonCombat {
                         .then(Commands.literal("pantheon").then(Commands.literal("combat")
                                 .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
                                 .then(Commands.literal("abort").executes(ctx -> abort(ctx.getSource())))))));
+        CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) ->
+                dispatcher.register(Commands.literal("pantheon").then(Commands.literal("leave_balcony")
+                        .executes(ctx -> leaveBalcony(ctx.getSource().getPlayerOrException()) ? 1 : 0))));
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (!(player instanceof ServerPlayer viewer) || !observing(viewer)) return InteractionResult.PASS;
+            if (PantheonBalcony.EXIT.equals(hit.getBlockPos()) && leaveBalcony(viewer)) return InteractionResult.SUCCESS;
+            return InteractionResult.FAIL;
+        });
+        UseItemCallback.EVENT.register((player, level, hand) -> observing(player)
+                ? InteractionResultHolder.fail(player.getItemInHand(hand))
+                : InteractionResultHolder.pass(player.getItemInHand(hand)));
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
+                observing(player) || observing(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
+        AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
+                observing(player) || observing(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
+        AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) ->
+                observing(player) ? InteractionResult.FAIL : InteractionResult.PASS);
         ServerLifecycleEvents.SERVER_STARTED.register(PantheonCombat::recover);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> stopping = true);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             session = null;
             pendingHub.clear();
@@ -128,10 +159,22 @@ public final class PantheonCombat {
             syncBerengarMusic(server);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> onArrival(handler.player));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> forfeit(handler.player));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            // Shutdown disconnects can run on Netty, after the arena has released its scene.
+            // Leave the durable combat journal for startup recovery in that case.
+            if (!stopping) server.execute(() -> {
+                if (!stopping && server.isRunning()) forfeit(handler.player);
+            });
+        });
         ServerPlayerEvents.AFTER_RESPAWN.register((previous, next, alive) -> onArrival(next));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
-            if (PantheonTemple.isTemple(origin)) forfeit(player);
+            if (PantheonTemple.isTemple(origin)) {
+                if (session != null && session.viewers.remove(player.getUUID())) {
+                    pendingHub.remove(player.getUUID());
+                    persist(origin);
+                }
+                forfeit(player);
+            }
             if (PantheonTemple.isTemple(destination)) onArrival(player);
         });
         ServerEntityEvents.ENTITY_LOAD.register(PantheonCombat::entityLoaded);
@@ -175,7 +218,7 @@ public final class PantheonCombat {
     }
 
     static boolean canStop(ServerPlayer player) {
-        return !reconciling && session != null
+        return !reconciling && session != null && !observing(player)
                 && (session.initiator.equals(player.getUUID()) || player.hasPermissions(2))
                 && (session.phase == Phase.PREPARING || session.phase == Phase.OPEN || session.phase == Phase.FIGHT);
     }
@@ -195,10 +238,15 @@ public final class PantheonCombat {
             player.sendSystemMessage(Component.translatable(LANG + "error", "Peaceful"));
             return;
         }
-        session = new Session(UUID.randomUUID(), player.getUUID(), trial, UUID.randomUUID());
+        String problem = PantheonArena.preparationProblem(trial.scene());
+        if (problem != null) {
+            player.sendSystemMessage(Component.translatable(LANG + "error", problem));
+            return;
+        }
+        session = new Session(UUID.randomUUID(), player.getUUID(), trial, UUID.randomUUID(), trial.scene());
         phase(level, Phase.PREPARING, TRANSITION_TIMEOUT);
         if (!persist(level)) return;
-        String problem = PantheonArena.changeScene(level, trial.scene());
+        problem = PantheonArena.changeScene(level, session.scene);
         if (problem != null) {
             error(level, problem);
             return;
@@ -227,7 +275,7 @@ public final class PantheonCombat {
         long now = level.getGameTime();
         switch (session.phase) {
             case PREPARING -> {
-                if (PantheonArena.ready(session.trial.scene())) {
+                if (PantheonArena.ready(session.scene)) {
                     try {
                         open(level);
                     } catch (RuntimeException ex) {
@@ -284,7 +332,7 @@ public final class PantheonCombat {
         Mob mob = session.trial.create().apply(level);
         var block = session.trial.spawn();
         Vec3 at = Vec3.atBottomCenterOf(block);
-        if (mob == null || !inside(at.x, at.y, at.z) || !level.getFluidState(block).isEmpty()
+        if (mob == null || !targetInside(mob, at) || !level.getFluidState(block).isEmpty()
                 || !level.getBlockState(block.below()).isFaceSturdy(level, block.below(), Direction.UP)
                 || !level.noCollision(mob, mob.getDimensions(mob.getPose()).makeBoundingBox(at))) {
             error(level, "unsafe target spawn " + block.toShortString());
@@ -299,6 +347,12 @@ public final class PantheonCombat {
         mob.skipDropExperience();
         mob.addTag(TARGET_TAG);
         mob.addTag(ownershipTag());
+        if (session.scene == BERENGAR_GATE_V1 && mob instanceof BerengarEntity berengar
+                && !berengar.canIntroduce()) {
+            retain(level, Phase.RETAINED_FAILED, "blocked_entrance");
+            TearsOfInk.LOGGER.warn("Berengar entrance path blocked from {} to {}", BerengarGate.SPAWN, BerengarGate.LANDING);
+            return;
+        }
         if (!level.addFreshEntity(mob)) {
             error(level, "target spawn rejected");
             return;
@@ -314,7 +368,7 @@ public final class PantheonCombat {
 
     private static void tickOpen(ServerLevel level, long now) {
         Mob mob = target(level);
-        if (mob == null || !mob.isAlive() || !inside(mob)) {
+        if (mob == null || !mob.isAlive() || !targetInside(mob)) {
             retain(level, Phase.RETAINED_FAILED, "missing");
             return;
         }
@@ -348,6 +402,10 @@ public final class PantheonCombat {
         mob.setInvulnerable(false);
         session.trial.activate().accept(mob);
         if (mob instanceof TrialBoss boss) boss.beginFight(entrants.size());
+        if (session.scene == BERENGAR_GATE_V1 && mob instanceof BerengarEntity berengar && !berengar.introducing()) {
+            retain(level, Phase.RETAINED_FAILED, "blocked_entrance");
+            return;
+        }
         announce(level, "fight");
     }
 
@@ -363,7 +421,7 @@ public final class PantheonCombat {
             if (persist(level)) boss.beginFinale();
         } else if (session.deathTick != Long.MIN_VALUE) {
             if (level.getGameTime() > session.deathTick) retain(level, Phase.RETAINED_WON, "won");
-        } else if (mob == null || !mob.isAlive() || !inside(mob)) {
+        } else if (mob == null || !mob.isAlive() || !targetInside(mob)) {
             retain(level, Phase.RETAINED_FAILED, "missing");
         }
     }
@@ -374,7 +432,7 @@ public final class PantheonCombat {
         if (mob instanceof TrialBoss boss && !boss.finaleComplete()) return;
         // FINALE is durable before the animation begins. Recovery completes the saved victory scene.
         clearOwned(level);
-        var victory = victoryScene(session.trial);
+        var victory = victoryScene(session);
         if (PantheonArena.ready(victory)) {
             retain(level, Phase.RETAINED_WON, "won");
         } else if (!PantheonArena.preparing()) {
@@ -388,14 +446,15 @@ public final class PantheonCombat {
     }
 
     private static PantheonArenaScenes.Scene sceneFor(Session current) {
-        return current.phase == Phase.RETAINED_WON ? victoryScene(current.trial) : current.trial.scene();
+        return current.phase == Phase.RETAINED_WON ? victoryScene(current) : current.scene;
     }
 
-    private static PantheonArenaScenes.Scene victoryScene(PantheonTrial trial) {
-        return trial.scene() == ORION_BATTLEFIELD_V1 ? ORION_BLOOM_V1 : trial.scene();
+    private static PantheonArenaScenes.Scene victoryScene(Session current) {
+        return current.scene == ORION_BATTLEFIELD_V1 ? ORION_BLOOM_V1 : current.scene;
     }
 
     private static void retain(ServerLevel level, Phase result, String reason) {
+        returnViewers(level);
         session.reason = reason;
         phase(level, result, 0);
         if (!persist(level)) return;
@@ -509,6 +568,10 @@ public final class PantheonCombat {
 
     private static void enforcePlayer(ServerPlayer player) {
         if (!activeCombat() || !player.isAlive()) return;
+        if (observing(player)) {
+            if (!PantheonBalcony.contains(player)) PantheonBalcony.arrive(player);
+            return;
+        }
         if (registeredFighter(player)) {
             if (!eligible(player) || !inside(player)) {
                 forfeit(player);
@@ -528,10 +591,18 @@ public final class PantheonCombat {
         if (!player.isAlive()) return;
         UUID id = player.getUUID();
         if (PantheonTemple.isTemple(player.level())) {
-            boolean eliminated = session != null && !session.phase.retained() && session.eliminated.contains(id);
-            if (pendingHub.contains(id) || eliminated) PantheonArena.sendToHub(player);
-            if (eliminated && session.phase == Phase.FIGHT)
-                player.sendSystemMessage(Component.translatable(LANG + "observer"));
+            if (observing(player)) {
+                if (!PantheonBalcony.contains(player)) PantheonBalcony.arrive(player);
+                player.sendSystemMessage(Component.translatable(LANG + "balcony",
+                        Component.translatable(LANG + "leave_balcony").withStyle(style ->
+                                style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, LEAVE_BALCONY)))));
+                return;
+            }
+            if (pendingHub.contains(id)) {
+                PantheonArena.sendToHub(player);
+                if (!PantheonBalcony.ready() && watchingPossible() && session.eliminated.contains(id))
+                    player.sendSystemMessage(Component.translatable(LANG + "observer"));
+            }
             enforcePlayer(player);
         }
         if (!activeCombat() && pendingHub.remove(id)) {
@@ -540,7 +611,41 @@ public final class PantheonCombat {
         }
     }
 
-    public static void playerDied(ServerPlayer player) { forfeit(player); }
+    public static void playerDied(ServerPlayer player) {
+        UUID id = player.getUUID();
+        if (session == null || !PantheonTemple.isTemple(player.level())) return;
+        if (session.phase == Phase.FINALE && session.members.contains(id) && session.eliminated.add(id))
+            persist(player.serverLevel());
+        else if (registeredFighter(player)) forfeit(player);
+        else return;
+        if (PantheonBalcony.ready() && watchingPossible()) session.viewers.add(id);
+    }
+
+    private static boolean watchingPossible() {
+        return recoveryError == null && !reconciling && session != null
+                && (session.phase == Phase.FIGHT || session.phase == Phase.FINALE);
+    }
+
+    public static boolean observing(Entity entity) {
+        return entity instanceof ServerPlayer player && PantheonTemple.isTemple(player.level())
+                && watchingPossible() && session.viewers.contains(player.getUUID());
+    }
+
+    private static boolean leaveBalcony(ServerPlayer player) {
+        if (!observing(player) || !player.isAlive()) return false;
+        session.viewers.remove(player.getUUID());
+        pendingHub.remove(player.getUUID());
+        PantheonArena.sendToHub(player);
+        persist(player.serverLevel());
+        return true;
+    }
+
+    private static void returnViewers(ServerLevel level) {
+        for (ServerPlayer player : level.players()) {
+            if (player.isAlive() && session.viewers.contains(player.getUUID())) PantheonArena.sendToHub(player);
+        }
+        session.viewers.clear();
+    }
 
     private static void forfeit(ServerPlayer player) {
         if (!registeredFighter(player)) return;
@@ -571,9 +676,20 @@ public final class PantheonCombat {
     }
 
     public static boolean canMoveBerengar(Mob boss, Vec3 at) {
-        return isTrialTarget(boss) && Math.abs(at.x) <= 39 && at.z >= 47 && at.z <= 125
-                && at.y >= 80 && at.y < 96;
+        return isTrialTarget(boss) && (elevatedEntrance(boss, at) || Math.abs(at.x) <= 39 && at.z >= 47 && at.z <= 125
+                && at.y >= 80 && at.y < 96);
     }
+
+    private static boolean elevatedEntrance(Entity target, Vec3 at) {
+        return session != null && session.scene == BERENGAR_GATE_V1 && session.target.equals(target.getUUID())
+                && target instanceof BerengarEntity berengar && berengar.introducing() && BerengarGate.entrance(at);
+    }
+
+    private static boolean targetInside(Mob target, Vec3 at) {
+        return inside(at.x, at.y, at.z) || elevatedEntrance(target, at);
+    }
+
+    private static boolean targetInside(Mob target) { return targetInside(target, target.position()); }
 
     private static boolean eligible(ServerPlayer player) {
         GameType mode = player.gameMode.getGameModeForPlayer();
@@ -609,12 +725,16 @@ public final class PantheonCombat {
 
     private static boolean combatant(Entity entity) {
         if (entity instanceof ServerPlayer player) return fighter(player);
-        return entity != null && session != null && session.phase == Phase.FIGHT
-                && session.target.equals(entity.getUUID()) && isTrialTarget(entity) && inside(entity);
+        return entity instanceof Mob mob && session != null && session.phase == Phase.FIGHT
+                && session.target.equals(mob.getUUID()) && isTrialTarget(mob) && targetInside(mob);
     }
 
     private static void entityLoaded(Entity entity, ServerLevel level) {
         if (!PantheonTemple.isTemple(level) || entity instanceof ServerPlayer) return;
+        if (observing(owner(entity))) {
+            entity.discard();
+            return;
+        }
         if (entity.getTags().stream().anyMatch(tag -> tag.startsWith(ENTITY_TAG))) {
             if (session == null || !entity.getTags().contains(ownershipTag())
                     || session.restored || session.phase.retained() || session.phase == Phase.RESETTING) entity.discard();
@@ -634,6 +754,10 @@ public final class PantheonCombat {
                 && (session.phase == Phase.OPEN || session.phase == Phase.FIGHT || session.phase == Phase.FINALE);
         if (!(entity instanceof TraceableEntity) && !(entity instanceof OwnableEntity)) return true;
         Entity owner = owner(entity);
+        if (observing(owner)) {
+            entity.discard();
+            return false;
+        }
         if (entity.getTags().stream().anyMatch(tag -> tag.startsWith(ENTITY_TAG))
                 && !combatant(owner)) {
             entity.discard();
@@ -648,14 +772,15 @@ public final class PantheonCombat {
     }
 
     private static boolean allowDamage(LivingEntity recipient, DamageSource damage) {
+        if (observing(recipient)) return false;
         if (damage.is(DamageTypes.GENERIC_KILL))
             return !isTrialTarget(recipient) || session != null && session.phase == Phase.FIGHT;
         Entity source = damage.getEntity();
         if (source == null) source = damage.getDirectEntity();
         Entity actor = source instanceof ServerPlayer ? source : owner(source);
         if (recipient instanceof ServerPlayer victim && actor instanceof ServerPlayer attacker
-                && victim != attacker && session != null) {
-            if (session.phase == Phase.OPEN && PantheonTemple.isTemple(victim.level()) && inside(victim))
+                && victim != attacker && session != null && PantheonTemple.isTemple(victim.level())) {
+            if (session.phase == Phase.OPEN && inside(victim))
                 return false;
             if ((session.phase == Phase.FIGHT || session.phase == Phase.FINALE)
                     && session.members.contains(victim.getUUID()) && session.members.contains(attacker.getUUID()))
@@ -667,13 +792,13 @@ public final class PantheonCombat {
     /** Guard damage, sourced status effects, projectiles, targeting and collisions at their endpoints. */
     public static boolean permitsInteraction(Entity recipient, Entity source) {
         if (!PantheonTemple.isTemple(recipient.level())) return true;
+        Entity owner = owner(source);
+        if (observing(recipient) || observing(source) || observing(owner)) return false;
         if ((isTrialTarget(recipient) || source != null && isTrialTarget(source))
                 && (session == null || session.phase != Phase.FIGHT)) return false;
         if (session == null || session.phase != Phase.FIGHT) return true;
         if (source == null) return !isTrialTarget(recipient);
-        Entity actor = owner(source);
-        if (actor == null) actor = source;
-        return combatant(recipient) == combatant(actor);
+        return combatant(recipient) == combatant(owner == null ? source : owner);
     }
 
     private static void phase(ServerLevel level, Phase phase, int timeout) {
@@ -691,6 +816,7 @@ public final class PantheonCombat {
 
     private static void failClosed(ServerLevel level, String reason) {
         if (recoveryError != null) return;
+        if (session != null) returnViewers(level);
         recoveryError = reason;
         if (PantheonTemple.ready(level)) PantheonArena.closeCombatGate(level);
         PantheonArena.retainCombatArea(level, false);
@@ -753,7 +879,7 @@ public final class PantheonCombat {
             if (session == null && pendingHub.isEmpty() && pendingPrizes.isEmpty()) PantheonCombatJournal.clear(level.getServer());
             else {
                 CompoundTag data = new CompoundTag();
-                data.putInt("Version", 2);
+                data.putInt("Version", 3);
                 data.put("ReturnToHub", writeIds(pendingHub));
                 ListTag prizes = new ListTag();
                 for (Prize prize : pendingPrizes) {
@@ -770,6 +896,7 @@ public final class PantheonCombat {
                     record.putUUID("Initiator", session.initiator);
                     record.putUUID("Target", session.target);
                     if (session.trial != null) record.putString("Trial", session.trial.id().toString());
+                    record.putString("Scene", session.scene.id());
                     record.putString("Phase", session.phase.name());
                     record.put("Members", writeIds(session.members));
                     record.put("Eliminated", writeIds(session.eliminated));
@@ -795,6 +922,7 @@ public final class PantheonCombat {
     }
 
     private static void recover(MinecraftServer server) {
+        stopping = false;
         try {
             PantheonAltar.loadTransfer(server);
             CompoundTag saved = PantheonCombatJournal.read(server);
@@ -812,7 +940,11 @@ public final class PantheonCombat {
                     ResourceLocation key = ResourceLocation.parse(record.getString("Trial"));
                     PantheonTrial trial = PantheonTrial.lookup(key);
                     if (trial == null) throw new IOException("Unknown trial " + key);
-                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"));
+                    var scene = record.contains("Scene") ? PantheonArena.byId(record.getString("Scene"))
+                            : trial.scene() == BERENGAR_GATE_V1 ? BERENGAR_BATTLEFIELD : trial.scene();
+                    if (scene != trial.scene() && !(scene == BERENGAR_BATTLEFIELD && trial.scene() == BERENGAR_GATE_V1))
+                        throw new IOException("Unexpected scene " + scene.id() + " for " + trial.id());
+                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"), scene);
                     readIds(record, "Members", session.members);
                     readIds(record, "Eliminated", session.eliminated);
                     session.reason = record.getString("Reason");
@@ -825,13 +957,14 @@ public final class PantheonCombat {
                         default -> Phase.valueOf(previous);
                     } : Phase.valueOf(previous);
                     session.restored = true;
-                    if (!session.phase.retained()) pendingHub.addAll(session.members);
+                    if (session.phase == Phase.OPEN || saved.getInt("Version") < 3 && !session.phase.retained())
+                        pendingHub.addAll(session.members);
                 }
             }
             reconciling = session != null || PantheonAltar.hasTransfer();
             if (!reconciling && (PantheonArena.selected() == ORION_BATTLEFIELD_V1
                     || PantheonArena.selected() == ORION_BLOOM_V1
-                    || PantheonArena.selected() == BERENGAR_BATTLEFIELD))
+                    || PantheonArena.selected() == BERENGAR_BATTLEFIELD || PantheonArena.selected() == BERENGAR_GATE_V1))
                 throw new IOException("Trial arena has no session journal");
         } catch (Exception ex) {
             recoveryError = ex.toString();
@@ -850,6 +983,11 @@ public final class PantheonCombat {
         if (!PantheonAltar.matches(level, session.trial)) {
             failClosed(level, "the journal and the altar disagree");
             return;
+        }
+        // A saved finale can recover without a scene transition (Berengar). Balcony occupants
+        // still need to leave even when the arena was already committed.
+        for (ServerPlayer player : level.players()) {
+            if (player.isAlive() && pendingHub.contains(player.getUUID())) PantheonArena.sendToHub(player);
         }
         if (session.phase == Phase.FINALE) return;
         if (!session.phase.retained()) {

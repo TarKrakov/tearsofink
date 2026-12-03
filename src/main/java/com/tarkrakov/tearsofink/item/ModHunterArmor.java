@@ -30,7 +30,7 @@ final class ModHunterArmor {
         var material = Registry.registerForHolder(BuiltInRegistries.ARMOR_MATERIAL,
                 TearsOfInk.id(faction.id() + "_hunter"),
                 new ArmorMaterial(weight.defense(), fallback.enchantmentValue(), fallback.equipSound(),
-                        () -> Ingredient.EMPTY, fallback.layers(), weight.toughness(), 0));
+                        () -> Ingredient.of(faction.line.repairIngot()), fallback.layers(), weight.toughness(), 0));
         register(faction, "helmet", material, Type.HELMET);
         register(faction, "chestplate", material, Type.CHESTPLATE);
         register(faction, "leggings", material, Type.LEGGINGS);
