@@ -26,7 +26,8 @@ public final class PantheonArenaScenes {
         ISLAND(Lighting.TWILIGHT),
         ORION_BATTLEFIELD_V1(Lighting.TWILIGHT),
         ORION_BLOOM_V1(Lighting.TWILIGHT),
-        BERENGAR_BATTLEFIELD(Lighting.TWILIGHT);
+        BERENGAR_BATTLEFIELD(Lighting.TWILIGHT),
+        BERENGAR_GATE_V1(Lighting.TWILIGHT);
 
         final Lighting lighting;
 
@@ -44,7 +45,7 @@ public final class PantheonArenaScenes {
                 case FOREST -> forest(local, neutral);
                 case ISLAND -> island(local, neutral, free);
                 case ORION_BATTLEFIELD_V1 -> OrionBattlefield.block(local, neutral, free, false);
-                case BERENGAR_BATTLEFIELD -> BerengarBattlefield.block(local, neutral);
+                case BERENGAR_BATTLEFIELD, BERENGAR_GATE_V1 -> BerengarBattlefield.block(local, neutral);
                 case ORION_BLOOM_V1 -> OrionBattlefield.block(local, neutral, free, true);
             };
         }

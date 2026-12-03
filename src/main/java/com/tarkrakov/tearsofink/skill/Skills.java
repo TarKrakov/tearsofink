@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.skill;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.ink.InkData;
 import com.tarkrakov.tearsofink.ink.InkPowers;
@@ -145,6 +146,7 @@ public final class Skills {
 	 * @return сработал ли
 	 */
 	public static boolean activate(ServerPlayer player, Skill skill, SkillInput input) {
+		if (PantheonCombat.observing(player)) return false;
 		if (!player.isAlive() || player.isSpectator() || player.isPassenger() || player.isSleeping()) return false;
 		InkData data = InkPowers.get(player);
 		if (!data.inside()) {

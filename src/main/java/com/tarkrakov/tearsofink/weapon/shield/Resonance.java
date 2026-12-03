@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.weapon.shield;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.effect.ModEffects;
 import com.tarkrakov.tearsofink.ink.SoulPenalty;
@@ -170,7 +171,7 @@ public final class Resonance {
 			Map.Entry<UUID, Pending> e = it.next();
 			ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
 			Pending pd = e.getValue();
-			if (p == null || !p.isAlive() || !ShieldStance.dual(p) || p.getMainHandItem() != pd.main() || p.getOffhandItem() != pd.off() || !com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(p.level())) {
+			if (p == null || !p.isAlive() || PantheonCombat.observing(p) || !ShieldStance.dual(p) || p.getMainHandItem() != pd.main() || p.getOffhandItem() != pd.off() || !com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(p.level())) {
 				it.remove();
 				continue;
 			}
@@ -185,7 +186,7 @@ public final class Resonance {
 		for (Iterator<Map.Entry<UUID, Dash>> it = DASH.entrySet().iterator(); it.hasNext(); ) {
 			Map.Entry<UUID, Dash> e = it.next();
 			ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
-			if (p == null || !p.isAlive() || !com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(p.level()) || kind(p.getMainHandItem(),p.getOffhandItem()) != e.getValue().kind()) {
+			if (p == null || !p.isAlive() || PantheonCombat.observing(p) || !com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(p.level()) || kind(p.getMainHandItem(),p.getOffhandItem()) != e.getValue().kind()) {
 				it.remove();
 				continue;
 			}
@@ -197,7 +198,7 @@ public final class Resonance {
 			Map.Entry<UUID, float[]> e = it.next();
 			ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
 			float[] h = e.getValue();
-			if (p == null || !p.isAlive() || kind(p.getMainHandItem(),p.getOffhandItem()) != Kind.HALO || !com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(p.level()) || --h[0] < 0) {
+			if (p == null || !p.isAlive() || PantheonCombat.observing(p) || kind(p.getMainHandItem(),p.getOffhandItem()) != Kind.HALO || !com.tarkrakov.tearsofink.world.ModDimensions.hasLandsRules(p.level()) || --h[0] < 0) {
 				it.remove();
 				continue;
 			}
@@ -254,7 +255,7 @@ public final class Resonance {
 		double speed = d.kind() == Kind.AVALANCHE ? ResonanceTuning.AVALANCHE_SPEED : ResonanceTuning.DASH_SPEED;
 		AABB box = p.getBoundingBox().inflate(0.9, 0.3, 0.9).move(d.dx() * 0.7, 0, d.dz() * 0.7);
 		boolean bumped = false;
-		for (LivingEntity t : level.getEntitiesOfClass(LivingEntity.class, box, t -> t != p && t.isAlive() && !(t instanceof ArmorStand))) {
+		for (LivingEntity t : level.getEntitiesOfClass(LivingEntity.class, box, t -> t != p && t.isAlive() && !PantheonCombat.observing(t) && !(t instanceof ArmorStand))) {
 			if (!p.hasLineOfSight(t) || !d.touched().add(t.getUUID())) continue;
 			if (enemy(p, t) || (d.kind() != Kind.ADVANCE && !ally(p,t) && ShieldStance.offensiveTarget(p,t))) {
 				switch (d.kind()) {
@@ -470,7 +471,7 @@ public final class Resonance {
 
 	private static List<LivingEntity> around(ServerPlayer p, double r) {
 		return p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(r, 2, r),
-				t -> t != p && t.isAlive() && !(t instanceof ArmorStand) && p.hasLineOfSight(t) && t.distanceToSqr(p) <= (r + 0.5) * (r + 0.5));
+				t -> t != p && t.isAlive() && !PantheonCombat.observing(t) && !(t instanceof ArmorStand) && p.hasLineOfSight(t) && t.distanceToSqr(p) <= (r + 0.5) * (r + 0.5));
 	}
 
 	private static void heal(LivingEntity t, float amount) {

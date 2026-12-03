@@ -89,15 +89,19 @@ final class PantheonEditor {
     }
     static boolean mayBreak(Level level, Player player, BlockPos pos) {
         return level instanceof ServerLevel server && PantheonTemple.isTemple(server)
-                && inside(pos) && editingPlayer(server, player) && !server.getBlockState(pos).hasBlockEntity();
+                && inside(pos) && !balconyReserved(pos) && editingPlayer(server, player) && !server.getBlockState(pos).hasBlockEntity();
     }
     static boolean mayWrite(Level level, BlockPos pos, BlockState state) {
         if (!(level instanceof ServerLevel server) || !PantheonTemple.isTemple(server)
-                || !inside(pos) || server.players().size() != 1
+                || !inside(pos) || balconyReserved(pos) || server.players().size() != 1
                 || !editingPlayer(server, server.players().getFirst())) return false;
         // Functional blocks/containers stay intact. No fluids in this first authoring tool.
         return !server.getBlockState(pos).hasBlockEntity() && !state.hasBlockEntity()
                 && state.getFluidState().isEmpty();
+    }
+
+    private static boolean balconyReserved(BlockPos pos) {
+        return PantheonBalcony.ready() && PantheonBalcony.reserved(PantheonTemple.local(pos));
     }
 
     private static Path file(MinecraftServer server) {
@@ -248,6 +252,9 @@ final class PantheonEditor {
                         || !next[i].getFluidState().isEmpty()))
                     return fail(source, "Недопустимое изменение на " + PantheonTemple.world(local(i)).toShortString()
                             + ": блок-сущность или жидкость.");
+            }
+            if (PantheonBalcony.ready()) {
+                for (int i = 0; i < SIZE; i++) next[i] = PantheonBalcony.baseline(local(i), next[i]);
             }
             PantheonArena.validateEditedTemplate(template(next));
             // Durable chunks first; the journal still owns the backup if interrupted here.

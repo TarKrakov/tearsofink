@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.weapon.combat;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -169,6 +170,7 @@ public final class Combat {
 	}
 
 	private static void swing(ServerPlayer p) {
+		if (PantheonCombat.observing(p)) return;
 		if (!p.isAlive() || p.isSpectator()) return;
 		PaleGreatswordMoves.cancelParryForSwing(p);
 		PaleLongswordMoves.cancelParryForSwing(p);
