@@ -8,6 +8,7 @@
     "AditLightingMixin",
     "BlackwoodPlantPostprocessMixin",
     "BlackwoodBlockMixin",
+    "BlackwoodEncounterLevelMixin",
     "BlackwoodExplosionMixin",
     "BlackwoodMovementMixin",
     "BlackwoodPistonMixin",

@@ -101,7 +101,7 @@ public final class InkFog {
 		battlefieldClarity = com.tarkrakov.tearsofink.client.fog.BattlefieldClarity.tick(
 				level, camera.getPosition(), dt);
 		float wallOpening = BlackwoodClarity.openness(level, camera.getPosition().x, camera.getPosition().z);
-		blackwoodClarity += (wallOpening - blackwoodClarity) * Math.min(1f, 1.45f * dt);
+		blackwoodClarity += (wallOpening - blackwoodClarity) * Math.min(1f, 2.8f * dt);
 		if (!com.tarkrakov.tearsofink.world.ModDimensions.isLands(level)) blackwoodClarity = 0f;
 		float step = dt * SMOOTHING_PER_SECOND;
 		if (strength < target) strength = Math.min(target, strength + step);
@@ -109,7 +109,7 @@ public final class InkFog {
 	}
 
 	public static float strength() {
-		return strength;
+		return strength * (1f - blackwoodClarity * (1f - edgeFactor));
 	}
 
 	/** Не мешаем ванильному туману под водой, в лаве, в снегу и при слепоте/тьме. */
@@ -117,7 +117,7 @@ public final class InkFog {
 	public static boolean disabled = false;
 
 	public static boolean shouldApply(Camera camera) {
-		if (disabled || strength <= 0f) return false;
+		if (disabled || strength() < .001f) return false;
 		if (camera.getFluidInCamera() != FogType.NONE) return false;
 		return !(camera.getEntity() instanceof LivingEntity living
 				&& (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS)));
@@ -125,13 +125,12 @@ public final class InkFog {
 
 	/** Дальность видимости для данной силы тумана: плавно от ванильной до нашей. */
 	public static float fogEnd(float vanillaEnd, float renderDistance) {
-		float clear = Math.max(clearEnd * (1f - edgeFactor),
-				Math.max(78f * battlefieldClarity, 58f * blackwoodClarity) * (1f - edgeFactor));
+		float clear = Math.max(clearEnd, 78f * battlefieldClarity) * (1f - edgeFactor);
 		// A finite, local widening inside the generated battle; no globally clearer Pale Forest.
 		float full = Math.min(renderDistance, Math.max(fullEnd, clear));
 		if (vanillaEnd <= full) return vanillaEnd;
 		// Экспоненциальная интерполяция: туман на глаз сгущается равномерно.
-		return (float) (vanillaEnd * Math.pow(full / vanillaEnd, strength));
+		return (float) (vanillaEnd * Math.pow(full / vanillaEnd, strength()));
 	}
 
 	public static boolean isInk(ClientLevel level, BlockPos pos) {

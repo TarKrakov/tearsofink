@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.entity.patrol;
 
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodBattleBoundary;
 import com.tarkrakov.tearsofink.block.lantern.Lanterns;
 import com.tarkrakov.tearsofink.entity.ModMobs;
 import com.tarkrakov.tearsofink.entity.spearman.SpearmanTuning;
@@ -38,7 +39,7 @@ public final class SquadPatrols {
 		InkLandsLayout layout = InkLandsLayout.of(level);
 		if (layout == null) return;
 		for (ServerPlayer player : level.players()) {
-			if (player.isSpectator()) continue;
+			if (player.isSpectator() || BlackwoodBattleBoundary.suppressesSpawn(level, player.getX(), player.getZ())) continue;
 			if (layout.depthInside(player.getBlockX(), player.getBlockZ()) < 0) continue;
 			trySpawnNear(level, layout, player);
 		}
@@ -113,6 +114,7 @@ public final class SquadPatrols {
 			double t = d + along;
 			BlockPos at = groundOnRoad(level, layout, bestRoad, t);
 			if (at == null || Math.hypot(at.getX() - px, at.getZ() - pz) < SpearmanTuning.PATROL_SPAWN_MIN - 4) continue;
+			if (BlackwoodBattleBoundary.suppressesSpawn(level, at.getX(), at.getZ())) continue;
 			if (!level.getBiome(at).is(ModBiomes.PALE_FOREST) || Lanterns.isSafe(level, at)
 					|| BarricadeGates.nearGate(level,at,BarricadeGates.PATROL_BUFFER) || ForestCamps.near(level,at,ForestCamps.PATROL_BUFFER)) continue;
 			if (com.tarkrakov.tearsofink.world.ruins.Ruins.nearStart(layout, at.getX(), at.getZ())) continue; // у места прибытия тихо
@@ -125,6 +127,7 @@ public final class SquadPatrols {
 				// строй: каждый следующий — чуть дальше по дороге (в сторону от игрока)
 				BlockPos spot = groundOnRoad(level, layout, bestRoad, t + sign * i * SquadTuning.FORMATION_STEP);
 				if (spot == null) spot = at;
+				if (BlackwoodBattleBoundary.suppressesSpawn(level, spot.getX(), spot.getZ())) continue;
 				PaleSoldier mob = typeOf(squad.charAt(i)).create(level);
 				if (mob == null) return;
 				mob.moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, random.nextFloat() * 360f, 0f);

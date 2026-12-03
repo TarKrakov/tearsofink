@@ -1,4 +1,5 @@
 package com.tarkrakov.tearsofink.entity;
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodBattleBoundary;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.world.*;
 import com.tarkrakov.tearsofink.world.battlefield.BattlefieldFaunaBoundary;
@@ -101,7 +102,7 @@ public final class MorokEncounters {
         }
     }
     private static boolean spawn(ServerLevel l,InkLandsLayout layout,int x,int z,int cap,boolean field,BoundingBox ruin){
-        if(layout.depthInside(x,z)<16||Ruins.nearStart(layout,x,z)||Sanctuary.near(layout,x,z,8))return false;
+        if(BlackwoodBattleBoundary.suppressesSpawn(l,x,z)||layout.depthInside(x,z)<16||Ruins.nearStart(layout,x,z)||Sanctuary.near(layout,x,z,8))return false;
         var chunk=l.getChunkSource().getChunkNow(x>>4,z>>4);if(chunk==null)return false;
         int surface=LoadedFaunaTerrain.surface(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
         // Above the local surface, including ruins; never fall back to ground-level spawns.

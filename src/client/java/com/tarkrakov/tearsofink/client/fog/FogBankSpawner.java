@@ -86,7 +86,7 @@ public final class FogBankSpawner {
             int gx = (int) Math.floor(player.getX() + Math.cos(angle) * distance);
             int gz = (int) Math.floor(player.getZ() + Math.sin(angle) * distance);
             double coverage = BattlefieldClarity.wispPatchAt(gx + .5d, gz + .5d);
-            if (coverage < .12 || random.nextDouble() >= coverage) continue;
+            if (coverage < .12 || random.nextDouble() >= coverage * BlackwoodClarity.particles(level, gx + .5, gz + .5)) continue;
             pos.set(gx, player.getBlockY(), gz);
             if (!level.hasChunkAt(pos)) continue;
             int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz);

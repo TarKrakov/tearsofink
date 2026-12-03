@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.mixin;
 
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodBattleBoundary;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
@@ -19,6 +20,7 @@ abstract class PantheonCombatLivingMixin {
     private void tearsofink$separateEffects(MobEffectInstance effect, Entity source, CallbackInfoReturnable<Boolean> cir) {
         Entity target = (Entity) (Object) this;
         if (!target.level().isClientSide && (PantheonCombat.observing(target)
+                || BlackwoodBattleBoundary.blocksAttack(target, source)
                 || source != null && !PantheonCombat.permitsInteraction(target, source)))
             cir.setReturnValue(false);
     }

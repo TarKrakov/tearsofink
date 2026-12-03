@@ -93,7 +93,7 @@ public class FogBankParticle extends TextureSheetParticle {
             // Intentionally NOT multiplied by the dense-bank suppressor.
             // Ordinary large fog still clears inside the battlefield.
             float baseAlpha = alpha;
-            alpha = baseAlpha * .38f;
+            alpha = baseAlpha * .38f * BlackwoodClarity.particles(this.level, this.x, this.z);
             super.render(buffer, camera, partialTick);
             alpha = baseAlpha;
             return;

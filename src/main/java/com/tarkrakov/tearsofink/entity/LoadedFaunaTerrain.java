@@ -11,7 +11,7 @@ import net.minecraft.world.phys.AABB;
 import java.util.WeakHashMap;
 
 /** Queries for ambient fauna must never request a chunk or promote its status. */
-final class LoadedFaunaTerrain {
+public final class LoadedFaunaTerrain {
     private static final int SEARCH_BUDGET = 12;
     private static final WeakHashMap<ServerLevel, Budget> BUDGETS = new WeakHashMap<>();
 
@@ -33,11 +33,11 @@ final class LoadedFaunaTerrain {
         int remaining;
     }
 
-    static LevelChunk chunk(ServerLevel level, BlockPos pos) {
+    public static LevelChunk chunk(ServerLevel level, BlockPos pos) {
         return level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
     }
 
-    static int surface(LevelChunk chunk, Heightmap.Types type, int x, int z) {
+    public static int surface(LevelChunk chunk, Heightmap.Types type, int x, int z) {
         return chunk.getHeight(type, x & 15, z & 15) + 1;
     }
 
@@ -55,7 +55,7 @@ final class LoadedFaunaTerrain {
         return loaded(level, mob.getBoundingBox().expandTowards(mob.getDeltaMovement()), 2);
     }
 
-    static boolean free(ServerLevel level, Entity mob, AABB box) {
+    public static boolean free(ServerLevel level, Entity mob, AABB box) {
         return box.minY >= level.getMinBuildHeight() && box.maxY < level.getMaxBuildHeight()
                 && loaded(level, box, 2) && level.getWorldBorder().isWithinBounds(box)
                 && level.noBlockCollision(mob, box);

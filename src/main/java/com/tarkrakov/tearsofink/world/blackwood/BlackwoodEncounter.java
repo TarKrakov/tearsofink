@@ -36,6 +36,7 @@ public final class BlackwoodEncounter extends SavedData {
 
     private Phase phase = Phase.WAITING;
     private UUID bossId;
+    private BlackwoodBattleBoundary boundary;
     private int road = -1;
     private boolean relicDelivered;
     private boolean recovered;
@@ -47,6 +48,7 @@ public final class BlackwoodEncounter extends SavedData {
     private BlackwoodEncounter() {}
 
     static void init() {
+        BlackwoodBattleBoundary.init();
         ServerTickEvents.END_WORLD_TICK.register(level -> {
             var world = BlackwoodWall.world(level);
             if (world != null) of(level).tick(world);
@@ -72,6 +74,10 @@ public final class BlackwoodEncounter extends SavedData {
             if (!data.won() && data.phase != Phase.WAITING) data.clear();
         }
         return data;
+    }
+
+    static BlackwoodBattleBoundary boundary(ServerLevel level) {
+        return BlackwoodWall.world(level) == null ? null : of(level).boundary;
     }
 
     boolean won() { return phase == Phase.WON; }
@@ -148,6 +154,7 @@ public final class BlackwoodEncounter extends SavedData {
             boss.beginFinale();
         } else if (phase == Phase.FINALE && boss.finaleComplete()) {
             phase = Phase.WON;
+            boundary = null;
             bossId = null;
             setDirty();
             level.getDataStorage().save();
@@ -189,6 +196,7 @@ public final class BlackwoodEncounter extends SavedData {
             return;
         }
         phase = Phase.FIGHT;
+        boundary = new BlackwoodBattleBoundary(level, gate, bossId);
         setDirty();
         TearsOfInk.LOGGER.info("Blackwood Berengar activated at gate {} ({})", road + 1, bossId);
     }
@@ -211,6 +219,7 @@ public final class BlackwoodEncounter extends SavedData {
 
     private void clear() {
         phase = Phase.WAITING;
+        boundary = null;
         road = -1;
         bossId = null;
         emptyTicks = 0;
@@ -241,7 +250,8 @@ public final class BlackwoodEncounter extends SavedData {
         var fight = of(level);
         var boss = fight.boss(level);
         if (boss == null || fight.phase != Phase.FIGHT && fight.phase != Phase.FINALE) return null;
-        return new BerengarMusic.Score(boss.getUUID(), boss.musicStage(), opponents(level, world.plan.gates().get(fight.road)));
+        var stage = fight.phase == Phase.FINALE ? BerengarMusic.Stage.FINALE : boss.musicStage();
+        return new BerengarMusic.Score(boss.getUUID(), stage, opponents(level, world.plan.gates().get(fight.road)));
     }
 
     String status(ServerLevel level) {
