@@ -1,6 +1,7 @@
 package com.tarkrakov.tearsofink.item.fixture;
 
 import com.tarkrakov.tearsofink.item.ArmorProgressionGameTests;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldBlockGameTests;
 
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.minecraft.resources.ResourceKey;
@@ -14,6 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class ArmorTestLevelMixin {
     @Inject(method = "dimension", at = @At("HEAD"), cancellable = true)
     private void tearsofink$testLandsRules(CallbackInfoReturnable<ResourceKey<Level>> info) {
-        if (ArmorProgressionGameTests.isLandsFixture(this)) info.setReturnValue(ModDimensions.INK_LANDS);
+        var fixture = ShieldBlockGameTests.dimensionFor(this);
+        if (fixture != null) info.setReturnValue(fixture);
+        else if (ArmorProgressionGameTests.isLandsFixture(this)) info.setReturnValue(ModDimensions.INK_LANDS);
     }
 }

@@ -11,6 +11,8 @@ import com.tarkrakov.tearsofink.client.prologue.PersonalPanelBounds;
 import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
 import com.tarkrakov.tearsofink.weapon.forge.AscensionFont;
+import com.tarkrakov.tearsofink.weapon.SoulShieldItem;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldAscension;
 import com.tarkrakov.tearsofink.item.RetiredEquipment;
 import com.tarkrakov.tearsofink.weapon.forge.ForgingRecipe;
 import com.tarkrakov.tearsofink.weapon.forge.InkAnvilMenu;
@@ -82,6 +84,11 @@ public class TearsOfInkJei implements IModPlugin {
 						Component.translatable("jei.tears-of-ink.info.armor_progression",
 								AscensionFont.ARMOR_CONTRAST_PIGMENT, AscensionFont.ARMOR_RUBRICS_PIGMENT,
 								AscensionFont.ARMOR_RUBRICS_RESOURCE, new ItemStack(armor.line().ascensionResource()).getHoverName()));
+			}
+			if (item instanceof SoulShieldItem) {
+				registration.addIngredientInfo(new ItemStack(item), VanillaTypes.ITEM_STACK,
+						Component.translatable("jei.tears-of-ink.info.shield_progression",
+								ShieldAscension.CONTRASTED.pigment, ShieldAscension.RUBRICS.pigment, ShieldAscension.RUBRICS.sigils));
 			}
 			String lang = "jei.tears-of-ink.info." + key.getPath();
 			if (net.minecraft.locale.Language.getInstance().has(lang))

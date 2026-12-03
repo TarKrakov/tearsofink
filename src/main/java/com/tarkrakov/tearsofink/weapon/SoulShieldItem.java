@@ -3,6 +3,8 @@ package com.tarkrakov.tearsofink.weapon;
 import com.tarkrakov.tearsofink.item.Descriptions;
 import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.skill.Skill;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldAscension;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldStance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -43,12 +45,17 @@ public class SoulShieldItem extends ShieldItem implements AbilityWeapon {
 	}
 	private static float baseDamage(Profile profile,float power) { return power < 1f ? 3.5f : profile.damage; }
 	public float baseDamage() { return baseDamage(profile,power); }
+	public float bashDamage(ItemStack stack) { return baseDamage() * ShieldAscension.of(stack).attackMultiplier; }
+	public float blockCost(ItemStack stack) { return profile.blockCost * ShieldAscension.of(stack).blockMultiplier; }
 	public Profile profile() { return profile; }
 	public static float selectedPower(Player p, Skill ability, boolean offhand) {
 		ItemStack stack = offhand ? p.getOffhandItem() : p.getMainHandItem();
 		return stack.getItem() instanceof SoulShieldItem sh && sh.ability() == ability ? sh.power : 1f;
 	}
-	public static float blockCost(Player p) { return (((SoulShieldItem)p.getMainHandItem().getItem()).profile.blockCost + ((SoulShieldItem)p.getOffhandItem().getItem()).profile.blockCost)/2f; }
+	public static float pairBlockCost(Player p) {
+		ItemStack main = p.getMainHandItem(), off = p.getOffhandItem();
+		return (((SoulShieldItem) main.getItem()).blockCost(main) + ((SoulShieldItem) off.getItem()).blockCost(off)) / 2f;
+	}
 	public static float cover(Player p) { return (((SoulShieldItem)p.getMainHandItem().getItem()).profile.cover + ((SoulShieldItem)p.getOffhandItem().getItem()).profile.cover)/2f; }
 
 	public SoulShieldItem(Supplier<Skill> ability, Properties properties) {
@@ -57,7 +64,7 @@ public class SoulShieldItem extends ShieldItem implements AbilityWeapon {
 
 	/** power — сила щита (1 — обычный, WORN_POWER — потёртый). */
 	public SoulShieldItem(Supplier<Skill> ability, Properties properties, float power) {
-		super(properties.attributes(net.minecraft.world.item.component.ItemAttributeModifiers.builder()
+		super(properties.component(ShieldAscension.TIER, 0).attributes(net.minecraft.world.item.component.ItemAttributeModifiers.builder()
 				.add(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, new net.minecraft.world.entity.ai.attributes.AttributeModifier(
 						BASE_ATTACK_DAMAGE_ID, baseDamage(profile(ability.get()), power) - 1, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE),
 						net.minecraft.world.entity.EquipmentSlotGroup.MAINHAND)
@@ -97,15 +104,18 @@ public class SoulShieldItem extends ShieldItem implements AbilityWeapon {
 
 	@Override
 	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-		if (player instanceof net.minecraft.server.level.ServerPlayer p && !p.isUsingItem())
+		if (player instanceof net.minecraft.server.level.ServerPlayer p && !p.isUsingItem()) {
 			com.tarkrakov.tearsofink.weapon.combat.CombatTransitions.begin(p, false);
-		return super.use(level, player, hand);
+		}
+		var result = super.use(level, player, hand);
+		if (player instanceof net.minecraft.server.level.ServerPlayer p && !ShieldStance.dual(p)) ShieldStance.equipmentChanged(p);
+		return result;
 	}
 
 	/** Отпустил ПКМ: в стойке двух щитов — выброс заряда (ShieldStance). */
 	@Override
 	public void releaseUsing(ItemStack stack, Level level, net.minecraft.world.entity.LivingEntity entity, int timeLeft) {
-		if (entity instanceof net.minecraft.server.level.ServerPlayer sp) com.tarkrakov.tearsofink.weapon.shield.ShieldStance.release(sp);
+		if (entity instanceof net.minecraft.server.level.ServerPlayer sp) ShieldStance.release(sp);
 	}
 
 	@Override

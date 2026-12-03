@@ -3,6 +3,8 @@ package com.tarkrakov.tearsofink.weapon.forge;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.tarkrakov.tearsofink.item.ModItems;
+import com.tarkrakov.tearsofink.weapon.SoulShieldItem;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldAscension;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponentType;
@@ -62,6 +64,9 @@ public final class ShieldRestorationRecipe extends ShapelessRecipe {
             copy(source, out, DataComponents.UNBREAKABLE);
             copy(source, out, DataComponents.CUSTOM_DATA);
             out.setDamageValue(0);
+            if (source.getItem() instanceof SoulShieldItem && ShieldAscension.of(source) != ShieldAscension.DIM) {
+                ShieldAscension.of(source).apply(out);
+            }
             return out;
         }
         return ItemStack.EMPTY;

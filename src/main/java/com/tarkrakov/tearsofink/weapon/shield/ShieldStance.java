@@ -121,6 +121,12 @@ public final class ShieldStance {
 		return e.getMainHandItem().getItem() instanceof SoulShieldItem && e.getOffhandItem().getItem() instanceof SoulShieldItem;
 	}
 
+	/** A single Soul shield uses the vanilla block mechanics with a Soul cost in the Lands. */
+	public static boolean usesSingleBlockRules(Player player) {
+		return ModDimensions.hasLandsRules(player.level()) && !dual(player)
+				&& player.isUsingItem() && player.getUseItem().getItem() instanceof SoulShieldItem;
+	}
+
 	/** Стоит в сомкнутой стойке прямо сейчас. */
 	public static boolean inStance(LivingEntity e) {
 		return e instanceof Player p && ModDimensions.hasLandsRules(p.level()) && dual(p) && p.isUsingItem()
@@ -155,8 +161,12 @@ public final class ShieldStance {
 	}
 
 	private static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
-		if (passing || !(entity instanceof ServerPlayer p) || !inStance(p)) return true;
+		if (passing || !(entity instanceof ServerPlayer p)) return true;
 		validatePair(p);
+		if (!inStance(p)) {
+			rock(p, false);
+			return true;
+		}
 		if (source.is(DamageTypeTags.BYPASSES_SHIELD)) return true;
 		Vec3 from = source.getSourcePosition();
 		if (from == null) return true; // падение, огонь, голод — щиты не помогут
@@ -180,8 +190,7 @@ public final class ShieldStance {
 		com.tarkrakov.tearsofink.vow.SoulRank rank = com.tarkrakov.tearsofink.vow.SoulRank.active(p);
 		if (!perfect && !p.getAbilities().instabuild) {
 			InkData d = InkPowers.get(p);
-			float cost = amount * ShieldTuning.SOUL_PER_DAMAGE * SoulShieldItem.blockCost(p)
-					* (rank.atLeast(com.tarkrakov.tearsofink.vow.SoulRank.STEADFAST) ? ShieldTuning.STEADFAST_COST_MULT : 1f);
+			float cost = ShieldTuning.blockPrice(amount, SoulShieldItem.pairBlockCost(p), rank);
 			if (d.soul() < cost) {
 				breakShields(p);
 				passing = true;

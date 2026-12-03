@@ -11,6 +11,8 @@ import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
 import com.tarkrakov.tearsofink.vow.Vow;
 import com.tarkrakov.tearsofink.vow.Vows;
 import com.tarkrakov.tearsofink.weapon.ArsenalWeaponItem;
+import com.tarkrakov.tearsofink.weapon.SoulShieldItem;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldAscension;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
@@ -66,7 +68,7 @@ public final class AscensionFont {
 	public static final int ARMOR_RUBRICS_RESOURCE = 1;
 
 	public static boolean accepts(ItemStack stack) {
-		return !stack.isEmpty() && (stack.getItem() instanceof OrdinaryArmorItem || Gear.ours(stack));
+		return !stack.isEmpty() && (stack.getItem() instanceof OrdinaryArmorItem || stack.getItem() instanceof SoulShieldItem || Gear.ours(stack));
 	}
 
 	/** Символ Доблести — очки за контракты: средний 1, сложный 2; Символ за каждые 8 очков. */
@@ -253,6 +255,7 @@ public final class AscensionFont {
 	// ===== Возвышение =====
 	/** Ресурс линии: Кровь — Багряный Цветок, Чернила — Частичка Души, Шпиль — Символ Доблести. */
 	public static Item resource(ItemStack weapon) {
+		if (weapon.getItem() instanceof SoulShieldItem) return ModItems.VALOR_SIGIL;
 		if (weapon.getItem() instanceof OrdinaryArmorItem armor) return armor.line().ascensionResource();
 		HunterType line = HunterType.SPIRE;
 		if (weapon.getItem() instanceof ArsenalWeaponItem a) line = a.line();
@@ -269,13 +272,18 @@ public final class AscensionFont {
 	private record Price(Item material, int pigment, int count) {}
 
 	private static Price price(ItemStack gear, int tier) {
-		boolean armor = gear.getItem() instanceof OrdinaryArmorItem;
-		if (armor) return new Price(resource(gear), tier == 0 ? ARMOR_CONTRAST_PIGMENT : ARMOR_RUBRICS_PIGMENT,
+		if (gear.getItem() instanceof SoulShieldItem) {
+			var next = ShieldAscension.of(gear).next();
+			return next == null ? null : new Price(resource(gear), next.pigment, next.sigils);
+		}
+		if (tier >= Gear.TIERS - 1) return null;
+		if (gear.getItem() instanceof OrdinaryArmorItem) return new Price(resource(gear), tier == 0 ? ARMOR_CONTRAST_PIGMENT : ARMOR_RUBRICS_PIGMENT,
 				tier == 0 ? 0 : ARMOR_RUBRICS_RESOURCE);
 		return new Price(resource(gear), PIGMENT_COST[tier], RESOURCE_COST[tier]);
 	}
 
 	private static int tier(ItemStack gear) {
+		if (gear.getItem() instanceof SoulShieldItem) return ShieldAscension.of(gear).ordinal();
 		return gear.getItem() instanceof OrdinaryArmorItem armor ? armor.tier(gear).ordinal() : Gear.tier(gear);
 	}
 
@@ -283,8 +291,8 @@ public final class AscensionFont {
 	static boolean tryUpgrade(ServerPlayer player, ItemStack gear) {
 		if (gear != player.getMainHandItem() || !accepts(gear)) return false;
 		int current = tier(gear);
-		if (current >= Gear.TIERS - 1) return false;
 		Price cost = price(gear, current);
+		if (cost == null) return false;
 		if (!player.getAbilities().instabuild) {
 			if (count(player, ModItems.PIGMENT) < cost.pigment()
 					|| (cost.count() > 0 && count(player, cost.material()) < cost.count())) return false;
@@ -293,6 +301,8 @@ public final class AscensionFont {
 		}
 		if (gear.getItem() instanceof OrdinaryArmorItem armor) {
 			armor.setTier(gear, OrdinaryArmorItem.Tier.values()[current + 1]);
+		} else if (gear.getItem() instanceof SoulShieldItem) {
+			ShieldAscension.of(gear).next().apply(gear);
 		} else {
 			Gear.setTier(gear, current + 1);
 		}
@@ -302,12 +312,12 @@ public final class AscensionFont {
 
 	private static void ascend(ServerPlayer p, ItemStack weapon, BlockPos c) {
 		int tier = tier(weapon);
-		if (tier >= Gear.TIERS - 1) {
+		Price price = price(weapon, tier);
+		if (price == null) {
 			p.displayClientMessage(Component.translatable("font.tears-of-ink.max").withStyle(ChatFormatting.GRAY), true);
 			return;
 		}
 		if (!tryUpgrade(p, weapon)) {
-			Price price = price(weapon, tier);
 			var cost = price.count() == 0 ? Component.translatable("font.tears-of-ink.pigment_cost", price.pigment())
 					: Component.translatable("font.tears-of-ink.cost", price.pigment(), price.count(),
 							new ItemStack(price.material()).getHoverName());
@@ -315,7 +325,7 @@ public final class AscensionFont {
 			p.playNotifySound(SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.3f, 1.6f);
 			return;
 		}
-		if (Gear.ours(weapon)) {
+		if (FateProgress.qualifyingTier(weapon, Vows.vow(p)) > 0) {
 			FateProgress.mark(p, FateProgress.Goal.FONT, FateProgress.Goal.GEAR, FateProgress.Goal.CONTRAST);
 			if (tier + 1 >= 2) FateProgress.mark(p, FateProgress.Goal.RUBRICS);
 		} else {

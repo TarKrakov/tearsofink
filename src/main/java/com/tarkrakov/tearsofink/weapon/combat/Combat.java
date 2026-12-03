@@ -418,8 +418,9 @@ public final class Combat {
 		if (shieldAttack) {
 			var main = (com.tarkrakov.tearsofink.weapon.SoulShieldItem)p.getMainHandItem().getItem();
 			var off = (com.tarkrakov.tearsofink.weapon.SoulShieldItem)p.getOffhandItem().getItem();
-			float handDamage = shieldBoth ? (main.baseDamage() + off.baseDamage()) / 2f : shieldLeft ? off.baseDamage() : main.baseDamage();
-			base *= handDamage / main.baseDamage();
+			float mainDamage = main.bashDamage(p.getMainHandItem()), offDamage = off.bashDamage(p.getOffhandItem());
+			float handDamage = shieldBoth ? (mainDamage + offDamage) / 2f : shieldLeft ? offDamage : mainDamage;
+			base *= handDamage / mainDamage;
 		}
 		boolean hitAny = false;
 		boolean physicalContact = false;

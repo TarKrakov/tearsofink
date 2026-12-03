@@ -1,6 +1,7 @@
 package com.tarkrakov.tearsofink.weapon.forge;
 
 import com.tarkrakov.tearsofink.block.ModBlocks;
+import com.tarkrakov.tearsofink.item.OrdinaryArmorItem;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -30,6 +31,10 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 	private final ContainerLevelAccess access;
 	private ItemStack observedEquipment = ItemStack.EMPTY;
 
+	private static boolean accepts(ItemStack stack) {
+		return !stack.isEmpty() && (Gear.ours(stack) || stack.getItem() instanceof OrdinaryArmorItem);
+	}
+
 	public CursedAltarMenu(int id, Inventory inventory) {
 		this(id, inventory, ContainerLevelAccess.NULL);
 	}
@@ -44,7 +49,7 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 		addSlot(new Slot(items, WEAPON, 12, 20) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
-				return AscensionFont.accepts(stack);
+				return accepts(stack);
 			}
 
 			@Override
@@ -207,7 +212,7 @@ public class CursedAltarMenu extends AbstractContainerMenu {
 		ItemStack copy = stack.copy();
 		if (index < INV_START) {
 			if (!moveItemStackTo(stack, INV_START, INV_END, true)) return ItemStack.EMPTY;
-		} else if (AscensionFont.accepts(stack)) {
+		} else if (accepts(stack)) {
 			if (!moveItemStackTo(stack, WEAPON, WEAPON + 1, false)) return ItemStack.EMPTY;
 		} else if (Awakening.reagentIsBlood(stack) != null) {
 			if (!moveItemStackTo(stack, REAGENT, REAGENT + 1, false)) return ItemStack.EMPTY;

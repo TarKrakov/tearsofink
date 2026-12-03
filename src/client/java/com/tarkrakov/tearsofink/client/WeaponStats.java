@@ -12,6 +12,8 @@ import com.tarkrakov.tearsofink.weapon.blood.BloodAbilities;
 import com.tarkrakov.tearsofink.weapon.combat.*;
 import com.tarkrakov.tearsofink.weapon.forge.*;
 import com.tarkrakov.tearsofink.weapon.shield.ShieldTuning;
+import com.tarkrakov.tearsofink.weapon.shield.ShieldAscension;
+import com.tarkrakov.tearsofink.client.hud.InkHud;
 import com.tarkrakov.tearsofink.weapon.ranged.*;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import com.tarkrakov.tearsofink.ink.FoodBalance;
@@ -63,9 +65,12 @@ public final class WeaponStats {
         out.add(t(key, args).withStyle(color));
     }
     private static String fmt(double n) {
+        return fmt(n, 2);
+    }
+    private static String fmt(double n, int decimals) {
         if (Math.abs(n) < 0.00001) return "0";
         if (Math.abs(n - Math.rint(n)) < 0.00001) return Long.toString(Math.round(n));
-        return String.format(Locale.ROOT, "%.2f", n).replaceAll("0+$", "").replaceAll("\\.$", "");
+        return String.format(Locale.ROOT, "%." + decimals + "f", n).replaceAll("0+$", "").replaceAll("\\.$", "");
     }
     private static String signed(double n) {
         return (n > 0.00001 ? "+" : "") + fmt(n);
@@ -331,9 +336,18 @@ public final class WeaponStats {
         Archetype archetype = Archetype.of(stack);
         if (shield) {
             SoulShieldItem sh = (SoulShieldItem)item;
-            add(out, "shield.type", ChatFormatting.AQUA, fmt(sh.power() * 100));
+            var current = ShieldAscension.of(stack);
+            add(out, "shield.tier", ChatFormatting.AQUA, tier(current.ordinal()));
+            add(out, "shield.type", ChatFormatting.GRAY, fmt(sh.power() * 100));
+            add(out, "shield.block_price", ChatFormatting.AQUA,
+                    fmt(ShieldTuning.blockPrice(1f, sh.blockCost(stack), InkHud.soulRank()), 5));
+            var next = current.next();
+            if (next != null) {
+                if (next.sigils == 0) add(out, "shield.font_pigment", ChatFormatting.GRAY, next.pigment);
+                else add(out, "shield.font_sigil", ChatFormatting.GRAY, next.pigment, next.sigils);
+            }
             add(out, "shield.family." + switch(sh.profile()) { case RAM, REPEL -> "attack"; case LIGHT -> "defense"; case MERCY -> "support"; }, ChatFormatting.GOLD);
-            if (detail) add(out, "shield.profile", ChatFormatting.AQUA, fmt(sh.profile().blockCost * 100), fmt(sh.profile().cover * 2));
+            if (detail) add(out, "shield.profile", ChatFormatting.AQUA, fmt(sh.blockCost(stack) * 100), fmt(sh.profile().cover * 2));
         }
         else if (gear) {
             Component kind = t(ordinary ? "class.ordinary" : item instanceof HunterWeaponItem || item instanceof ArsenalWeaponItem
@@ -430,6 +444,7 @@ public final class WeaponStats {
                 }
             }
             if (shield) {
+                add(out, "shield.single", ChatFormatting.GRAY);
                 add(out, "shield.stance", ChatFormatting.AQUA, fmt(ShieldTuning.PERFECT_TICKS/20.0));
                 add(out, "shield.resonance", ChatFormatting.GRAY, SkillKeys.weaponKeyLabel(), ShieldTuning.CHARGE_MAX);
                 add(out, "shield.resonance_cost", ChatFormatting.AQUA,

@@ -2,6 +2,8 @@ package com.tarkrakov.tearsofink.client.hud;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.ink.InkData;
+import com.tarkrakov.tearsofink.vow.SoulRank;
+import com.tarkrakov.tearsofink.vow.Vow;
 import com.tarkrakov.tearsofink.ink.InkSyncPayload;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.DeltaTracker;
@@ -70,6 +72,10 @@ public final class InkHud {
 		soul = p.soul();
 		inkMax = Math.max(1, p.inkMax());
 		ink = p.ink();
+	}
+
+	public static SoulRank soulRank() {
+		return known && Vow.CLIENT == Vow.SOUL ? SoulRank.fromMaximum(soulMax) : SoulRank.NONE;
 	}
 
 	public static void reset() {
