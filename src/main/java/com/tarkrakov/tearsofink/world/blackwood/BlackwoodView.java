@@ -36,7 +36,8 @@ public record BlackwoodView(int centerX, int centerZ, int half) implements Custo
     public float openness(double x, double z) {
         if (half == 0) return 0;
         double d = Math.abs(Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) - (half - 11));
-        float t = (float) Mth.clamp((66 - d) / 53, 0, 1);
+        // A clear foreground overlaps the sparse part of the 23–60 block canopy transition.
+        float t = (float) Mth.clamp((64 - d) / 32, 0, 1);
         return t * t * (3 - 2 * t);
     }
 

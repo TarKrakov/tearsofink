@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.client;
 
+import com.tarkrakov.tearsofink.client.audio.BerengarMusicClient;
 import com.tarkrakov.tearsofink.block.ModBlocks;
 import com.tarkrakov.tearsofink.client.fog.LanternClarity;
 import com.tarkrakov.tearsofink.entity.patrol.PaleSoldier;
@@ -94,7 +95,8 @@ public final class PaleForestAmbience {
             if (!world.getEntitiesOfClass(PaleSoldier.class, c.player.getBoundingBox().inflate(12),
                     s -> s.isAlive() && s.isAggressiveSynced()).isEmpty()) combatHold = Math.max(combatHold, 60);
         }
-        boolean fighting = combatHold > 0;
+        boolean bossScore = BerengarMusicClient.ownsMusic(c);
+        boolean fighting = bossScore || combatHold > 0;
         boolean singing = StriderSongClient.audibleNear(c);
         if (clarity > 0.30f) { darkPassage = false; passageWait = Math.max(passageWait, 400); }
         else if (--passageWait <= 0) {
@@ -103,7 +105,7 @@ public final class PaleForestAmbience {
         }
         dark = approach(dark, darkPassage ? 1f - clarity : 0f, 0.004f);
 
-        boolean musicEnabled = c.options.getSoundSourceVolume(SoundSource.MUSIC) > 0f;
+        boolean musicEnabled = !bossScore && c.options.getSoundSourceVolume(SoundSource.MUSIC) > 0f;
         if (music != null) {
             musicAge++;
             music.target = !musicEnabled ? 0f : singing ? 0.008f : fighting ? 0.015f : MUSIC_VOLUME;

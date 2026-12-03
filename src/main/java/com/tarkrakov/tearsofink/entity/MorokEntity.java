@@ -1,4 +1,5 @@
 package com.tarkrakov.tearsofink.entity;
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodBattleBoundary;
 import com.tarkrakov.tearsofink.particle.ModParticles;
 import com.tarkrakov.tearsofink.sound.ModSounds;
 import com.tarkrakov.tearsofink.world.ModDimensions;
@@ -144,7 +145,7 @@ public final class MorokEntity extends PathfinderMob implements Enemy {
         return null;
     }
     private Vec3 center(){return position().add(0,.32,0);}
-    private boolean eligible(ServerPlayer p){return p.isAlive()&&!p.isSpectator()&&!p.isCreative()&&p.level()==level()&&(!ModDimensions.isLands(level())||!Sanctuary.contains(p));}
+    private boolean eligible(ServerPlayer p){return p.isAlive()&&!p.isSpectator()&&!p.isCreative()&&p.level()==level()&&!BlackwoodBattleBoundary.blocksAttack(p,this)&&(!ModDimensions.isLands(level())||!Sanctuary.contains(p));}
     private boolean visible(ServerLevel l,ServerPlayer p){
         Vec3 a=center(),b=p.position().add(0,p.getBbHeight()*.65,0);
         return LoadedFaunaTerrain.loaded(l,new AABB(a,b),1)&&l.clip(new ClipContext(a,b,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,this)).getType()==HitResult.Type.MISS;

@@ -4,11 +4,13 @@ import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.BerengarMusic;
 import com.tarkrakov.tearsofink.pantheon.BerengarMusic.Stage;
 import com.tarkrakov.tearsofink.pantheon.PantheonTemple;
+import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.sound.v1.FabricSoundInstance;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.AudioStream;
@@ -31,6 +33,7 @@ public final class BerengarMusicClient {
     private static final int FINALE_FADE = 22;
     private static final int HEARTBEAT_TIMEOUT = 100;
     private static UUID fight;
+    private static ClientLevel scoreLevel;
     private static Stage stage = Stage.OFF;
     private static int sincePacket, retry;
     private static Track track;
@@ -44,24 +47,25 @@ public final class BerengarMusicClient {
         ClientTickEvents.END_CLIENT_TICK.register(BerengarMusicClient::tick);
     }
 
-    private static boolean inArenaWorld(Minecraft client) {
+    private static boolean inEncounterWorld(Minecraft client) {
         return client.level != null && client.player != null && client.player.isAlive()
-                && PantheonTemple.DIMENSION.equals(client.level.dimension());
+                && (PantheonTemple.isTemple(client.level) || ModDimensions.isLands(client.level));
     }
 
     public static boolean ownsMusic(Minecraft client) {
-        return stage != Stage.OFF && inArenaWorld(client);
+        return stage != Stage.OFF && scoreLevel == client.level && inEncounterWorld(client);
     }
 
     private static void receive(Minecraft client, BerengarMusic.Sync packet) {
-        if (packet.stage() == Stage.OFF || !inArenaWorld(client)) {
+        if (packet.stage() == Stage.OFF || !inEncounterWorld(client)) {
             reset(client);
             return;
         }
         sincePacket = 0;
-        if (!packet.fight().equals(fight)) {
+        if (scoreLevel != client.level || !packet.fight().equals(fight)) {
             stopTrack(client);
             fight = packet.fight();
+            scoreLevel = client.level;
             stage = Stage.OFF;
         }
         if (packet.stage() == stage) return;
@@ -78,7 +82,7 @@ public final class BerengarMusicClient {
 
     private static void tick(Minecraft client) {
         if (stage == Stage.OFF) return;
-        if (!inArenaWorld(client)) {
+        if (!ownsMusic(client)) {
             reset(client);
             return;
         }
@@ -120,6 +124,7 @@ public final class BerengarMusicClient {
     private static void reset(Minecraft client) {
         stopTrack(client);
         fight = null;
+        scoreLevel = null;
         stage = Stage.OFF;
         sincePacket = retry = 0;
     }

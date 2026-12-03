@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.mixin;
 
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodBattleBoundary;
 import com.tarkrakov.tearsofink.world.InkLandsAccess;
 import com.tarkrakov.tearsofink.world.InkLandsLayout;
 import com.tarkrakov.tearsofink.world.herald.BloodHerald;
@@ -25,7 +26,8 @@ public abstract class NaturalSpawnerMixin {
 													CallbackInfoReturnable<Boolean> cir) {
         // The natural-spawn path includes vanilla creatures and caterpillars.
         // Explicit/quest entities are not created through this validation.
-        if (com.tarkrakov.tearsofink.world.battlefield.BattlefieldFaunaBoundary.inside(
+        if (BlackwoodBattleBoundary.rejectsSpawn(level, mob)
+                || com.tarkrakov.tearsofink.world.battlefield.BattlefieldFaunaBoundary.inside(
                 level, mob.getX(), mob.getZ())
                 && !(mob instanceof com.tarkrakov.tearsofink.entity.PaleStriderEntity)) {
             cir.setReturnValue(false);

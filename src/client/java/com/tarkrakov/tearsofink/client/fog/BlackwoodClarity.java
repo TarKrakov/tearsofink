@@ -19,5 +19,8 @@ public final class BlackwoodClarity {
         return view == null || !ModDimensions.isLands(level) ? 0f : view.openness(x, z);
     }
 
-    public static float particles(ClientLevel level, double x, double z) { return 1f - .62f * openness(level, x, z); }
+    public static float particles(ClientLevel level, double x, double z) {
+        float density = 1f - openness(level, x, z);
+        return density * density;
+    }
 }

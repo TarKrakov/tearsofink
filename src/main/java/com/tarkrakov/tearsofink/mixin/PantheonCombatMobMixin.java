@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.mixin;
 
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodBattleBoundary;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -12,6 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class PantheonCombatMobMixin {
     @Inject(method = "setTarget", at = @At("HEAD"), cancellable = true)
     private void tearsofink$guardTrialTarget(LivingEntity target, CallbackInfo ci) {
-        if (target != null && !PantheonCombat.permitsInteraction(target, (Mob) (Object) this)) ci.cancel();
+        Mob source = (Mob) (Object) this;
+        if (target != null && (!PantheonCombat.permitsInteraction(target, source)
+                || BlackwoodBattleBoundary.blocksAttack(target, source))) ci.cancel();
     }
 }
