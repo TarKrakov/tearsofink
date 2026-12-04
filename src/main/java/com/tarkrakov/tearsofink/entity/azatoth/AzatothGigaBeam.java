@@ -154,7 +154,7 @@ public final class AzatothGigaBeam {
             case END -> { clear(); return true; }
             default -> {}
         }
-        if (firing) combat.beamDamage(players, from, to, GIGA_RADIUS, 12);
+        if (firing) combat.beamDamage(players, from, to, GIGA_RADIUS, GIGA_DAMAGE);
         return false;
     }
 

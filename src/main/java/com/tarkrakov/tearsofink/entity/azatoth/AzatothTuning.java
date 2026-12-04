@@ -8,7 +8,9 @@ public final class AzatothTuning {
     public static final double LOW_HEIGHT = .34, HIGH_HEIGHT = 5.55, SPEED = .24, DASH_DISTANCE = 5.2;
     public static final double SECOND_SPEED = .32;
     public static final double FLOOR = 82;
-    public static final float ORB_DAMAGE = 6, ZONE_DAMAGE = 7, REPULSE_DAMAGE = 4, BEAM_DAMAGE = 8;
+    public static final float ORB_DAMAGE = 9, ZONE_DAMAGE = 7, REPULSE_DAMAGE = 12, BEAM_DAMAGE = 18;
+    public static final float COLUMN_DAMAGE = 12, GIGA_DAMAGE = 24;
+    public static final double REPULSE_PUSH_SCALE = 2.5;
     public static final double ORB_SPEED = .54, RANGE = 26, ZONE_RADIUS = 2.5, REPULSE_RADIUS = 9;
     public static final double REPULSE_DOT = Math.cos(Math.toRadians(50)), BEAM_RADIUS = .9;
     public static final double COLUMN_RADIUS = 1.15, COLUMN_SPEED = .14, SKY_HEIGHT = FLOOR + 11.21;

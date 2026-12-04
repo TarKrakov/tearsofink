@@ -571,7 +571,7 @@ final class AzatothCombat {
             columns.set(i, new Column(column.target, column.at, at, end));
             if (age == COLUMN_WARNING) boss.sound("beam_release", end);
             if (age >= COLUMN_WARNING && (age - COLUMN_WARNING) % BEAM_CONTACT_TICKS == 0) {
-                beamDamage(players, at, end, COLUMN_RADIUS, 6);
+                beamDamage(players, at, end, COLUMN_RADIUS, COLUMN_DAMAGE);
                 if (!boss.attacksAllowed()) return;
             }
         }
@@ -657,13 +657,14 @@ final class AzatothCombat {
             if (offset.length() > REPULSE_RADIUS || offset.normalize().dot(forward) < REPULSE_DOT
                     || Math.abs(player.getY() - boss.getY()) > 2.3 || !visible(hand, player.getEyePosition())) continue;
             Vec3 push = offset.normalize();
-            Vec3 landing = player.position().add(push.scale(3.6));
+            Vec3 landing = player.position().add(push.scale(3.6 * REPULSE_PUSH_SCALE));
             boolean safe = flatArea(landing, .55) && !inZone(landing, .8)
                     && walkable(player, player.position(), landing);
             boolean hit = damage(player, boss.position(), REPULSE_DAMAGE);
             if (!boss.attacksAllowed()) return;
             if (hit && safe && player.isAlive()) {
-                player.push(push.x * .82, .22, push.z * .82);
+                player.push(push.x * .82 * REPULSE_PUSH_SCALE, .22 * REPULSE_PUSH_SCALE,
+                        push.z * .82 * REPULSE_PUSH_SCALE);
                 player.hurtMarked = true;
             }
         }
