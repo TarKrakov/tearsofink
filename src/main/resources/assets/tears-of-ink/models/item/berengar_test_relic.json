@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "tears-of-ink:item/berengar_test_relic"
+    "layer0": "tears-of-ink:item/berengar_relic"
   }
 }
