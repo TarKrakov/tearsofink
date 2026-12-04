@@ -225,17 +225,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "tears-of-ink:skill_book_dash",
-          "weight": 3
-        },
-        {
-          "type": "minecraft:item",
           "name": "tears-of-ink:skill_book_ink_jump",
-          "weight": 3
-        },
-        {
-          "type": "minecraft:item",
-          "name": "tears-of-ink:skill_book_stride",
           "weight": 3
         },
         {
@@ -260,7 +250,7 @@
         },
         {
           "type": "minecraft:empty",
-          "weight": 80
+          "weight": 86
         }
       ]
     },

@@ -243,9 +243,7 @@ public final class ModCreativeTab {
 		output.accept(ModItems.SALVATION_PENDANT);
 		output.accept(ModItems.CRIMSON_GIFT);
 		output.accept(ModItems.FULFILLED_CONTRACT);
-		output.accept(ModItems.SKILL_BOOK_DASH);
 		output.accept(ModItems.SKILL_BOOK_INK_JUMP);
-		output.accept(ModItems.SKILL_BOOK_STRIDE);
 		output.accept(ModItems.SKILL_BOOK_ASCENSION);
 	});
 

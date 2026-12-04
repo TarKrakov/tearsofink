@@ -78,7 +78,7 @@ public class TearsOfInkJei implements IModPlugin {
 		// страницы «откуда это»: у любого предмета мода, для которого в языковом файле есть jei.tears-of-ink.info.<имя>
 		for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
 			var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
-			if (!TearsOfInk.MOD_ID.equals(key.getNamespace()) || RetiredEquipment.contains(item)) continue;
+			if (!TearsOfInk.MOD_ID.equals(key.getNamespace()) || RetiredEquipment.contains(item) || item == ModItems.SKILL_BOOK_DASH || item == ModItems.SKILL_BOOK_STRIDE) continue;
 			if (item instanceof OrdinaryArmorItem armor) {
 				registration.addIngredientInfo(new ItemStack(item), VanillaTypes.ITEM_STACK,
 						Component.translatable("jei.tears-of-ink.info.armor_progression",
@@ -146,7 +146,7 @@ public class TearsOfInkJei implements IModPlugin {
 				new ItemStack(ModItems.BLOOD_SWORD), new ItemStack(ModItems.BLOOD_GREATSWORD),
 				new ItemStack(ModItems.BLOOD_KATANA), new ItemStack(ModItems.BLOOD_OBSI_CLUB)));
 		for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
-			if (RetiredEquipment.contains(item)) hidden.add(new ItemStack(item));
+			if (RetiredEquipment.contains(item) || item == ModItems.SKILL_BOOK_DASH || item == ModItems.SKILL_BOOK_STRIDE) hidden.add(new ItemStack(item));
 		}
 		runtime.getIngredientManager().removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, hidden);
 	}

@@ -76,17 +76,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "tears-of-ink:skill_book_dash",
-          "weight": 10
-        },
-        {
-          "type": "minecraft:item",
           "name": "tears-of-ink:skill_book_ink_jump",
-          "weight": 10
-        },
-        {
-          "type": "minecraft:item",
-          "name": "tears-of-ink:skill_book_stride",
           "weight": 10
         },
         {
@@ -107,7 +97,7 @@
         {
           "type": "minecraft:item",
           "name": "tears-of-ink:raw_pale_metal",
-          "weight": 20,
+          "weight": 30,
           "functions": [
             {
               "function": "minecraft:set_count",
@@ -122,7 +112,7 @@
         {
           "type": "minecraft:item",
           "name": "tears-of-ink:asphoda",
-          "weight": 15,
+          "weight": 25,
           "functions": [
             {
               "function": "minecraft:set_count",

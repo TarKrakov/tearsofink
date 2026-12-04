@@ -13,8 +13,8 @@ names|={pre+t for pre in ("gate_","gate_cache_","camp_cache_","watchtower_cache_
 tables={p.stem:json.loads(p.read_text()) for p in root.glob("*.json")}
 assert set(tables)==names
 prefix="tears-of-ink:"
-rare={"skill_book_dash","skill_book_ink_jump","skill_book_stride","skill_book_ascension","hand_lantern","bright_hand_lantern","atonement"}
-blocked={"valor_sigil","crimson_flower","hope_mote","hope_essence","madness_shard","ink_echo","blood_crystal","crimson_gift","ink_anvil","cursed_altar"}
+rare={"skill_book_ink_jump","skill_book_ascension","hand_lantern","bright_hand_lantern","atonement"}
+blocked={"skill_book_dash","skill_book_stride","valor_sigil","crimson_flower","hope_mote","hope_essence","madness_shard","ink_echo","blood_crystal","crimson_gift","ink_anvil","cursed_altar"}
 valuable=rare|{"pigment","raw_pale_metal","raw_blood_metal","raw_ink_metal"}
 java=Path("src/main/java/com/tarkrakov/tearsofink")
 registered=set(re.findall(r'register\("([^"]+)"', (java/"item/ModItems.java").read_text()+(java/"block/ModBlocks.java").read_text()))
@@ -124,8 +124,8 @@ assert abs(expected("settlement_pantry","raw_blood_metal")-2.0)<1e-9
 assert abs(expected("temple_blood_supply","raw_blood_metal")-1.125)<1e-9
 for tier,ore in zip(tiers,(1.0,1.275,1.9)):
     assert abs(expected("temple_pale_supply_"+tier,"raw_pale_metal")-ore)<1e-9
-assert abs(any_item("temple_pale_reward",rare)-.65)<1e-9
-assert abs(any_item("temple_blood_reward",rare)-.60)<1e-9
+assert abs(any_item("temple_pale_reward",rare)-.45)<1e-9
+assert abs(any_item("temple_blood_reward",rare)-.40)<1e-9
 for tier, chance in zip(tiers,(.05,.08,.12)):
     name="ruins_"+tier
     assert abs(expected(name,"raw_blood_metal")-chance)<1e-9
@@ -157,7 +157,7 @@ for region,metal,bounds in (
             assert expected(name,item)==factor*(lo+hi)/2
         assert any_item(name,{"raw_pale_metal","raw_ink_metal","raw_blood_metal"})==factor*sum(bounds)/2
         assert expected(name,"asphoda")==0
-        assert abs(any_item(name,rare)-(.25 if family else .15))<1e-9
+        assert abs(any_item(name,rare)-(.25 if family else .15)*.72)<1e-9
 cave=(java/"entity/TrollCave.java").read_text()
 assert set(re.findall(r'loot\("([^"]+)"\)',cave))==troll_caves
 assert "beds.size() == 2" in cave and "chest.getLootTableSeed()" in cave

@@ -52,7 +52,7 @@ public final class Skills {
 	}
 	public static Skill mobility(ServerPlayer p) {
 		return com.tarkrakov.tearsofink.vow.Vows.vow(p) == com.tarkrakov.tearsofink.vow.Vow.SOUL
-				&& knows(p, ModSkills.STRIDE) ? ModSkills.STRIDE : ModSkills.DASH;
+				? ModSkills.STRIDE : ModSkills.DASH;
 	}
 	public static boolean resourceReady(ServerPlayer p, Skill skill) {
 		if (p.getAbilities().instabuild) return true;
@@ -108,6 +108,9 @@ public final class Skills {
 
 	// ----- Выученные навыки -----
 	public static boolean knows(ServerPlayer player, Skill skill) {
+		// Mobility is innate for its own path; learned books still gate other skills.
+		if (skill == ModSkills.DASH || skill == ModSkills.STRIDE)
+			return com.tarkrakov.tearsofink.vow.Vows.allows(player, skill);
 		return player.getAttachedOrCreate(LEARNED).contains(skill.id());
 	}
 
