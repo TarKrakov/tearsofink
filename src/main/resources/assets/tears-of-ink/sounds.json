@@ -884,5 +884,197 @@
     "sounds": [
       "tears-of-ink:berengar/dissolve_1"
     ]
+  },
+  "azatoth_cloth": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_cloth",
+    "sounds": [
+      "tears-of-ink:azatoth/cloth"
+    ]
+  },
+  "azatoth_dash": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_dash",
+    "sounds": [
+      "tears-of-ink:azatoth/dash"
+    ]
+  },
+  "azatoth_orb_form": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_orb_form",
+    "sounds": [
+      "tears-of-ink:azatoth/orb_form"
+    ]
+  },
+  "azatoth_orb_release": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_orb_release",
+    "sounds": [
+      "tears-of-ink:azatoth/orb_release"
+    ]
+  },
+  "azatoth_orb_flight": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_orb_flight",
+    "sounds": [
+      "tears-of-ink:azatoth/orb_flight"
+    ]
+  },
+  "azatoth_orb_impact": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_orb_impact",
+    "sounds": [
+      "tears-of-ink:azatoth/orb_impact"
+    ]
+  },
+  "azatoth_zone_form": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_zone_form",
+    "sounds": [
+      "tears-of-ink:azatoth/zone_form"
+    ]
+  },
+  "azatoth_zone_warn": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_zone_warn",
+    "sounds": [
+      "tears-of-ink:azatoth/zone_warn"
+    ]
+  },
+  "azatoth_zone_pulse": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_zone_pulse",
+    "sounds": [
+      "tears-of-ink:azatoth/zone_pulse"
+    ]
+  },
+  "azatoth_zone_fade": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_zone_fade",
+    "sounds": [
+      "tears-of-ink:azatoth/zone_fade"
+    ]
+  },
+  "azatoth_repulse_ready": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_repulse_ready",
+    "sounds": [
+      "tears-of-ink:azatoth/repulse_ready"
+    ]
+  },
+  "azatoth_repulse_flick": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_repulse_flick",
+    "sounds": [
+      "tears-of-ink:azatoth/repulse_flick"
+    ]
+  },
+  "azatoth_repulse_wave": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_repulse_wave",
+    "sounds": [
+      "tears-of-ink:azatoth/repulse_wave"
+    ]
+  },
+  "azatoth_teleport_open": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_teleport_open",
+    "sounds": [
+      "tears-of-ink:azatoth/teleport_open"
+    ]
+  },
+  "azatoth_teleport_snap": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_teleport_snap",
+    "sounds": [
+      "tears-of-ink:azatoth/teleport_snap"
+    ]
+  },
+  "azatoth_teleport_fold": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_teleport_fold",
+    "sounds": [
+      "tears-of-ink:azatoth/teleport_fold"
+    ]
+  },
+  "azatoth_beam_charge": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_beam_charge",
+    "sounds": [
+      "tears-of-ink:azatoth/beam_charge"
+    ]
+  },
+  "azatoth_beam_release": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_beam_release",
+    "sounds": [
+      "tears-of-ink:azatoth/beam_release"
+    ]
+  },
+  "azatoth_beam_loop": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_beam_loop",
+    "sounds": [
+      "tears-of-ink:azatoth/beam_loop"
+    ]
+  },
+  "azatoth_beam_end": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_beam_end",
+    "sounds": [
+      "tears-of-ink:azatoth/beam_end"
+    ]
+  },
+  "azatoth_ascend": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_ascend",
+    "sounds": [
+      "tears-of-ink:azatoth/ascend"
+    ]
+  },
+  "azatoth_crystal_form": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_crystal_form",
+    "sounds": [
+      "tears-of-ink:azatoth/crystal_form"
+    ]
+  },
+  "azatoth_circles": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_circles",
+    "sounds": [
+      "tears-of-ink:azatoth/circles"
+    ]
+  },
+  "azatoth_field_loop": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_field_loop",
+    "sounds": [
+      "tears-of-ink:azatoth/field_loop"
+    ]
+  },
+  "azatoth_crystal_hit": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_crystal_hit",
+    "sounds": [
+      "tears-of-ink:azatoth/crystal_hit"
+    ]
+  },
+  "azatoth_crystal_break": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_crystal_break",
+    "sounds": [
+      "tears-of-ink:azatoth/crystal_break"
+    ]
+  },
+  "azatoth_descend": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_descend",
+    "sounds": [
+      "tears-of-ink:azatoth/descend"
+    ]
+  },
+  "azatoth_hurt": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_hurt",
+    "sounds": [
+      "tears-of-ink:azatoth/hurt"
+    ]
+  },
+  "azatoth_clap": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_clap",
+    "sounds": [
+      "tears-of-ink:azatoth/clap"
+    ]
+  },
+  "azatoth_portal_open": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_portal_open",
+    "sounds": [
+      "tears-of-ink:azatoth/portal_open"
+    ]
+  },
+  "azatoth_portal_leave": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_portal_leave",
+    "sounds": [
+      "tears-of-ink:azatoth/portal_leave"
+    ]
+  },
+  "azatoth_portal_close": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_portal_close",
+    "sounds": [
+      "tears-of-ink:azatoth/portal_close"
+    ]
   }
 }

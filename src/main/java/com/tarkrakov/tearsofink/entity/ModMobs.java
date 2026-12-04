@@ -83,6 +83,15 @@ public final class ModMobs {
 			EntityType.Builder.<com.tarkrakov.tearsofink.entity.patrol.PaleBoltEntity>of(com.tarkrakov.tearsofink.entity.patrol.PaleBoltEntity::new, MobCategory.MISC)
 					.sized(0.5f, 0.5f).clientTrackingRange(4).updateInterval(20).build("pale_bolt"));
 
+    public static final EntityType<com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity> AZATOTH =
+            Registry.register(BuiltInRegistries.ENTITY_TYPE, TearsOfInk.id("azatoth"),
+                    EntityType.Builder.of(com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity::new, MobCategory.MISC)
+                            .sized(1.65f, 4.65f).clientTrackingRange(12).updateInterval(1).build("azatoth"));
+    public static final EntityType<com.tarkrakov.tearsofink.entity.azatoth.AzatothCrystal> AZATOTH_CRYSTAL =
+            Registry.register(BuiltInRegistries.ENTITY_TYPE, TearsOfInk.id("azatoth_crystal"),
+                    EntityType.Builder.of(com.tarkrakov.tearsofink.entity.azatoth.AzatothCrystal::new, MobCategory.MISC)
+                            .sized(1.1f, 1.8f).clientTrackingRange(10).noSave().build("azatoth_crystal"));
+
     public static final EntityType<BerengarEntity> BERENGAR = Registry.register(BuiltInRegistries.ENTITY_TYPE,
             TearsOfInk.id("berengar"), EntityType.Builder.of(BerengarEntity::new, MobCategory.MISC)
                     .sized(2.15f, 4.5f).clientTrackingRange(12).updateInterval(1).build("berengar"));
@@ -109,6 +118,8 @@ public final class ModMobs {
         TrollEncounters.init();
         FabricDefaultAttributeRegistry.register(THIRSTY, ThirstyEntity.createAttributes());
         ThirstyEncounters.init();
+        FabricDefaultAttributeRegistry.register(AZATOTH, com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity.attributes());
+        FabricDefaultAttributeRegistry.register(AZATOTH_CRYSTAL, com.tarkrakov.tearsofink.entity.azatoth.AzatothCrystal.attributes());
         FabricDefaultAttributeRegistry.register(BERENGAR, BerengarEntity.createAttributes());
 		FabricDefaultAttributeRegistry.register(ORION, OrionEntity.createAttributes());
 		FabricDefaultAttributeRegistry.register(CATERPILLAR, CaterpillarEntity.createAttributes());

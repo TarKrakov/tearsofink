@@ -9,6 +9,9 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity;
+import com.tarkrakov.tearsofink.entity.azatoth.AzatothCrystal;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.tarkrakov.tearsofink.item.VictoryPrizeItem;
 import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
@@ -119,6 +122,10 @@ public final class PantheonCombat {
                 dispatcher.register(Commands.literal("tearsofink").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("pantheon").then(Commands.literal("combat")
                                 .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
+                                .then(Commands.literal("azatoth").then(Commands.argument("attack", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                                AzatothEntity.diagnostics(), builder))
+                                        .executes(ctx -> azatothDiagnostic(ctx.getSource(), StringArgumentType.getString(ctx, "attack")))))
                                 .then(Commands.literal("abort").executes(ctx -> abort(ctx.getSource())))))));
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) ->
                 dispatcher.register(Commands.literal("pantheon").then(Commands.literal("leave_balcony")
@@ -680,6 +687,33 @@ public final class PantheonCombat {
                 && at.y >= 80 && at.y < 96);
     }
 
+    public static boolean canMoveAzatoth(AzatothEntity boss, Vec3 point) {
+        return session != null && isTrialTarget(boss) && session.target.equals(boss.getUUID())
+                && session.scene == AZATOTH_ARENA_V1 && Math.abs(point.x - 1.5) <= 28
+                && Math.abs(point.z - 86.5) <= 28 && point.y >= 82 && point.y <= 88;
+    }
+
+    public static boolean ownCrystal(AzatothEntity boss, AzatothCrystal crystal) {
+        return combatant(boss) && crystal.addTag(ownershipTag());
+    }
+
+    private static boolean activeCrystal(AzatothCrystal crystal) {
+        return session != null && session.phase == Phase.FIGHT && session.scene == AZATOTH_ARENA_V1
+                && crystal.getTags().contains(ownershipTag()) && session.target.equals(crystal.bossId())
+                && inside(crystal) && crystal.isAlive();
+    }
+
+    private static int azatothDiagnostic(CommandSourceStack source, String move) {
+        ServerLevel level = source.getLevel();
+        if (session != null && session.phase == Phase.FIGHT && PantheonTemple.isTemple(level)
+                && target(level) instanceof AzatothEntity boss && boss.diagnose(move)) {
+            source.sendSuccess(() -> Component.literal(boss.combatStatus()), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal("Azatoth requires an active trial and a legal, available attack."));
+        return 0;
+    }
+
     private static boolean elevatedEntrance(Entity target, Vec3 at) {
         return session != null && session.scene == BERENGAR_GATE_V1 && session.target.equals(target.getUUID())
                 && target instanceof BerengarEntity berengar && berengar.introducing() && BerengarGate.entrance(at);
@@ -752,6 +786,11 @@ public final class PantheonCombat {
         }
         if (isTrialTarget(entity)) return session != null
                 && (session.phase == Phase.OPEN || session.phase == Phase.FIGHT || session.phase == Phase.FINALE);
+        if (entity instanceof AzatothCrystal crystal) {
+            if (activeCrystal(crystal)) return true;
+            crystal.discard();
+            return false;
+        }
         if (!(entity instanceof TraceableEntity) && !(entity instanceof OwnableEntity)) return true;
         Entity owner = owner(entity);
         if (observing(owner)) {
@@ -794,6 +833,11 @@ public final class PantheonCombat {
         if (!PantheonTemple.isTemple(recipient.level())) return true;
         Entity owner = owner(source);
         if (observing(recipient) || observing(source) || observing(owner)) return false;
+        if (recipient instanceof AzatothCrystal crystal) {
+            Entity actor = owner == null ? source : owner;
+            return activeCrystal(crystal) && actor instanceof ServerPlayer player && fighter(player);
+        }
+        if (source instanceof AzatothCrystal) return false;
         if ((isTrialTarget(recipient) || source != null && isTrialTarget(source))
                 && (session == null || session.phase != Phase.FIGHT)) return false;
         if (session == null || session.phase != Phase.FIGHT) return true;
@@ -964,7 +1008,8 @@ public final class PantheonCombat {
             reconciling = session != null || PantheonAltar.hasTransfer();
             if (!reconciling && (PantheonArena.selected() == ORION_BATTLEFIELD_V1
                     || PantheonArena.selected() == ORION_BLOOM_V1
-                    || PantheonArena.selected() == BERENGAR_BATTLEFIELD || PantheonArena.selected() == BERENGAR_GATE_V1))
+                    || PantheonArena.selected() == BERENGAR_BATTLEFIELD || PantheonArena.selected() == BERENGAR_GATE_V1
+                    || PantheonArena.selected() == AZATOTH_ARENA_V1))
                 throw new IOException("Trial arena has no session journal");
         } catch (Exception ex) {
             recoveryError = ex.toString();

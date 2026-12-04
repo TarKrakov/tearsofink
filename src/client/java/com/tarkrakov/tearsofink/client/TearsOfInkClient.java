@@ -193,6 +193,7 @@ public class TearsOfInkClient implements ClientModInitializer {
 		EntityRendererRegistry.register(ModMobs.ORION, OrionRenderer::new);
         EntityModelLayerRegistry.registerModelLayer(BerengarRenderer.LAYER, BerengarRenderer::layer);
         EntityRendererRegistry.register(ModMobs.BERENGAR, BerengarRenderer::new);
+        com.tarkrakov.tearsofink.client.entity.azatoth.AzatothRenderer.register();
 		EntityRendererRegistry.register(ModMobs.PALE_STRIDER, com.tarkrakov.tearsofink.client.entity.PaleStriderRenderer::new);
 		EntityModelLayerRegistry.registerModelLayer(com.tarkrakov.tearsofink.client.entity.PaleSpearmanModel.LAYER,
 				com.tarkrakov.tearsofink.client.entity.PaleSpearmanModel::createBodyLayer);

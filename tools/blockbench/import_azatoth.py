@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Verify the authored rig and emit lossless animation data and Minecraft geometry."""
+import argparse
+import base64
+import collections
+import json
+import io
+from PIL import Image
+from pathlib import Path
+import re
+import struct
+
+ROOT = Path(__file__).resolve().parents[2]
+ART = ROOT / 'blockbench'
+ASSETS = ROOT / 'src/main/resources/assets/tears-of-ink'
+CLIENT = ROOT / 'src/client/java/com/tarkrakov/tearsofink/client/entity/azatoth'
+STEM = 'sunctuary_boss_azatoth'
+CLIPS = dict(idle=3, walk=2, dash=1, teleport=1.25, cast_projectile=4, cast_void=2.5,
+             cast_repulse=2.5, beam_start=2.35, beam_loop=1, beam_end=2.35,
+             ascension=4, hover=1, landing=4, applause=7.5)
+LOOPS = {'idle', 'walk', 'hover', 'beam_loop'}
+CASTS = {'teleport', 'cast_projectile', 'cast_void', 'cast_repulse'}
+EFFECTS = {
+    16: 'ink_mote',
+    64: 'ink_orb ink_orb_glow ink_impact beam_cap repulse_wave teleport_burst',
+    128: 'magic_glyph void_zone void_fill portal',
+    256: 'magic_ring_outer magic_ring_geometry',
+}
+
+
+def png_size(data):
+    assert data[:8] == b'\x89PNG\r\n\x1a\n' and data[25] == 6
+    return struct.unpack('>II', data[16:24])
+
+
+def outputs():
+    project = json.loads((ART / (STEM + '.bbmodel')).read_text())
+    export = (ART / (STEM + '.java')).read_text()
+    atlas = (ART / 'azatoth_texture.png').read_bytes()
+    assert png_size(atlas) == (512, 512)
+    assert project['resolution'] == {'width': 256, 'height': 256}
+    embedded = base64.b64decode(project['textures'][0]['source'].split(',', 1)[1])
+    assert png_size(embedded) == (512, 512)
+    assert Image.open(io.BytesIO(atlas)).tobytes() == Image.open(io.BytesIO(embedded)).tobytes()
+    for size, names in EFFECTS.items():
+        for name in names.split():
+            assert png_size((ASSETS / f'textures/effect/azatoth/{name}.png').read_bytes()) == (size, size)
+    geometry = re.search(r'(?s)public static LayerDefinition createBodyLayer\(\) \{.*?\n\t\}', export)[0]
+    assert geometry.count('.addBox(') == len(project['elements']) == 79
+    assert 'LayerDefinition.create(meshdefinition, 256, 256)' in geometry
+    bones = {}
+    for parent, name, pose in re.findall(
+            r'(?s)PartDefinition \w+ = (\w+)\.addOrReplaceChild\("([^"]+)",.*?PartPose\.\w+\(([^)]+)\)\);', geometry):
+        values = [float(x.strip().removesuffix('F')) for x in pose.split(',')]
+        assert name not in bones and parent in bones.keys() | {'partdefinition'}
+        bones[name] = [parent if parent != 'partdefinition' else '', values + [0] * (6 - len(values))]
+
+    groups = {g['uuid']: g['name'] for g in project['groups']}
+    cubes = []
+
+    def walk(children, parent):
+        for node in children:
+            if isinstance(node, str):
+                cubes.append(node)
+            else:
+                name = groups[node['uuid']]
+                assert bones[name][0] == parent
+                walk(node['children'], name)
+
+    walk(project['outliner'], '')
+    assert set(cubes) == {element['uuid'] for element in project['elements']} and len(cubes) == 79
+    assert bones['staff'][0] == 'hand_l_3' and bones['hand_l_finger_'][0] == 'hand_r_3'
+
+    clips = {}
+    count = 0
+    for animation in project['animations']:
+        name = animation['name']
+        assert CLIPS[name] == animation['length'] and (animation['loop'] == 'loop') == (name in LOOPS)
+        tracks = []
+        for uuid, animator in animation['animators'].items():
+            if not animator.get('keyframes'):
+                continue
+            bone = groups[uuid]
+            assert bone == animator['name'] and bone in bones
+            if name in CASTS:
+                ancestor = bone
+                while ancestor and ancestor != 'hand_r':
+                    ancestor = bones[ancestor][0]
+                assert ancestor == 'hand_r'
+            channels = collections.defaultdict(list)
+            for key in animator['keyframes']:
+                channel = ['position', 'rotation', 'scale'].index(key['channel'])
+                mode = ['linear', 'catmullrom', 'bezier', 'step'].index(key['interpolation'])
+                points = [[float(v[axis]) for axis in 'xyz'] for v in key['data_points']]
+                assert 1 <= len(points) <= 2
+                handles = [key[f'bezier_{side}_{kind}'] for side in ('left', 'right')
+                           for kind in ('time', 'value')] if mode == 2 else []
+                channels[channel].append([key['time'], mode, points, *handles])
+                count += 1
+            for channel, keys in channels.items():
+                keys.sort()
+                times = [k[0] for k in keys]
+                assert len(set(times)) == len(times) and 0 <= times[0] <= times[-1] <= CLIPS[name]
+                tracks.append([bone, channel, keys])
+        clips[name] = [CLIPS[name], name in LOOPS, tracks]
+    assert clips.keys() == CLIPS.keys() and count == 1722, count
+    java = ('// Generated by tools/blockbench/import_azatoth.py.\n'
+            'package com.tarkrakov.tearsofink.client.entity.azatoth;\n\n'
+            'import net.minecraft.client.model.geom.PartPose;\n'
+            'import net.minecraft.client.model.geom.builders.*;\n\n'
+            'final class AzatothGeometry {\n' + geometry + '\n}\n')
+    data = json.dumps({'bones': bones, 'clips': clips}, separators=(',', ':'), sort_keys=True) + '\n'
+    return {CLIENT / 'AzatothGeometry.java': java.encode(),
+            ASSETS / 'azatoth/rig.json': data.encode(),
+            ASSETS / 'textures/entity/azatoth.png': atlas}
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    for path, data in outputs().items():
+        if parser.parse_args().check:
+            assert path.read_bytes() == data, f'Outdated derivative: {path}'
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    print('Azatoth: 79 authored cubes, 14 clips, 1722 keys and 13 original effects verified')

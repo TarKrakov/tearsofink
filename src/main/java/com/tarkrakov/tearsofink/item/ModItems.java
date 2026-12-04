@@ -304,6 +304,8 @@ public final class ModItems {
 			new com.tarkrakov.tearsofink.prologue.StoryKeyItem(com.tarkrakov.tearsofink.vow.Vow.INK, new Item.Properties().stacksTo(1).fireResistant()));
 	public static final Item SHARD_OF_HOPE = register("shard_of_hope",
 			new com.tarkrakov.tearsofink.prologue.StoryKeyItem(com.tarkrakov.tearsofink.vow.Vow.SOUL, new Item.Properties().stacksTo(1).fireResistant()));
+    public static final Item AZATOTH_TEST_RELIC = register("azatoth_test_relic",
+            new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
     public static final Item BERENGAR_TEST_RELIC = register("berengar_test_relic",
             new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
 	public static final Item PANTHEON_TEST_RELIC = register("pantheon_test_relic",

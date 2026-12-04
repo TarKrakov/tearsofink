@@ -27,7 +27,8 @@ public final class PantheonArenaScenes {
         ORION_BATTLEFIELD_V1(Lighting.TWILIGHT),
         ORION_BLOOM_V1(Lighting.TWILIGHT),
         BERENGAR_BATTLEFIELD(Lighting.TWILIGHT),
-        BERENGAR_GATE_V1(Lighting.TWILIGHT);
+        BERENGAR_GATE_V1(Lighting.TWILIGHT),
+        AZATOTH_ARENA_V1(Lighting.TWILIGHT);
 
         final Lighting lighting;
 
@@ -42,6 +43,7 @@ public final class PantheonArenaScenes {
         BlockState block(BlockPos local, BlockState neutral, boolean[][] free) {
             return switch (this) {
                 case NEUTRAL -> neutral;
+                case AZATOTH_ARENA_V1 -> azatoth(local, neutral);
                 case FOREST -> forest(local, neutral);
                 case ISLAND -> island(local, neutral, free);
                 case ORION_BATTLEFIELD_V1 -> OrionBattlefield.block(local, neutral, free, false);
@@ -69,6 +71,16 @@ public final class PantheonArenaScenes {
     static boolean contains(BlockPos p) {
         return p.getX() >= MIN_X && p.getX() <= MAX_X && p.getZ() >= MIN_Z && p.getZ() <= MAX_Z
                 && p.getY() >= FLOOR && p.getY() <= CEILING;
+    }
+
+    private static BlockState azatoth(BlockPos p, BlockState neutral) {
+        if (p.getY() != FLOOR) return neutral;
+        int dx = p.getX() - CENTER_X, dz = p.getZ() - CENTER_Z;
+        int radius = dx * dx + dz * dz;
+        if (radius > 32 * 32) return neutral;
+        if (radius >= 30 * 30 || Math.abs(dx) == Math.abs(dz) && radius < 10 * 10)
+            return Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+        return Blocks.SMOOTH_STONE.defaultBlockState();
     }
 
     private static BlockState forest(BlockPos p, BlockState neutral) {

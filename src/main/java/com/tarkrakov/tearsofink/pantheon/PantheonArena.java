@@ -133,7 +133,7 @@ final class PantheonArena {
                     .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
                     .then(Commands.literal("reset").executes(ctx -> request(ctx.getSource(), NEUTRAL)));
             for (Scene scene : Scene.values()) {
-                if (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD || scene == BERENGAR_GATE_V1) continue;
+                if (scene == ORION_BATTLEFIELD_V1 || scene == ORION_BLOOM_V1 || scene == BERENGAR_BATTLEFIELD || scene == BERENGAR_GATE_V1 || scene == AZATOTH_ARENA_V1) continue;
                 arena.then(Commands.literal(scene.id()).executes(ctx -> request(ctx.getSource(), scene)));
             }
             dispatcher.register(Commands.literal("tearsofink").requires(source -> source.hasPermission(2))

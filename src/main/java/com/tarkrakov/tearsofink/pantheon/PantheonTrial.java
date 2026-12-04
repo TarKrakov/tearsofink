@@ -56,7 +56,11 @@ record PantheonTrial(ResourceLocation id, Supplier<Item> relic, PantheonArenaSce
                 });
                 return boss;
             }, target -> target.setNoAi(false), id -> {}, Mob::discard);
-    private static final List<PantheonTrial> REGISTERED = List.of(ORION, BERENGAR);
+    private static final PantheonTrial AZATOTH = new PantheonTrial(TearsOfInk.id("azatoth_trial"),
+            () -> ModItems.AZATOTH_TEST_RELIC, PantheonArenaScenes.Scene.AZATOTH_ARENA_V1,
+            PantheonTemple.world(new BlockPos(58, 2, 86)), level -> ModMobs.AZATOTH.create(level),
+            target -> target.setNoAi(true), id -> {}, Mob::discard);
+    private static final List<PantheonTrial> REGISTERED = List.of(ORION, BERENGAR, AZATOTH);
 
     static PantheonTrial forRelic(ItemStack stack) {
         for (PantheonTrial trial : REGISTERED) {

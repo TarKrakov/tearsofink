@@ -155,6 +155,7 @@ public final class ModSounds {
 
 	public static void init() {
         com.tarkrakov.tearsofink.entity.berengar.BerengarSounds.register();
+        com.tarkrakov.tearsofink.entity.azatoth.AzatothSounds.register();
         StriderSong.init();
     }
 }

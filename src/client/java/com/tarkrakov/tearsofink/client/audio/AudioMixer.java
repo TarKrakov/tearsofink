@@ -34,7 +34,7 @@ public final class AudioMixer {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("tearsofink-audio.json");
 
     public enum Group {
-        FOREST, MUSIC, OWLS, CATERPILLARS, DIARY, DEER, BOSS_MUSIC, MOROKS, TROLLS, THIRSTY, BERENGAR;
+        FOREST, MUSIC, OWLS, CATERPILLARS, DIARY, DEER, BOSS_MUSIC, MOROKS, TROLLS, THIRSTY, BERENGAR, AZATOTH;
         public String key() { return name().toLowerCase(Locale.ROOT); }
         public Component label() { return Component.translatable("mixer.tears-of-ink.group." + key()); }
     }
@@ -97,7 +97,10 @@ public final class AudioMixer {
         new Entry(TearsOfInk.id("diary_quill_write"), Group.DIARY, SoundSource.PLAYERS, 0.5000f, "subtitles.tears-of-ink.diary_quill_write")
     );
     private static final List<Entry> ENTRIES = java.util.stream.Stream.concat(
-            BUILTIN_ENTRIES.stream(),
+            java.util.stream.Stream.concat(BUILTIN_ENTRIES.stream(),
+                    com.tarkrakov.tearsofink.entity.azatoth.AzatothSounds.CUES.stream()
+                            .map(cue -> new Entry(TearsOfInk.id(cue.id()), Group.AZATOTH, SoundSource.HOSTILE,
+                                    cue.volume(), "subtitles.tears-of-ink." + cue.id()))),
             com.tarkrakov.tearsofink.entity.berengar.BerengarSounds.CUES.stream().map(cue -> {
                 String name = "berengar_" + cue.name();
                 return new Entry(TearsOfInk.id(name), Group.BERENGAR, SoundSource.HOSTILE, cue.volume(),

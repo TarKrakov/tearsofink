@@ -1,0 +1,10 @@
+def azatothChecks = sourceSets.create('azatothChecks') {
+    java.srcDir('tools/tests/azatoth')
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+}
+def verifyAzatothPose = tasks.register('verifyAzatothPose', JavaExec) {
+    classpath = azatothChecks.runtimeClasspath
+    mainClass = 'com.tarkrakov.tearsofink.entity.azatoth.AzatothPoseTest'
+}
+tasks.named('check') { dependsOn verifyAzatothPose }
