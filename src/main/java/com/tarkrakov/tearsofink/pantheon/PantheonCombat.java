@@ -938,7 +938,7 @@ public final class PantheonCombat {
             if (session == null && pendingHub.isEmpty() && pendingPrizes.isEmpty()) PantheonCombatJournal.clear(level.getServer());
             else {
                 CompoundTag data = new CompoundTag();
-                data.putInt("Version", 3);
+                data.putInt("Version", 4);
                 data.put("ReturnToHub", writeIds(pendingHub));
                 ListTag prizes = new ListTag();
                 for (Prize prize : pendingPrizes) {
@@ -1015,6 +1015,16 @@ public final class PantheonCombat {
                         case "FAILED", "ERROR" -> Phase.RETAINED_FAILED;
                         default -> Phase.valueOf(previous);
                     } : Phase.valueOf(previous);
+                    // Before journal v4, Azatoth was not eligible for a prize. Recover the
+                    // still-retained completed victory once, with the original session receipt.
+                    if (saved.getInt("Version") == 3 && session.completed
+                            && session.phase == Phase.RETAINED_WON && "won".equals(session.reason)
+                            && "azatoth_trial".equals(trial.id().getPath())) {
+                        for (UUID member : session.members) {
+                            Prize prize = new Prize(session.id, member, "azatoth_trial");
+                            if (!pendingPrizes.contains(prize)) pendingPrizes.add(prize);
+                        }
+                    }
                     session.restored = true;
                     if (session.phase == Phase.OPEN || saved.getInt("Version") < 3 && !session.phase.retained())
                         pendingHub.addAll(session.members);

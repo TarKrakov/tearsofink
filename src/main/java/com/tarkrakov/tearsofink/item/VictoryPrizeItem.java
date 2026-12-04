@@ -33,7 +33,7 @@ public final class VictoryPrizeItem extends Item {
     public VictoryPrizeItem(Properties properties) { super(properties); }
 
     public static boolean supports(String trial) {
-        return "orion_trial".equals(trial) || "berengar_trial".equals(trial);
+        return "orion_trial".equals(trial) || "berengar_trial".equals(trial) || "azatoth_trial".equals(trial);
     }
 
     public static ItemStack create(String trial) {
