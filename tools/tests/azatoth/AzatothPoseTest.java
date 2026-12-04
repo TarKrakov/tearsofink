@@ -156,6 +156,15 @@ public final class AzatothPoseTest {
         check(AzatothTuning.columnStep(column, new Vec3(.03, 82, 0)).equals(column.add(.03, 0, 0)),
                 "Column does not overshoot a nearby target");
 
+        float openingTurn = AzatothGigaBeam.steerYaw(0, 90, 61);
+        float midwayTurn = AzatothGigaBeam.steerYaw(0, 90, 72);
+        float finalTurn = AzatothGigaBeam.steerYaw(0, 90, 82);
+        close(openingTurn, 3, "Giga beam initially tracks at full speed");
+        check(openingTurn > midwayTurn && midwayTurn > finalTurn && finalTurn > 0,
+                "Giga beam progressively slows before aim lock");
+        for (int tick = 83; tick < 135; tick++)
+            close(AzatothGigaBeam.steerYaw(25, 115, tick), 25, "Giga beam stays locked before and during the shot");
+
         Vec3 corner = new Vec3(-19.5, 82.34, 107.5);
         var planted = AzatothGigaBeam.plantedStaff(corner);
         check(planted.rotation().transform(new Vector3f(-1, 0, 0)).distance(new Vector3f(0, 1, 0)) < EPSILON,

@@ -14,6 +14,7 @@ public final class AzatothGigaBeam {
     private static final Vec3 CENTER = new Vec3(1.5, FLOOR, 86.5);
     public static final int PLANT = 31, PLANTED = 42, REACH = 193, GRIP = 205;
     private static final int FIRE = 103, EXTINGUISH = 135, RETURN = 144, END = 212;
+    private static final int CHARGE = PLANTED + 19, AIM_LOCK = FIRE - 20;
     private static final double LINE_REACH = 38;
 
     private final AzatothEntity boss;
@@ -53,6 +54,13 @@ public final class AzatothGigaBeam {
         return (float) Math.atan2(-x, z) * Mth.RAD_TO_DEG;
     }
 
+    static float steerYaw(float yaw, float targetYaw, int age) {
+        float tracking = AzatothPose.smooth((float) (AIM_LOCK - age) / (AIM_LOCK - CHARGE));
+        float limit = 3f * tracking;
+        float turn = Mth.wrapDegrees(targetYaw - yaw) * .22f * tracking;
+        return yaw + Mth.clamp(turn, -limit, limit);
+    }
+
     private void updateLine() {
         Vec3 direction = Vec3.directionFromRotation(0, yaw);
         to = combat.beamEnd(from, from.add(direction), LINE_REACH);
@@ -72,15 +80,12 @@ public final class AzatothGigaBeam {
 
     boolean tick(List<ServerPlayer> players) {
         int age = boss.tickCount - started;
-        if (age < EXTINGUISH) {
+        if (age < AIM_LOCK) {
             if (target == null || !players.contains(target)) {
                 target = players.isEmpty() ? null : players.get(boss.getRandom().nextInt(players.size()));
             }
             if (from != null) {
-                boolean live = age >= FIRE;
-                float difference = Mth.wrapDegrees(targetYaw(yaw) - yaw);
-                float limit = live ? 1.6f : 3f;
-                yaw += Mth.clamp(difference * (live ? .10f : .22f), -limit, limit);
+                yaw = steerYaw(yaw, targetYaw(yaw), age);
                 updateLine();
             }
         }
@@ -102,7 +107,7 @@ public final class AzatothGigaBeam {
                 mark = corner;
                 combat.openTeleport(mark);
             }
-            case PLANTED + 19 -> {
+            case CHARGE -> {
                 if (!combat.safeArrival(mark, players)) {
                     started = boss.tickCount - RETURN + 1;
                     mark = null;
@@ -118,7 +123,7 @@ public final class AzatothGigaBeam {
                 boss.sound("beam_charge", CENTER.add(0, 3, 0));
             }
             case FIRE -> {
-                firing = target != null && from != null && combat.escapes(players, null, from, to, GIGA_RADIUS);
+                firing = from != null && !players.isEmpty() && combat.escapes(players, null, from, to, GIGA_RADIUS);
                 if (firing) {
                     boss.play("beam_loop");
                     combat.resetBeamContacts();
