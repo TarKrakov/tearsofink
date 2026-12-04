@@ -8,6 +8,7 @@ import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -32,11 +33,18 @@ import java.util.UUID;
 public final class PantheonGatekeeper {
     private static final AttachmentType<Boolean> MET = AttachmentRegistry.<Boolean>builder()
             .persistent(Codec.BOOL).copyOnDeath().buildAndRegister(TearsOfInk.id("pantheon_key_earned"));
+    private static final AttachmentType<Boolean> VISITED = AttachmentRegistry.<Boolean>builder()
+            .persistent(Codec.BOOL).copyOnDeath().buildAndRegister(TearsOfInk.id("pantheon_visited"));
     private static final int KEY_COOLDOWN = 20;
 
     private PantheonGatekeeper() {}
 
     static void init() {
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            if (PantheonTemple.isTemple(origin) || PantheonTemple.isTemple(destination)) {
+                player.setAttached(VISITED, true);
+            }
+        });
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> {
             var key = Commands.literal("key").requires(source -> source.hasPermission(2))
                     .executes(ctx -> grantDebugKey(ctx.getSource(), ctx.getSource().getPlayerOrException()))
@@ -73,8 +81,7 @@ public final class PantheonGatekeeper {
             if (hand != InteractionHand.MAIN_HAND || server.isSpectator()
                     || server.distanceToSqr(entity) > 25) return InteractionResult.FAIL;
             boolean first = !earned(server);
-            if (first) server.setAttached(MET, true);
-            restoreKey(server);
+            grantKey(server);
             server.sendSystemMessage(Component.translatable(first
                     ? "message.tears-of-ink.pantheon.greeting" : "message.tears-of-ink.pantheon.reminder"));
             if (first) PantheonTemple.ensureInstallation(server.server);
@@ -86,8 +93,7 @@ public final class PantheonGatekeeper {
     }
 
     private static int grantDebugKey(CommandSourceStack source, ServerPlayer player) {
-        player.setAttached(MET, true);
-        restoreKey(player);
+        grantKey(player);
         PantheonTemple.ensureInstallation(player.server);
         source.sendSuccess(() -> Component.literal("Ключ Святилища выдан: " + player.getScoreboardName()), true);
         return 1;
@@ -106,6 +112,20 @@ public final class PantheonGatekeeper {
 
     private static boolean earned(ServerPlayer player) {
         return Boolean.TRUE.equals(player.getAttached(MET));
+    }
+
+    public static boolean hasVisitedSanctuary(ServerPlayer player) {
+        Boolean visited = player.getAttached(VISITED);
+        // Older characters only recorded the earned key, which remained after leaving the Sanctuary.
+        return visited != null ? visited : earned(player);
+    }
+
+    private static void grantKey(ServerPlayer player) {
+        if (!earned(player)) {
+            if (player.getAttached(VISITED) == null) player.setAttached(VISITED, false);
+            player.setAttached(MET, true);
+        }
+        restoreKey(player);
     }
 
     private static void restoreKey(ServerPlayer player) {

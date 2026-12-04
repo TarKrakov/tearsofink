@@ -3,19 +3,23 @@ package com.tarkrakov.tearsofink.prologue;
 import com.mojang.serialization.Codec;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.item.ModItems;
-import com.tarkrakov.tearsofink.particle.ModParticles;
+import com.tarkrakov.tearsofink.pantheon.PantheonGatekeeper;
 import com.tarkrakov.tearsofink.pantheon.PantheonRuins;
+import com.tarkrakov.tearsofink.particle.ModParticles;
 import com.tarkrakov.tearsofink.travel.FountainTravel;
 import com.tarkrakov.tearsofink.vow.Vow;
 import com.tarkrakov.tearsofink.vow.Vows;
 import com.tarkrakov.tearsofink.world.InkLandsLayout;
 import com.tarkrakov.tearsofink.world.ModDimensions;
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodWall;
 import com.tarkrakov.tearsofink.world.ruins.Ruins;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -24,7 +28,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-/** First slice of the personal storyline: a short, on-demand bearing to another temple. */
+/** A short, on-demand bearing to the next location in the personal storyline. */
 public final class StoryKeyItem extends Item {
     private static final int INK_ISSUED = 1, SOUL_ISSUED = 2, INK_USED = 4, SOUL_USED = 8;
     private static final AttachmentType<Integer> HISTORY = AttachmentRegistry.<Integer>builder()
@@ -67,25 +71,10 @@ public final class StoryKeyItem extends Item {
         if (player instanceof ServerPlayer server) {
             if (server.isSpectator() || Vows.vow(server) != path)
                 return InteractionResultHolder.pass(stack);
-            int opened = FountainTravel.openedCount(server);
-            int[] target;
-            if (opened >= 2) {
-                var ruins = PantheonRuins.entrance(server.serverLevel());
-                server.displayClientMessage(PantheonRuins.navigationHint(server.server), true);
-                if (ruins == null) {
-                    server.getCooldowns().addCooldown(this, 20);
-                    return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
-                }
-                target = new int[]{ruins.getX(), ruins.getZ()};
-            } else {
-                InkLandsLayout layout = InkLandsLayout.of(server.serverLevel());
-                target = layout == null ? null : nextTemple(server, layout);
-                if (target == null) {
-                    server.displayClientMessage(Component.translatable(
-                            "message.tears-of-ink.pantheon.activate_fountains", opened), true);
-                    server.getCooldowns().addCooldown(this, 20);
-                    return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
-                }
+            BlockPos target = navigationTarget(server);
+            if (target == null) {
+                server.getCooldowns().addCooldown(this, 20);
+                return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
             }
             int bit = path == Vow.INK ? INK_USED : SOUL_USED;
             int history = server.getAttachedOrCreate(HISTORY);
@@ -95,7 +84,7 @@ public final class StoryKeyItem extends Item {
                         .withStyle(path == Vow.INK ? ChatFormatting.DARK_PURPLE : ChatFormatting.GOLD, ChatFormatting.ITALIC));
                 server.setAttached(HISTORY, history | bit);
             }
-            double dx = target[0] + 0.5 - server.getX(), dz = target[1] + 0.5 - server.getZ();
+            double dx = target.getX() + 0.5 - server.getX(), dz = target.getZ() + 0.5 - server.getZ();
             double length = Math.hypot(dx, dz);
             if (length > 0.05) {
                 ParticleOptions spark = path == Vow.INK ? ModParticles.STORY_INK_SPARK : ModParticles.STORY_SOUL_SPARK;
@@ -114,8 +103,34 @@ public final class StoryKeyItem extends Item {
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
-    private static int[] nextTemple(ServerPlayer server, InkLandsLayout layout) {
-        int[] target = null;
+    private static BlockPos navigationTarget(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        if (PantheonGatekeeper.hasVisitedSanctuary(player)) {
+            var plan = BlackwoodWall.plan(level);
+            if (plan == null) {
+                player.displayClientMessage(Component.translatable("message.tears-of-ink.story_key.blackwood_unavailable"), true);
+                return null;
+            }
+            BlockPos gate = plan.nearestGate(player.getX(), player.getZ()).front();
+            player.displayClientMessage(Component.translatable("message.tears-of-ink.story_key.blackwood_gate",
+                    gate.getX(), gate.getY(), gate.getZ()), true);
+            return gate;
+        }
+        int opened = FountainTravel.openedCount(player);
+        if (opened >= 2) {
+            player.displayClientMessage(PantheonRuins.navigationHint(player.server), true);
+            return PantheonRuins.entrance(level);
+        }
+        InkLandsLayout layout = InkLandsLayout.of(level);
+        BlockPos temple = layout == null ? null : nextTemple(player, layout);
+        if (temple == null) {
+            player.displayClientMessage(Component.translatable("message.tears-of-ink.pantheon.activate_fountains", opened), true);
+        }
+        return temple;
+    }
+
+    private static BlockPos nextTemple(ServerPlayer server, InkLandsLayout layout) {
+        BlockPos target = null;
         double best = Double.POSITIVE_INFINITY;
         double[] start = Ruins.start(layout);
         for (int[] temple : Ruins.templePoints(layout)) {
@@ -125,7 +140,7 @@ public final class StoryKeyItem extends Item {
             double distance = dx * dx + dz * dz;
             if (distance < best) {
                 best = distance;
-                target = temple;
+                target = new BlockPos(temple[0], 0, temple[1]);
             }
         }
         return target;

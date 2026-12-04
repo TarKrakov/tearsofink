@@ -210,6 +210,14 @@ public final class BlackwoodPlan {
     public int centerZ() { return z; }
     public int half() { return half; }
     public List<Gate> gates() { return gates; }
+
+    public Gate nearestGate(double x, double z) {
+        return gates.stream().min(Comparator.comparingDouble(gate -> {
+            BlockPos front = gate.front();
+            return Vec3.atBottomCenterOf(front).distanceToSqr(x, front.getY(), z);
+        })).orElseThrow();
+    }
+
     List<Piece> pieces() { return pieces; }
     List<Piece> pieces(long chunk) { return piecesByChunk.getOrDefault(chunk, List.of()); }
     List<Gate> approaches(long chunk) { return approachesByChunk.getOrDefault(chunk, List.of()); }

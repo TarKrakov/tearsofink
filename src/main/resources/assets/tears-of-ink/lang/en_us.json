@@ -1204,6 +1204,8 @@
   "item.tears-of-ink.shard_of_hope": "Shard of Hope",
   "message.tears-of-ink.story_key.ink": "Particles of ink beckon you onward - your destiny awaits ahead",
   "message.tears-of-ink.story_key.soul": "Sparks of light dance before you and call you onward - this land needs you",
+  "message.tears-of-ink.story_key.blackwood_gate": "Nearest Blackwood gate at X %s, Y %s, Z %s.",
+  "message.tears-of-ink.story_key.blackwood_unavailable": "The Blackwood gates are currently unavailable in this world.",
   "guide.tears-of-ink.gift.unopened": "Mr. Guide: You have forgotten to use my gift, dear Guest",
   "diary.tears-of-ink.fate.overview": "Your next objectives. See the following pages for details.",
   "diary.tears-of-ink.fate.track.story": "Story",

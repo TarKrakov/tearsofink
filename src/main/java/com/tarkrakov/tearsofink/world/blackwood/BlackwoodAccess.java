@@ -7,8 +7,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Comparator;
-
 /** A horizontal story boundary applies at every altitude and preserves outward travel. */
 public final class BlackwoodAccess {
     private BlackwoodAccess() {}
@@ -26,7 +24,7 @@ public final class BlackwoodAccess {
     public static Vec3 safeOutside(ServerPlayer player, ServerLevel target, double x, double z) {
         var world = BlackwoodWall.world(target);
         if (world == null) return player.position();
-        var gate = world.plan.gates().stream().min(Comparator.comparingDouble(g -> Vec3.atCenterOf(g.front()).distanceToSqr(x, g.front().getY(), z))).orElseThrow();
+        var gate = world.plan.nearestGate(x, z);
         BlockPos at = gate.front().relative(gate.outward(), 20);
         target.getChunkAt(at);
         if (!target.noCollision(player, player.getBoundingBox().move(Vec3.atBottomCenterOf(at).subtract(player.position())))) {

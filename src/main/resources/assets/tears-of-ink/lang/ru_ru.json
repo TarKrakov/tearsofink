@@ -1204,6 +1204,8 @@
   "item.tears-of-ink.shard_of_hope": "Осколок надежды",
   "message.tears-of-ink.story_key.ink": "Частички чернил манят вас за собой - ваша судьба ждёт вас впереди",
   "message.tears-of-ink.story_key.soul": "Искры света пляшут перед вами и зовут в путь - эта земля нуждается в вас",
+  "message.tears-of-ink.story_key.blackwood_gate": "Ближайшие ворота Чернолесья — X %s, Y %s, Z %s.",
+  "message.tears-of-ink.story_key.blackwood_unavailable": "Ворота Чернолесья пока недоступны в этом мире.",
   "guide.tears-of-ink.gift.unopened": "Г-н Проводник: Вы забыли воспользоваться моим подарком, дорогой Гость",
   "diary.tears-of-ink.fate.overview": "Ближайшие цели. Подробности на следующих листах.",
   "diary.tears-of-ink.fate.track.story": "Сюжет",
