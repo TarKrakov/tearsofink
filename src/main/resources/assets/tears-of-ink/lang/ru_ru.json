@@ -970,6 +970,9 @@
   "mixer.tears-of-ink.event.orion_phase2": "Орион — The Falling Star II",
   "mixer.tears-of-ink.event.berengar_phase1": "Беренгар — The Oath of the Fallen I",
   "mixer.tears-of-ink.event.berengar_phase2": "Беренгар — The Oath of the Fallen II",
+  "mixer.tears-of-ink.event.azatoth_phase1": "Азатот — Beyond the Veil I",
+  "mixer.tears-of-ink.event.azatoth_air": "Азатот — Beyond the Veil, Вознесение",
+  "mixer.tears-of-ink.event.azatoth_phase2": "Азатот — Beyond the Veil II",
   "mixer.tears-of-ink.group.owls": "Совы",
   "mixer.tears-of-ink.group.caterpillars": "Гусеницы",
   "mixer.tears-of-ink.group.diary": "Дневник",
@@ -1602,5 +1605,5 @@
   "mixer.tears-of-ink.group.azatoth": "Азатот",
   "entity.tears-of-ink.azatoth": "Азатот, Искатель Истины",
   "entity.tears-of-ink.azatoth_crystal": "Кристалл Азатота",
-  "item.tears-of-ink.azatoth_test_relic": "Испытательная реликвия Азатота"
+  "item.tears-of-ink.azatoth_test_relic": "Реликвия Азатота"
 }

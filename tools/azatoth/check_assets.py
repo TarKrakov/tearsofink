@@ -14,6 +14,37 @@ sys.path.insert(0, str(ROOT / 'tools/blockbench'))
 from import_azatoth import outputs
 
 
+def audio_format(path):
+    return json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_streams',
+                                              '-of', 'json', str(path)]))['streams'][0]
+
+
+def verify_score(lang, definitions):
+    # Approved Beyond the Veil V2 PCM sample counts and original OGG digests.
+    parts = {
+        'azatoth_phase1': (
+            (858432, 'c368c822e61d301c6f6fa911ba3a8a996b3d863de57ad10176fae3e3ddb7d1ad'),
+            (1763616, '9c73bb9f3e77f186878bec40dc9d9d46c361587b34d87fc1ccb8525744892233')),
+        'azatoth_air': (
+            (795264, 'a528f94ffea016a2b2a21b39e39f59e23d66e9743ea9e11117341ec590744f67'),
+            (1624416, '99817e9cb2c001e6db2942a667008d3e27eaa48a887e9a7af6d3d8b6653fdac7')),
+        'azatoth_phase2': (
+            (651072, '5cf27f3973ac9a1ac78a3d8b7020d0dff3c9d637522a8468dc862722f1235bf2'),
+            (3544704, 'fa27f3fdd760de3c29e2fb0ad997de9508f60b0f3c689da1bbb3014356c2985e')),
+    }
+    for event, tracks in parts.items():
+        assert definitions[event] == {'sounds': [{'name': f'tears-of-ink:{event}_intro', 'stream': True}]}
+        assert all(table.get(f'mixer.tears-of-ink.event.{event}') for table in lang), event
+        for segment, (sample_count, digest) in zip(('intro', 'loop'), tracks):
+            path = ASSET / f'sounds/{event}_{segment}.ogg'
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, path
+            stream = audio_format(path)
+            assert stream['codec_name'] == 'vorbis' and stream['channels'] == 2 and stream['sample_rate'] == '48000', path
+            raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-f', 'f32le', '-'])
+            assert len(raw) == sample_count * 2 * 4, path
+    print('Azatoth: Beyond the Veil V2 matches all six original OGG digests and decoded sample counts')
+
+
 def verify():
     for path, data in outputs().items():
         assert path.read_bytes() == data, path
@@ -29,14 +60,13 @@ def verify():
         assert data[25] == 6 and struct.unpack('>II', data[16:24]) == size, path
     lang = [json.loads((ASSET / 'lang' / f'{code}.json').read_text()) for code in ('en_us', 'ru_ru')]
     definitions = json.loads((ASSET / 'sounds.json').read_text())
-    events = {k: v for k, v in definitions.items() if k.startswith('azatoth_')}
+    events = {k: v for k, v in definitions.items() if k.startswith('azatoth_') and 'subtitle' in v}
     assert len(events) == 32
     hashes = set()
     for name, cue in events.items():
         sound = ASSET / f"sounds/{cue['sounds'][0].split(':')[1]}.ogg"
         assert sound.is_file() and all(table.get(cue['subtitle']) for table in lang), name
-        stream = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_streams',
-                                                    '-of', 'json', str(sound)]))['streams'][0]
+        stream = audio_format(sound)
         assert stream['codec_name'] == 'vorbis' and stream['channels'] == 1 and stream['sample_rate'] == '44100', name
         raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(sound), '-f', 'f32le', '-'])
         samples = array('f')
@@ -52,6 +82,7 @@ def verify():
         hashes.add(hashlib.sha256(raw).digest())
     assert len(hashes) == len(events), 'Duplicate sound data'
     print('Azatoth: verified 32 distinct decoded mono cues, transitions, PNG dimensions, and both locales')
+    verify_score(lang, definitions)
 
 
 if __name__ == '__main__':

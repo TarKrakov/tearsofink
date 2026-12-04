@@ -12,6 +12,7 @@ for trial, amounts in expected.items():
     assert table["type"] == "minecraft:gift"
     actual = {}
     bonus = []
+    guaranteed = []
     for pool in table["pools"]:
         assert pool["rolls"] == 1 and len(pool["entries"]) == 1
         entry = pool["entries"][0]
@@ -21,6 +22,9 @@ for trial, amounts in expected.items():
             assert pool["conditions"] == [{"condition": "minecraft:random_chance", "chance": 0.1}]
             assert name == "ink_echo" and "functions" not in entry
             bonus.append(name)
+        elif "functions" not in entry:
+            assert pool == {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "tears-of-ink:azatoth_test_relic"}]}
+            guaranteed.append(name)
         else:
             assert name not in actual and len(entry["functions"]) == 1
             fn = entry["functions"][0]
@@ -28,4 +32,5 @@ for trial, amounts in expected.items():
             actual[name] = (fn["count"]["min"], fn["count"]["max"])
     assert actual == amounts
     assert bonus == (["ink_echo"] if trial == "berengar_trial" else [])
-print("Victory prize tables match approved resource ranges.")
+    assert guaranteed == (["azatoth_test_relic"] if trial == "orion_trial" else [])
+print("Victory prize tables match approved resources and Orion's guaranteed Azatoth relic.")

@@ -20,7 +20,8 @@ public abstract class PaleForestMusicMixin {
     private void tearsofink$replaceForestMusic(CallbackInfo ci) {
         if (PaleForestAmbience.inForest(Minecraft.getInstance())
                 || com.tarkrakov.tearsofink.client.audio.OrionMusicClient.ownsMusic(Minecraft.getInstance())
-                || com.tarkrakov.tearsofink.client.audio.BerengarMusicClient.ownsMusic(Minecraft.getInstance())) {
+                || com.tarkrakov.tearsofink.client.audio.BerengarMusicClient.ownsMusic(Minecraft.getInstance())
+                || com.tarkrakov.tearsofink.client.audio.AzatothMusicClient.ownsMusic(Minecraft.getInstance())) {
             if (!tearsofink$forestMusic) stopPlaying();
             tearsofink$forestMusic = true;
             ci.cancel();

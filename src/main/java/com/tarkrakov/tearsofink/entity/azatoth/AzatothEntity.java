@@ -4,6 +4,7 @@ import static com.tarkrakov.tearsofink.entity.azatoth.AzatothTuning.*;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.ModMobs;
+import com.tarkrakov.tearsofink.pantheon.AzatothMusic;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
 import java.util.ArrayList;
@@ -124,6 +125,16 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
 
     @Override public boolean lethalPending() { return pendingFinale; }
     @Override public boolean finaleComplete() { return phase == Phase.COMPLETE; }
+
+    public AzatothMusic.Stage musicStage() {
+        return switch (phase) {
+            case WAIT, COMPLETE -> AzatothMusic.Stage.OFF;
+            case P1 -> AzatothMusic.Stage.FIRST;
+            case ASCENSION, AIR -> AzatothMusic.Stage.AIR;
+            case LANDING, P2 -> AzatothMusic.Stage.SECOND;
+            case FINALE -> AzatothMusic.Stage.FINALE;
+        };
+    }
 
     @Override public void beginFinale() {
         if (!pendingFinale || phase != Phase.P2) return;

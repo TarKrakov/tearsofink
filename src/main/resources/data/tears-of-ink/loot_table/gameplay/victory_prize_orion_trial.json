@@ -95,6 +95,15 @@
           ]
         }
       ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:azatoth_test_relic"
+        }
+      ]
     }
   ]
 }

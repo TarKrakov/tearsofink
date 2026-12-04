@@ -970,6 +970,9 @@
   "mixer.tears-of-ink.event.orion_phase2": "Orion — The Falling Star II",
   "mixer.tears-of-ink.event.berengar_phase1": "Berengar — The Oath of the Fallen I",
   "mixer.tears-of-ink.event.berengar_phase2": "Berengar — The Oath of the Fallen II",
+  "mixer.tears-of-ink.event.azatoth_phase1": "Azatoth — Beyond the Veil I",
+  "mixer.tears-of-ink.event.azatoth_air": "Azatoth — Beyond the Veil, Ascension",
+  "mixer.tears-of-ink.event.azatoth_phase2": "Azatoth — Beyond the Veil II",
   "mixer.tears-of-ink.group.owls": "Owls",
   "mixer.tears-of-ink.group.caterpillars": "Caterpillars",
   "mixer.tears-of-ink.group.diary": "Diary",
@@ -1602,5 +1605,5 @@
   "mixer.tears-of-ink.group.azatoth": "Azatoth",
   "entity.tears-of-ink.azatoth": "Azatoth, Seeker of Truth",
   "entity.tears-of-ink.azatoth_crystal": "Azatoth’s Crystal",
-  "item.tears-of-ink.azatoth_test_relic": "Azatoth Test Relic"
+  "item.tears-of-ink.azatoth_test_relic": "Azatoth's Relic"
 }

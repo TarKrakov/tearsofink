@@ -136,7 +136,8 @@ final class AudioMixerScreen extends Screen {
     private void play(AudioMixer.Entry entry) {
         stopPreview();
         if (entry.source() == SoundSource.MUSIC
-                && (OrionMusicClient.ownsMusic(minecraft) || BerengarMusicClient.ownsMusic(minecraft))) return;
+                && (OrionMusicClient.ownsMusic(minecraft) || BerengarMusicClient.ownsMusic(minecraft)
+                || AzatothMusicClient.ownsMusic(minecraft))) return;
         // A near-source audition using the usual base level, without world distance or a specific mob's pitch.
         preview = new SimpleSoundInstance(entry.id(), entry.source(), entry.previewVolume(), 1f,
                 SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
@@ -151,7 +152,8 @@ final class AudioMixerScreen extends Screen {
     @Override public void tick() {
         super.tick();
         if (preview != null && preview.getSource() == SoundSource.MUSIC
-                && (OrionMusicClient.ownsMusic(minecraft) || BerengarMusicClient.ownsMusic(minecraft))) stopPreview();
+                && (OrionMusicClient.ownsMusic(minecraft) || BerengarMusicClient.ownsMusic(minecraft)
+                || AzatothMusicClient.ownsMusic(minecraft))) stopPreview();
     }
 
     @Override public boolean isPauseScreen() { return false; }

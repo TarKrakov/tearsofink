@@ -160,10 +160,12 @@ public final class PantheonCombat {
         });
         OrionMusic.init();
         BerengarMusic.init();
+        AzatothMusic.init();
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             tick(server);
             syncOrionMusic(server);
             syncBerengarMusic(server);
+            syncAzatothMusic(server);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> onArrival(handler.player));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -323,16 +325,29 @@ public final class PantheonCombat {
                 && target(level) instanceof BerengarEntity berengar) {
             if (session.phase == Phase.FINALE) {
                 // Keep the music channel claimed while the warrior dies, including after his score has faded.
-                List<ServerPlayer> witnesses = level.players().stream()
-                        .filter(player -> session.members.contains(player.getUUID())
-                                && !session.eliminated.contains(player.getUUID())
-                                && eligible(player) && inside(player)).toList();
-                return new BerengarMusic.Score(session.id, BerengarMusic.Stage.FINALE, witnesses);
+                return new BerengarMusic.Score(session.id, BerengarMusic.Stage.FINALE, finaleWitnesses(level));
             } else {
                 return new BerengarMusic.Score(session.id, berengar.musicStage(), opponents(berengar));
             }
         }
         return null;
+    }
+
+    private static void syncAzatothMusic(MinecraftServer server) {
+        ServerLevel level = server.getLevel(PantheonTemple.DIMENSION);
+        if (level != null && session != null && recoveryError == null && !reconciling
+                && (session.phase == Phase.FIGHT || session.phase == Phase.FINALE)
+                && target(level) instanceof AzatothEntity azatoth) {
+            List<ServerPlayer> listeners = session.phase == Phase.FINALE ? finaleWitnesses(level) : opponents(azatoth);
+            AzatothMusic.sync(server, session.id, azatoth.musicStage(), listeners);
+        } else {
+            AzatothMusic.sync(server, null, AzatothMusic.Stage.OFF, List.of());
+        }
+    }
+
+    private static List<ServerPlayer> finaleWitnesses(ServerLevel level) {
+        return level.players().stream().filter(player -> session.members.contains(player.getUUID())
+                && !session.eliminated.contains(player.getUUID()) && eligible(player) && inside(player)).toList();
     }
 
     private static void open(ServerLevel level) {
