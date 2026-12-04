@@ -119,11 +119,12 @@ jobs:
           mkdir -p /tmp/toi-battlefield-poses-test
           javac -d /tmp/toi-battlefield-poses-test src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldSceneRecipes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldPosedScenes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldCompositionArchetypes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldHistoricalScenes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldFactionScenes.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldWeaponCatalog.java src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldSoulShieldCatalog.java tools/tests/BattlefieldPosedScenesTest.java
           java -cp /tmp/toi-battlefield-poses-test BattlefieldPosedScenesTest
-      - name: assemble and verify approved Berengar music inside game JAR
+      - name: assemble and verify approved boss music inside game JAR
         run: |
           ./gradlew assemble
           python3 tools/check_berengar_music.py
           python3 tools/check_orion_music.py
+          python3 tools/azatoth/check_assets.py --score-jar
       # A playable development package is useful even when later gameplay tests fail.
       # This is not a release or a green CI result; all tests still run unchanged.
       - name: capture development JAR before gameplay tests
