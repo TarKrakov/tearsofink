@@ -1609,5 +1609,19 @@
   "mixer.tears-of-ink.group.azatoth": "Azatoth",
   "entity.tears-of-ink.azatoth": "Azatoth, Seeker of Truth",
   "entity.tears-of-ink.azatoth_crystal": "Azatoth’s Crystal",
-  "item.tears-of-ink.azatoth_test_relic": "Azatoth's Relic"
+  "item.tears-of-ink.azatoth_test_relic": "Azatoth's Relic",
+  "item.tears-of-ink.seal_of_resolve": "Seal of Resolve",
+  "item.tears-of-ink.ink_heart": "Ink Heart",
+  "vow.tears-of-ink.awakening.berengar": "A great feat has been accomplished. You feel your resolve grow stronger. Maximum Soul +%s.",
+  "vow.tears-of-ink.heart.berengar": "Ink seeps ever deeper into your soul. Your bond with it grows stronger. Maximum Ink +%s, Soul −5.",
+  "message.tears-of-ink.berengar_reward.received": "For defeating Berengar, you have received a personal reward of your Vow.",
+  "message.tears-of-ink.berengar_reward.outside": "This power answers only within the Ink Lands.",
+  "message.tears-of-ink.berengar_reward.wrong_vow": "This item does not answer your Vow.",
+  "message.tears-of-ink.berengar_reward.not_owner": "This reward belongs to another victor or has not been earned.",
+  "message.tears-of-ink.berengar_reward.used": "You have already accepted the power of this victory.",
+  "message.tears-of-ink.berengar_reward.full": "Your power has reached its limit. The item was kept.",
+  "message.tears-of-ink.berengar_reward.soul_floor": "There is no room in your soul for the Ink Heart. The item was kept.",
+  "message.tears-of-ink.berengar_reward.seal_hint": "Right-click: up to +10 maximum Soul.",
+  "message.tears-of-ink.berengar_reward.heart_hint": "Right-click: up to +15 maximum Ink, −5 maximum Soul.",
+  "message.tears-of-ink.berengar_reward.personal": "Personal reward for Berengar. One use."
 }

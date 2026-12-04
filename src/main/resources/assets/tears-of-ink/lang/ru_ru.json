@@ -1609,5 +1609,19 @@
   "mixer.tears-of-ink.group.azatoth": "Азатот",
   "entity.tears-of-ink.azatoth": "Азатот, Искатель Истины",
   "entity.tears-of-ink.azatoth_crystal": "Кристалл Азатота",
-  "item.tears-of-ink.azatoth_test_relic": "Реликвия Азатота"
+  "item.tears-of-ink.azatoth_test_relic": "Реликвия Азатота",
+  "item.tears-of-ink.seal_of_resolve": "Печать решимости",
+  "item.tears-of-ink.ink_heart": "Чернильное сердце",
+  "vow.tears-of-ink.awakening.berengar": "Великий подвиг свершён. Вы чувствуете, как ваша решимость окрепла. Максимум Души +%s.",
+  "vow.tears-of-ink.heart.berengar": "Чернила проникают всё глубже в вашу душу. Ваша связь с ними крепнет. Максимум Чернил +%s, Души −5.",
+  "message.tears-of-ink.berengar_reward.received": "За победу над Беренгаром вы получили личную награду своего Обета.",
+  "message.tears-of-ink.berengar_reward.outside": "Эта сила откликается только в Чернильных Землях.",
+  "message.tears-of-ink.berengar_reward.wrong_vow": "Этот предмет не откликается на ваш Обет.",
+  "message.tears-of-ink.berengar_reward.not_owner": "Эта награда принадлежит другому победителю или не была заслужена.",
+  "message.tears-of-ink.berengar_reward.used": "Сила этой победы уже принята.",
+  "message.tears-of-ink.berengar_reward.full": "Запас вашей силы достиг предела. Предмет сохранён.",
+  "message.tears-of-ink.berengar_reward.soul_floor": "В вашей душе больше нет места для Чернильного сердца. Предмет сохранён.",
+  "message.tears-of-ink.berengar_reward.seal_hint": "ПКМ: до +10 к максимуму Души.",
+  "message.tears-of-ink.berengar_reward.heart_hint": "ПКМ: до +15 к максимуму Чернил, −5 к максимуму Души.",
+  "message.tears-of-ink.berengar_reward.personal": "Личная награда за Беренгара. Однократно."
 }

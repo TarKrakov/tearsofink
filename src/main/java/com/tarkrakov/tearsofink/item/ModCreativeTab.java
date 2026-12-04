@@ -206,6 +206,8 @@ public final class ModCreativeTab {
 		output.accept(ModItems.FLESHBERRY_PULP);
 		output.accept(ModItems.ROASTED_FLESHBERRY);
 		output.accept(ModItems.ATONEMENT);
+		output.accept(ModItems.SEAL_OF_RESOLVE);
+		output.accept(ModItems.INK_HEART);
 		output.accept(ModItems.RAW_CATERPILLAR_MEAT);
 		output.accept(ModItems.COOKED_CATERPILLAR_MEAT);
 		output.accept(ModItems.PALE_DEER_MEAT_RAW);

@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.world.blackwood;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.ModMobs;
+import com.tarkrakov.tearsofink.item.BerengarRewardItem;
 import com.tarkrakov.tearsofink.entity.berengar.BerengarEncounter;
 import com.tarkrakov.tearsofink.entity.berengar.BerengarEntity;
 import com.tarkrakov.tearsofink.pantheon.BerengarMusic;
@@ -13,6 +14,9 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,6 +46,8 @@ public final class BlackwoodEncounter extends SavedData {
     private boolean recovered;
     private long retryAt;
     private int emptyTicks;
+    private final Set<UUID> participants = new HashSet<>();
+    private final Set<UUID> pendingRewards = new HashSet<>();
     private final Set<UUID> cancelledTriggers = new HashSet<>();
     private final ArrayDeque<Long> openings = new ArrayDeque<>();
 
@@ -85,12 +91,22 @@ public final class BlackwoodEncounter extends SavedData {
 
     static boolean opened(ServerLevel level) { return of(level).won(); }
 
+    /** Sanctuary catch-up is locked until the shared story victory. */
+    public static boolean storyDefeated(MinecraftServer server) {
+        ServerLevel lands = ModDimensions.lands(server);
+        return lands != null && of(lands).won();
+    }
+
     private static BlackwoodEncounter load(CompoundTag tag, HolderLookup.Provider access) {
         var data = new BlackwoodEncounter();
         data.phase = Phase.valueOf(tag.getString("Phase"));
         data.bossId = tag.hasUUID("Boss") ? tag.getUUID("Boss") : null;
         data.road = tag.getInt("Road");
         data.relicDelivered = tag.getBoolean("RelicDelivered");
+        for (Tag entry : tag.getList("PendingRewards", Tag.TAG_STRING)) {
+            try { data.pendingRewards.add(UUID.fromString(entry.getAsString())); }
+            catch (IllegalArgumentException ex) { TearsOfInk.LOGGER.warn("Invalid Berengar reward UUID", ex); }
+        }
         return data;
     }
 
@@ -99,6 +115,9 @@ public final class BlackwoodEncounter extends SavedData {
         if (bossId != null) tag.putUUID("Boss", bossId);
         tag.putInt("Road", road);
         tag.putBoolean("RelicDelivered", relicDelivered);
+        ListTag rewards = new ListTag();
+        for (UUID id : pendingRewards) rewards.add(StringTag.valueOf(id.toString()));
+        tag.put("PendingRewards", rewards);
         return tag;
     }
 
@@ -106,6 +125,15 @@ public final class BlackwoodEncounter extends SavedData {
         var level = world.level;
         BlackwoodAccess.tick(world);
         if (won()) {
+            if (!pendingRewards.isEmpty() && level.getGameTime() % 20 == 0) {
+                for (UUID id : List.copyOf(pendingRewards)) {
+                    ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+                    if (player != null && BerengarRewardItem.deliver(player)) {
+                        pendingRewards.remove(id);
+                        setDirty();
+                    }
+                }
+            }
             for (int i = 0; i < 2 && !openings.isEmpty(); i++) open(world, openings.removeFirst());
             if (!relicDelivered && level.getGameTime() % 20 == 0 && PantheonAltar.deliverBlackwoodRelic(level.getServer())) {
                 relicDelivered = true;
@@ -143,7 +171,9 @@ public final class BlackwoodEncounter extends SavedData {
             abort(level);
             return;
         }
-        if (opponents(level, gate).isEmpty()) {
+        var activePlayers = opponents(level, gate);
+        if (phase == Phase.FIGHT) for (ServerPlayer player : activePlayers) participants.add(player.getUUID());
+        if (activePlayers.isEmpty()) {
             if (++emptyTicks >= EMPTY_GRACE) abort(level);
             return;
         }
@@ -153,6 +183,8 @@ public final class BlackwoodEncounter extends SavedData {
             setDirty();
             boss.beginFinale();
         } else if (phase == Phase.FINALE && boss.finaleComplete()) {
+            pendingRewards.addAll(participants);
+            participants.clear();
             phase = Phase.WON;
             boundary = null;
             bossId = null;
@@ -195,6 +227,8 @@ public final class BlackwoodEncounter extends SavedData {
             abort(level);
             return;
         }
+        participants.clear();
+        for (ServerPlayer player : opponents(level, gate)) participants.add(player.getUUID());
         phase = Phase.FIGHT;
         boundary = new BlackwoodBattleBoundary(level, gate, bossId);
         setDirty();
@@ -219,6 +253,7 @@ public final class BlackwoodEncounter extends SavedData {
 
     private void clear() {
         phase = Phase.WAITING;
+        participants.clear();
         boundary = null;
         road = -1;
         bossId = null;

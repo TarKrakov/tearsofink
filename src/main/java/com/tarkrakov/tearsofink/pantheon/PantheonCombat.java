@@ -13,6 +13,8 @@ import com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothCrystal;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.tarkrakov.tearsofink.item.VictoryPrizeItem;
+import com.tarkrakov.tearsofink.item.BerengarRewardItem;
+import com.tarkrakov.tearsofink.world.blackwood.BlackwoodEncounter;
 import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import com.tarkrakov.tearsofink.entity.orion.OrionEntity;
@@ -542,6 +544,11 @@ public final class PantheonCombat {
         for (Prize prize : List.copyOf(pendingPrizes)) {
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(prize.player());
             if (player == null || !player.isAlive() || player.hasDisconnected()) continue;
+            // A missed/legacy story victory can be made up by a personal Sanctuary win.
+            if ("berengar_trial".equals(prize.trial()) && BlackwoodEncounter.storyDefeated(level.getServer())
+                    && !player.isCreative() && !player.isSpectator()
+                    && com.tarkrakov.tearsofink.vow.Vows.vow(player) != com.tarkrakov.tearsofink.vow.Vow.NONE
+                    && !BerengarRewardItem.deliver(player)) continue;
             String receipt = "toi.prize." + prize.session();
             if (!player.getTags().contains(receipt)) {
                 ItemStack bag = VictoryPrizeItem.create(prize.trial());

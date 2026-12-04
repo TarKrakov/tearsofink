@@ -69,6 +69,11 @@ public final class ModItems {
 	public static final Item ATONEMENT = register("atonement",
 			new AtonementItem(new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON)));
 
+	public static final Item SEAL_OF_RESOLVE = register("seal_of_resolve",
+			new BerengarRewardItem(com.tarkrakov.tearsofink.vow.Vow.SOUL, new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+	public static final Item INK_HEART = register("ink_heart",
+			new BerengarRewardItem(com.tarkrakov.tearsofink.vow.Vow.INK, new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+
 	// ===== Оружие (названия — рабочие, автор меняет в ru_ru.json) =====
 	/** Щит Души: Таран (Shift+R). */
 	public static final Item RAM_SHIELD = register("ram_shield",
