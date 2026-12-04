@@ -1100,5 +1100,14 @@
     "sounds": [
       "tears-of-ink:azatoth/portal_close"
     ]
+  },
+  "azatoth_giga_beam": {
+    "subtitle": "subtitles.tears-of-ink.azatoth_giga_beam",
+    "sounds": [
+      {
+        "name": "tears-of-ink:azatoth/giga_beam",
+        "attenuation_distance": 56
+      }
+    ]
   }
 }

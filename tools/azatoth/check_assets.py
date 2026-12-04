@@ -79,10 +79,12 @@ def verify():
     lang = [json.loads((ASSET / 'lang' / f'{code}.json').read_text()) for code in ('en_us', 'ru_ru')]
     definitions = json.loads((ASSET / 'sounds.json').read_text())
     events = {k: v for k, v in definitions.items() if k.startswith('azatoth_') and 'subtitle' in v}
-    assert len(events) == 32
+    assert len(events) == 33
     hashes = set()
     for name, cue in events.items():
-        sound = ASSET / f"sounds/{cue['sounds'][0].split(':')[1]}.ogg"
+        entry = cue['sounds'][0]
+        resource = entry['name'] if isinstance(entry, dict) else entry
+        sound = ASSET / f"sounds/{resource.split(':')[1]}.ogg"
         assert sound.is_file() and all(table.get(cue['subtitle']) for table in lang), name
         stream = audio_format(sound)
         assert stream['codec_name'] == 'vorbis' and stream['channels'] == 1 and stream['sample_rate'] == '44100', name
@@ -99,7 +101,7 @@ def verify():
             assert max(abs(samples[0]), abs(samples[-1])) < .1, name
         hashes.add(hashlib.sha256(raw).digest())
     assert len(hashes) == len(events), 'Duplicate sound data'
-    print('Azatoth: verified 32 distinct decoded mono cues, transitions, PNG dimensions, and both locales')
+    print(f'Azatoth: verified {len(events)} distinct decoded mono cues, transitions, PNG dimensions, and both locales')
     verify_score(lang, definitions)
 
 

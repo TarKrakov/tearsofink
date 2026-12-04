@@ -20,7 +20,9 @@ public final class AzatothGigaBeam {
     private final AzatothCombat combat;
     private Vec3 corner, mark, from, to;
     private AzatothPose.Staff staff, released;
+    private ServerPlayer target;
     private int started;
+    private float yaw;
     private boolean firing;
 
     AzatothGigaBeam(AzatothEntity boss, AzatothCombat combat) {
@@ -33,11 +35,8 @@ public final class AzatothGigaBeam {
         for (int i = 0; i < 4; i++) {
             int index = (i + first) % 4;
             Vec3 option = CENTER.add(index % 2 == 0 ? 21 : -21, LOW_HEIGHT, index < 2 ? 21 : -21);
-            Vec3 beamFrom = CENTER.add(0, 1.25, 0);
-            Vec3 beamEnd = lineEnd(option, beamFrom);
             if (combat.flatArea(CENTER, .6) && combat.safeArrival(option, players)
-                    && combat.safeArrival(plantSite(option), players)
-                    && combat.escapes(players, null, beamFrom, beamEnd, GIGA_RADIUS)) return option;
+                    && combat.safeArrival(plantSite(option), players)) return option;
         }
         return null;
     }
@@ -47,8 +46,16 @@ public final class AzatothGigaBeam {
         return CENTER.add(direction.scale(2.6)).add(0, LOW_HEIGHT, 0);
     }
 
-    private Vec3 lineEnd(Vec3 originCorner, Vec3 beamFrom) {
-        return combat.beamEnd(beamFrom, beamFrom.add(CENTER.subtract(originCorner).multiply(1, 0, 1)), LINE_REACH);
+    private float targetYaw(float fallback) {
+        if (target == null) return fallback;
+        double x = target.getX() - CENTER.x, z = target.getZ() - CENTER.z;
+        if (x * x + z * z < .25) return fallback;
+        return (float) Math.atan2(-x, z) * Mth.RAD_TO_DEG;
+    }
+
+    private void updateLine() {
+        Vec3 direction = Vec3.directionFromRotation(0, yaw);
+        to = combat.beamEnd(from, from.add(direction), LINE_REACH);
     }
 
     static AzatothPose.Staff plantedStaff(Vec3 corner) {
@@ -65,6 +72,18 @@ public final class AzatothGigaBeam {
 
     boolean tick(List<ServerPlayer> players) {
         int age = boss.tickCount - started;
+        if (age < EXTINGUISH) {
+            if (target == null || !players.contains(target)) {
+                target = players.isEmpty() ? null : players.get(boss.getRandom().nextInt(players.size()));
+            }
+            if (from != null) {
+                boolean live = age >= FIRE;
+                float difference = Mth.wrapDegrees(targetYaw(yaw) - yaw);
+                float limit = live ? 1.6f : 3f;
+                yaw += Mth.clamp(difference * (live ? .10f : .22f), -limit, limit);
+                updateLine();
+            }
+        }
         switch (age) {
             case 19 -> {
                 if (!combat.safeArrival(mark, players)) { clear(); return true; }
@@ -94,15 +113,16 @@ public final class AzatothGigaBeam {
                 boss.turn(CENTER, 180);
                 boss.play("beam_start", 1.12f);
                 from = CENTER.add(0, 1.25, 0);
-                to = lineEnd(corner, from);
+                yaw = targetYaw((float) Math.atan2(corner.x - CENTER.x, CENTER.z - corner.z) * Mth.RAD_TO_DEG);
+                updateLine();
                 boss.sound("beam_charge", CENTER.add(0, 3, 0));
             }
             case FIRE -> {
-                firing = from != null && combat.escapes(players, null, from, to, GIGA_RADIUS);
+                firing = target != null && from != null && combat.escapes(players, null, from, to, GIGA_RADIUS);
                 if (firing) {
                     boss.play("beam_loop");
                     combat.resetBeamContacts();
-                    boss.sound("beam_release", from);
+                    boss.sound("giga_beam", from);
                 } else {
                     started = boss.tickCount - EXTINGUISH + 1;
                     return false;
@@ -171,6 +191,7 @@ public final class AzatothGigaBeam {
     void clear() {
         corner = mark = from = to = null;
         staff = released = null;
+        target = null;
         firing = false;
     }
 }

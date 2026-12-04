@@ -526,7 +526,7 @@ final class AzatothCombat {
 
     private void airZones(List<ServerPlayer> players) {
         if (players.isEmpty() || boss.tickCount < nextAirZones) return;
-        nextAirZones = boss.tickCount + 29;
+        nextAirZones = boss.tickCount + 32;
         int remaining = Math.min(4, players.size() + 1);
         float heading = boss.getRandom().nextFloat() * Mth.TWO_PI;
         Vec3 source = boss.position().add(0, 3.4, 0);

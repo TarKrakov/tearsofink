@@ -25,7 +25,7 @@ public final class AzatothSounds {
             new Cue("zone_pulse", 26, .76f), new Cue("zone_fade", 19, .48f),
             new Cue("repulse_ready", 16, .57f), new Cue("repulse_flick", 24, .81f),
             new Cue("repulse_wave", 23, .62f), new Cue("teleport_open", 23, .68f),
-            new Cue("teleport_snap", 25, .86f), new Cue("teleport_fold", 22, .70f),
+            new Cue("teleport_snap", 25, .98f), new Cue("teleport_fold", 22, .70f),
             new Cue("beam_charge", 32, .78f), new Cue("beam_release", 34, .84f),
             new Cue("beam_loop", 30, .67f), new Cue("beam_end", 27, .68f),
             new Cue("ascend", 34, .80f), new Cue("crystal_form", 30, .79f),
@@ -33,7 +33,8 @@ public final class AzatothSounds {
             new Cue("crystal_hit", 19, .67f), new Cue("crystal_break", 27, .81f),
             new Cue("descend", 29, .74f), new Cue("hurt", 17, .50f),
             new Cue("clap", 24, .77f), new Cue("portal_open", 30, .78f),
-            new Cue("portal_leave", 26, .72f), new Cue("portal_close", 26, .65f));
+            new Cue("portal_leave", 26, .72f), new Cue("portal_close", 26, .65f),
+            new Cue("giga_beam", 48, 1.24f));
 
     private static final Map<String, SoundEvent> EVENTS = new LinkedHashMap<>();
     private static final Map<String, Cue> SETTINGS = new LinkedHashMap<>();

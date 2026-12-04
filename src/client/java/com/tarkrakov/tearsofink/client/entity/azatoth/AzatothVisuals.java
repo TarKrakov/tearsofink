@@ -82,6 +82,15 @@ final class AzatothVisuals {
             floor("void_fill", at, ZONE_RADIUS, -clock * .015f, (.56f + warn * .34f) * fade);
             floor("void_zone", at.add(0, .013, 0), ZONE_RADIUS, 0, .96f * fade);
             floor("magic_glyph", at.add(0, .025, 0), .78 + warn * .38, clock * .05f, warn * fade);
+            for (int i = 0; i < 9; i++) {
+                float rise = ((age + 26 + i * 7) % 26) / 26;
+                float angle = i * 2.4f + rise * .28f;
+                double radius = ZONE_RADIUS * (.28 + i % 3 * .23 + rise * .10);
+                Vec3 mote = at.add(Mth.cos(angle) * radius, .12 + rise * (1.45 + .22 * (i % 3)),
+                        Mth.sin(angle) * radius);
+                billboard("ink_mote", mote, .34 - .17 * rise, fade * (.74f + warn * .22f)
+                        * ease(rise * 9) * ease((1 - rise) * 3));
+            }
         }
 
         for (Tag item : list(state, "flashes")) {
@@ -175,7 +184,8 @@ final class AzatothVisuals {
         }
 
         if (state.contains("giga_from")) {
-            Vec3 from = read(state, "giga_from"), to = read(state, "giga_to"), focus = read(state, "giga_focus");
+            Vec3 from = read(state, "giga_from"), to = frame.blendPoint("giga_to", partial);
+            Vec3 focus = read(state, "giga_focus");
             Vec3 direction = to.subtract(from).normalize();
             boolean firing = state.getBoolean("giga_firing");
             floor("magic_circle_grand", from.with(net.minecraft.core.Direction.Axis.Y, FLOOR + .055),

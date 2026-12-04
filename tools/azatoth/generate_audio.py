@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Synthesize Azatoth's original mono sound set and update only its registry entries."""
+import argparse
 import json
 from pathlib import Path
 import re
@@ -31,7 +32,7 @@ EVENTS = {
     'repulse_flick': (.235, 'fingers', 225, .65, .34, .06, .82, 'Азатот даёт щелбан', 'Azatoth flicks'),
     'repulse_wave': (.43, 'air', 152, .48, .47, .12, .65, 'Волна щелбана', 'Repulsive wave'),
     'teleport_open': (.82, 'glass', 188, 1.85, .68, .29, .64, 'Раскрывается круг переноса', 'Teleport circle opens'),
-    'teleport_snap': (.285, 'fingers', 1450, .53, .16, .055, .81, 'Азатот щёлкает пальцами', 'Azatoth snaps his fingers'),
+    'teleport_snap': (.19, 'snap', 1860, .64, .19, .013, .90, 'Азатот щёлкает пальцами', 'Azatoth snaps his fingers'),
     'teleport_fold': (.52, 'glass', 241, .51, .66, .18, .60, 'Пространство схлопывается', 'Space folds'),
     'beam_charge': (2.37, 'rise', 91, 1.65, .86, .51, .68, 'Посох заряжает луч', 'Staff charges a beam'),
     'beam_release': (.58, 'drop', 72, .87, .7, .14, .81, 'Луч вырывается из посоха', 'Beam erupts from the staff'),
@@ -49,6 +50,7 @@ EVENTS = {
     'portal_open': (1.15, 'rise', 97, 1.32, .78, .44, .71, 'Азатот открывает портал', 'Azatoth opens a portal'),
     'portal_leave': (.98, 'air', 146, 1.14, .53, .30, .65, 'Азатот входит в портал', 'Azatoth enters the portal'),
     'portal_close': (.88, 'glass', 164, .4, .75, .24, .69, 'Портал закрывается', 'Portal closes'),
+    'giga_beam': (1.48, 'blast', 71, .58, .92, .57, .88, 'Гига-луч Азатота гремит', 'Azatoth’s giga beam roars'),
 }
 
 
@@ -86,6 +88,10 @@ def synth(event, index):
             resonant += .40 * np.sin(.746 * phase + .26 * np.sin(11 * t))
             puff *= .55 + .45 * np.minimum(1, t / (duration * .58))
         samples = puff * (mix * resonant + (1 - mix) * .86 * air + .07 * grit)
+    elif material == 'snap':
+        crack = np.exp(-t / .0038) * (1.28 * grit + .24 * air)
+        reflection = np.exp(-np.abs(t - .009) / .0027) * (.42 * grit + .25 * air)
+        samples = crack + reflection + mix * resonant * np.exp(-t / tail)
     elif material == 'fingers':
         attack = np.exp(-t / (.004 + .002 * (index % 4)))
         reflection = np.exp(-np.abs(t - (.011 + index % 4 * .0035)) / .004)
@@ -98,6 +104,12 @@ def synth(event, index):
             start = j * duration * .065 + rng.uniform(0, .01)
             rattle += np.exp(-np.maximum(0, t - start) / (.018 + .005 * j)) * (t >= start) / (1 + j * .52)
         samples = (air * .6 + grit * .8) * rattle + mix * resonant * np.exp(-t / tail)
+    elif material == 'blast':
+        impact = (air + .34 * grit) * np.exp(-t / .053)
+        swell = (1 - np.exp(-t / .026)) * np.exp(-t / tail)
+        sub = np.sin(.61 * phase + .6)
+        roar = np.tanh(1.7 * resonant + .52 * air) * (.84 + .16 * np.sin(TAU * 27 * t))
+        samples = .68 * np.tanh(impact) + swell * (mix * roar + .46 * sub + .16 * grit)
     elif material == 'drop':
         transient = np.exp(-t / .029)
         bloom = (1 - np.exp(-t / .017)) * np.exp(-t / tail)
@@ -109,7 +121,7 @@ def synth(event, index):
         samples = (mix * resonant + .30 * air + .07 * grit) * bloom
         samples += .22 * (air + grit * .3) * np.exp(-t / .032)
     if material != 'loop':
-        edge = np.sin(np.minimum(1, t / .004) * np.pi / 2)
+        edge = np.sin(np.minimum(1, t / (.0007 if material == 'snap' else .004)) * np.pi / 2)
         edge *= np.sin(np.minimum(1, (duration - t) / .035) * np.pi / 2)
         samples *= edge
     samples -= samples.mean()
@@ -120,7 +132,7 @@ def synth(event, index):
 def insert(path, values):
     text = path.read_text().rstrip()
     document = json.loads(text)
-    assert all(key.startswith(('azatoth_', 'mixer.', 'subtitles.', 'entity.', 'item.')) for key in values)
+    assert all(key.startswith(('azatoth_', 'mixer.', 'subtitles.', 'entity.')) for key in values)
     existing = [key for key in values if key in document]
     if existing:
         assert all(document[key] == values[key] for key in values), path
@@ -130,6 +142,9 @@ def insert(path, values):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cue', action='append', choices=EVENTS, help='regenerate only the specified audio cue')
+    selected = parser.parse_args().cue
     directory = ASSET / 'sounds/azatoth'
     directory.mkdir(exist_ok=True)
     names = re.findall(r'new Cue\("([^"]+)"', JAVA.read_text())
@@ -138,16 +153,20 @@ def main():
     localizations = dict(ru_ru={}, en_us={})
     with tempfile.TemporaryDirectory() as work:
         for index, (name, event) in enumerate(EVENTS.items()):
-            pcm = synth(event, index)
-            wav = Path(work) / 'cue.wav'
-            with wave.open(str(wav), 'wb') as stream:
-                stream.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
-                stream.writeframes(pcm.astype('<i2').tobytes())
-            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(wav), '-map_metadata', '-1',
-                            '-c:a', 'libvorbis', '-q:a', '5', '-serial_offset', str(index + 1),
-                            '-fflags', '+bitexact', str(directory / f'{name}.ogg')], check=True)
+            if selected is None or name in selected:
+                pcm = synth(event, index)
+                wav = Path(work) / 'cue.wav'
+                with wave.open(str(wav), 'wb') as stream:
+                    stream.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
+                    stream.writeframes(pcm.astype('<i2').tobytes())
+                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(wav), '-map_metadata', '-1',
+                                '-c:a', 'libvorbis', '-q:a', '5', '-serial_offset', str(index + 1),
+                                '-fflags', '+bitexact', str(directory / f'{name}.ogg')], check=True)
             subtitle = f'subtitles.tears-of-ink.azatoth_{name}'
-            registry[f'azatoth_{name}'] = {'subtitle': subtitle, 'sounds': [f'tears-of-ink:azatoth/{name}']}
+            sound = f'tears-of-ink:azatoth/{name}'
+            if name == 'giga_beam':
+                sound = {'name': sound, 'attenuation_distance': 56}
+            registry[f'azatoth_{name}'] = {'subtitle': subtitle, 'sounds': [sound]}
             for i, translations in enumerate(localizations.values()):
                 translations[subtitle] = event[7 + i]
     insert(ASSET / 'sounds.json', registry)
@@ -156,7 +175,6 @@ def main():
         values['mixer.tears-of-ink.group.azatoth'] = 'Азатот' if ru else 'Azatoth'
         values['entity.tears-of-ink.azatoth'] = 'Азатот, Искатель Истины' if ru else 'Azatoth, Seeker of Truth'
         values['entity.tears-of-ink.azatoth_crystal'] = 'Кристалл Азатота' if ru else 'Azatoth’s Crystal'
-        values['item.tears-of-ink.azatoth_test_relic'] = 'Испытательная реликвия Азатота' if ru else 'Azatoth Test Relic'
         insert(ASSET / 'lang' / f'{lang}.json', values)
 
 
