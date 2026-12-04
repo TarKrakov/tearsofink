@@ -110,6 +110,21 @@
           "name": "tears-of-ink:ink_echo"
         }
       ]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.1
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:hope_essence"
+        }
+      ]
     }
   ]
 }
