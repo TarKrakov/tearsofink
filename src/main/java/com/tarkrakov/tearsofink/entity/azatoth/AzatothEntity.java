@@ -201,6 +201,7 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
         } else if (phase != Phase.COMPLETE && !pendingFinale) {
             tickFight(players);
         }
+        if (isRemoved()) return;
         bar.setProgress(phase == Phase.FINALE || phase == Phase.COMPLETE ? 0 : getHealth() / getMaxHealth());
         hover = Mth.approach(hover, phase == Phase.AIR || phase == Phase.ASCENSION && elapsed > 70 ? 1 : 0, .25f);
         publish();
@@ -266,7 +267,7 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
             }
             default -> {}
         }
-        if (phase == Phase.P1 && clip.isEmpty() && tickCount >= idleSound) {
+        if (phase == Phase.P1 && attacksAllowed() && clip.isEmpty() && tickCount >= idleSound) {
             sound("cloth", position());
             idleSound = tickCount + 115 + getRandom().nextInt(80);
         }
@@ -326,7 +327,10 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
     Vec3 forward() { return Vec3.directionFromRotation(0, getYRot()); }
     ServerLevel server() { return (ServerLevel) level(); }
     int group() { return group; }
-    boolean attacksAllowed() { return !pendingAscension && !pendingFinale; }
+    boolean attacksAllowed() {
+        return !isRemoved() && !pendingAscension && !pendingFinale
+                && (phase == Phase.P1 || phase == Phase.AIR || phase == Phase.P2);
+    }
     boolean air() { return phase == Phase.AIR; }
     boolean second() { return phase == Phase.P2; }
     float seconds() { return elapsed / 20f; }

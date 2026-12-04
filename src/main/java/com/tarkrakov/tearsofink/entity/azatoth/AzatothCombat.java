@@ -119,7 +119,9 @@ final class AzatothCombat {
     }
 
     void tick(List<ServerPlayer> players, ServerPlayer target, String clip, float before, float time) {
+        if (!boss.attacksAllowed()) return;
         tickOrbs(players);
+        if (!boss.attacksAllowed()) return;
         tickZones(players);
         if (!boss.attacksAllowed()) return;
         flashes.removeIf(flash -> boss.tickCount - flash.start >= flash.duration);
@@ -127,7 +129,7 @@ final class AzatothCombat {
             run(players, target, clip, before, time);
             return;
         }
-        if (target == null || boss.tickCount < next || !boss.attacksAllowed()) return;
+        if (target == null || boss.tickCount < next) return;
         if (linking) {
             Move[] continuation = switch (opener) {
                 case VOID -> {
@@ -299,7 +301,7 @@ final class AzatothCombat {
                 if (runBeam(players, target, clip, before, time)) return;
             }
         }
-        if (time >= AzatothPose.length(clip)) finish();
+        if (boss.attacksAllowed() && time >= AzatothPose.length(clip)) finish();
     }
 
     private void finish() {
@@ -359,7 +361,11 @@ final class AzatothCombat {
                     contact = true;
                 }
             }
-            if (victim != null) damage(victim, orb.at.subtract(orb.velocity.scale(2)), ORB_DAMAGE);
+            if (victim != null) {
+                damage(victim, orb.at.subtract(orb.velocity.scale(2)), ORB_DAMAGE);
+                // A lethal contact can end the trial and clear the hazards inside hurt().
+                if (!boss.attacksAllowed()) return;
+            }
             orb.at = end;
             if (age == 8 && orb.id % 2 == 0) boss.sound("orb_flight", end);
             if (contact || age >= (int) (RANGE / ORB_SPEED)) {
@@ -385,8 +391,10 @@ final class AzatothCombat {
                 for (ServerPlayer player : players) {
                     if (horizontal(player.position(), zone.at) <= ZONE_RADIUS
                             && player.getY() >= zone.at.y - .25 && player.getY() <= zone.at.y + 1.8
-                            && visible(zone.at.add(0, .35, 0), player.position().add(0, .55, 0)))
+                            && visible(zone.at.add(0, .35, 0), player.position().add(0, .55, 0))) {
                         damage(player, player.position().add(0, -.5, 0), ZONE_DAMAGE);
+                        if (!boss.attacksAllowed()) return;
+                    }
                 }
             }
             if (age >= ZONE_TICKS) {
@@ -410,7 +418,9 @@ final class AzatothCombat {
             Vec3 landing = player.position().add(push.scale(3.6));
             boolean safe = flatArea(landing, .55) && !inZone(landing, .8)
                     && walkable(player, player.position(), landing);
-            if (damage(player, boss.position(), REPULSE_DAMAGE) && safe) {
+            boolean hit = damage(player, boss.position(), REPULSE_DAMAGE);
+            if (!boss.attacksAllowed()) return;
+            if (hit && safe && player.isAlive()) {
                 player.push(push.x * .82, .22, push.z * .82);
                 player.hurtMarked = true;
             }
@@ -477,6 +487,7 @@ final class AzatothCombat {
                     || !visible(nearest, body)) continue;
             lastBeamContact.put(player.getUUID(), boss.tickCount + BEAM_CONTACT_TICKS);
             damage(player, beamFrom, BEAM_DAMAGE);
+            if (!boss.attacksAllowed()) return;
         }
     }
 
