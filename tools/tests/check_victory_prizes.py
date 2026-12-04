@@ -20,9 +20,10 @@ for trial, amounts in expected.items():
         assert entry["type"] == "minecraft:item"
         name = entry["name"].removeprefix("tears-of-ink:")
         if "conditions" in pool:
-            chance = {"berengar_trial": 0.1, "azatoth_trial": 0.15}[trial]
+            chance = {("berengar_trial", "ink_echo"): 0.1, ("azatoth_trial", "ink_echo"): 0.15,
+                      ("azatoth_trial", "hope_essence"): 0.1}[trial, name]
             assert pool["conditions"] == [{"condition": "minecraft:random_chance", "chance": chance}]
-            assert name == "ink_echo" and "functions" not in entry
+            assert "functions" not in entry
             bonus.append(name)
         elif "functions" not in entry:
             assert pool == {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "tears-of-ink:azatoth_test_relic"}]}
@@ -33,7 +34,8 @@ for trial, amounts in expected.items():
             assert fn["function"] == "minecraft:set_count" and fn["count"]["type"] == "minecraft:uniform"
             actual[name] = (fn["count"]["min"], fn["count"]["max"])
     assert actual == amounts
-    assert bonus == (["ink_echo"] if trial in ("berengar_trial", "azatoth_trial") else [])
+    assert bonus == {"orion_trial": [], "berengar_trial": ["ink_echo"],
+                     "azatoth_trial": ["ink_echo", "hope_essence"]}[trial]
     assert guaranteed == (["azatoth_test_relic"] if trial == "orion_trial" else [])
 print("All three victory prize tables match their resource ranges and bonuses.")
 
