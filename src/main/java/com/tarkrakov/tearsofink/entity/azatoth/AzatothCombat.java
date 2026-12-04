@@ -502,7 +502,9 @@ final class AzatothCombat {
     private void releaseOrbs(ServerPlayer target, float mark) {
         Vec3 at = hand(mark);
         Vec3 direction = target.position().add(0, .95, 0).subtract(at).normalize();
-        for (float split : new float[]{-.145f, .145f}) {
+        // Keep all three authored release events; the middle airborne volley is a single orb.
+        float[] splits = boss.air() && mark == ORB_MARKS[1] ? new float[]{0f} : new float[]{-.145f, .145f};
+        for (float split : splits) {
             if (orbs.size() >= orbLimit()) break;
             Vec3 velocity = direction.yRot(split).scale(ORB_SPEED);
             orbs.add(new Orb(target.getUUID(), ++orbId, boss.tickCount, at, velocity));
@@ -510,7 +512,7 @@ final class AzatothCombat {
         boss.sound("orb_release", at);
     }
 
-    private int orbLimit() { return boss.air() ? (boss.group() == 1 ? 11 : 16) : boss.group() == 1 ? 8 : 12; }
+    private int orbLimit() { return boss.air() ? (boss.group() == 1 ? 9 : 13) : boss.group() == 1 ? 8 : 12; }
 
     private int zoneLimit() {
         return boss.airPressure() ? 4 + AzatothTuning.columns(boss.group()) : boss.second() ? 4 : boss.group() == 1 ? 2 : 3;

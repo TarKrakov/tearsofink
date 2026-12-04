@@ -72,7 +72,8 @@ final class AzatothVisuals {
                     warn = Math.max(warn, ease((age - mark + 9) / 9));
                     Vec3 start = read(zone, "hand");
                     float t = clamp((age - mark + 9) / 9);
-                    for (int i = -1; i <= 1; i += 2) {
+                    int first = phase.equals("ASCENSION") || phase.equals("AIR") ? 0 : -1;
+                    for (int i = first; i <= 1; i += 2) {
                         var flight = start.lerp(at.add(i * .45, .35, i * .38), t)
                                 .add(0, .8 * Mth.sin(t * Mth.PI), 0);
                         orb(flight, .52, .78f);
