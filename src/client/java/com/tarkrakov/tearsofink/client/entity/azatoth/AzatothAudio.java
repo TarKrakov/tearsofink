@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.client.entity.azatoth;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothPlayback;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothSounds;
+import com.tarkrakov.tearsofink.entity.azatoth.AzatothTuning;
 import java.util.HashMap;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
@@ -10,6 +11,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
@@ -62,7 +65,7 @@ final class AzatothAudio {
             var state = boss.visualFrame().state();
             String phase = state.getString("phase");
             boolean active = !boss.isRemoved() && (beam
-                    ? state.getString("clip").equals("beam_loop") && state.contains("beam_from")
+                    ? beamPosition(state) != null
                     : phase.equals("AIR") || phase.equals("ASCENSION") && state.getInt("tick") >= 50);
             var sounds = Minecraft.getInstance().getSoundManager();
             if (active && !playing) {
@@ -79,10 +82,22 @@ final class AzatothAudio {
 
         @Override public boolean canStartSilent() { return true; }
         @Override public void tick() {
-            Vec3 at = beam ? AzatothPlayback.read(boss.visualFrame().state(), "beam_from") : boss.position().add(0, 3, 0);
+            Vec3 at = beam ? beamPosition(boss.visualFrame().state()) : boss.position().add(0, 3, 0);
+            if (at == null) return;
             x = at.x;
             y = at.y;
             z = at.z;
+        }
+
+        private Vec3 beamPosition(CompoundTag state) {
+            if (state.getBoolean("giga_firing")) return AzatothPlayback.read(state, "giga_from");
+            if (state.getString("clip").equals("beam_loop") && state.contains("beam_from"))
+                return AzatothPlayback.read(state, "beam_from");
+            if (state.contains("columns_start") && state.getInt("clock") - state.getInt("columns_start") >= AzatothTuning.COLUMN_WARNING) {
+                var columns = state.getList("columns", Tag.TAG_COMPOUND);
+                if (!columns.isEmpty()) return AzatothPlayback.read(columns.getCompound(0), "end");
+            }
+            return null;
         }
     }
 }

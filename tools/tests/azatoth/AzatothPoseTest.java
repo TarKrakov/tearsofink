@@ -15,6 +15,7 @@ public final class AzatothPoseTest {
         allAuthoredKeys();
         castsPreserveBase();
         synchronizedHandoff();
+        acceleratedCastAndRitual();
         finale();
         encounterGeometry();
         System.out.println("Azatoth pose, events, finale and combat geometry passed");
@@ -124,6 +125,44 @@ public final class AzatothPoseTest {
         check(start.pivot().distanceTo(released.pivot()) < .0001 && end.pivot().distanceTo(grip.pivot()) < .0001,
                 "World path matches the released and caught position");
         check(Math.abs(end.rotation().dot(grip.rotation())) > .9999, "Catch matches orientation");
+    }
+
+    private static void acceleratedCastAndRitual() {
+        AzatothPlayback playback = new AzatothPlayback();
+        CompoundTag packet = new CompoundTag();
+        packet.putInt("sequence", 1);
+        packet.putString("clip", "cast_projectile");
+        packet.putFloat("rate", 1.52f);
+        playback.advance(packet);
+        float previous = 0;
+        int releases = 0;
+        for (int tick = 1; tick <= 43; tick++) {
+            packet = packet.copy();
+            packet.putInt("tick", tick);
+            playback.advance(packet);
+            float time = playback.frame().time(1);
+            close(time, tick * 1.52f / 20, "Faster animation uses the server rate");
+            for (float mark : AzatothTuning.ORB_MARKS)
+                if (AzatothTuning.crossed(previous, time, mark)) releases++;
+            previous = time;
+        }
+        check(releases == 3, "Faster casts still release all three volleys exactly once");
+        check(AzatothTuning.columns(0) == 0 && AzatothTuning.columns(1) == 1
+                && AzatothTuning.columns(3) == 3 && AzatothTuning.columns(6) == 4, "Column roster cap");
+        Vec3 column = new Vec3(0, AzatothTuning.SKY_HEIGHT, 0);
+        Vec3 advance = AzatothTuning.columnStep(column, new Vec3(12, 82, 10));
+        close((float) advance.distanceTo(column), (float) AzatothTuning.COLUMN_SPEED, "Column chases at a capped speed");
+        check(advance.y == column.y, "Column top remains at circle height");
+        check(AzatothTuning.columnStep(column, new Vec3(.03, 82, 0)).equals(column.add(.03, 0, 0)),
+                "Column does not overshoot a nearby target");
+
+        Vec3 corner = new Vec3(-19.5, 82.34, 107.5);
+        var planted = AzatothGigaBeam.plantedStaff(corner);
+        check(planted.rotation().transform(new Vector3f(-1, 0, 0)).distance(new Vector3f(0, 1, 0)) < EPSILON,
+                "Detached staff stands upright");
+        close((float) planted.pivot().distanceTo(new Vec3(1.5, 82.04, 86.5)), 0, "Staff anchors at the arena center");
+        var grip = AzatothPose.authored("beam_end", 2.1f).staffFrame(corner, 45);
+        close((float) planted.blend(grip, 1).pivot().distanceTo(grip.pivot()), 0, "Ritual catch rejoins the grip");
     }
 
     private static double palmGap(float mark) {

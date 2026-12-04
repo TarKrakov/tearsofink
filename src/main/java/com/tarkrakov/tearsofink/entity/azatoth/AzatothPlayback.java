@@ -32,7 +32,8 @@ public final class AzatothPlayback {
     Frame frame() { return frame; }
 
     void advance(CompoundTag state) {
-        float reported = state.getInt("tick") / 20f;
+        float rate = state.contains("rate") ? state.getFloat("rate") : 1;
+        float reported = state.getInt("tick") * rate / 20f;
         float latestBase = state.getFloat("base");
         float base = frame.baseTo;
         float from = frame.to;
@@ -45,18 +46,20 @@ public final class AzatothPlayback {
             from = reported;
             to = reported;
         } else {
-            to = state.getString("clip").isEmpty() ? reported : advanceClock(from, reported);
+            to = state.getString("clip").isEmpty() ? reported : advanceClock(from, reported, rate);
         }
         if (sequence < 0) base = latestBase;
         sequence = state.getInt("sequence");
-        frame = new Frame(state, frame.state, from, to, base, advanceClock(base, latestBase),
+        frame = new Frame(state, frame.state, from, to, base, advanceClock(base, latestBase, 1),
                 frame.walkTo, state.getFloat("walk"), frame.hoverTo, state.getFloat("hover"),
                 age > 4 ? null : handoff, age);
     }
 
-    private static float advanceClock(float time, float reported) {
-        return Math.max(time, Math.min(time + Mth.clamp(.05f + (reported - time) * .22f, .015f, .075f),
-                reported + .05f));
+    private static float advanceClock(float time, float reported, float rate) {
+        float step = .05f * rate;
+        float predicted = time + step;
+        float correction = Mth.clamp((reported - predicted) * .22f, -.7f * step, .5f * step);
+        return Math.max(time, Math.min(predicted + correction, reported + step));
     }
 
     public static void write(CompoundTag outer, String key, Vec3 point) {

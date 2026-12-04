@@ -24,9 +24,11 @@ import net.minecraft.world.phys.Vec3;
 
 final class AzatothCombat {
     private enum Move {
-        PROJECTILE("cast_projectile", 100, 80), VOID("cast_void", 95, 65),
-        REPULSE("cast_repulse", 100, 75), TELEPORT("teleport", 90, 45),
-        BEAM("beam_start", 160, 120), DASH("dash", 100, 100);
+        PROJECTILE("cast_projectile", 70, 38), VOID("cast_void", 68, 43),
+        REPULSE("cast_repulse", FIRST_REPULSE_TICKS, 68), TELEPORT("teleport", FIRST_TELEPORT_TICKS, 37),
+        TELEPORT_FAR("teleport", FIRST_TELEPORT_TICKS, 37), TELEPORT_CLOSE("teleport", FIRST_TELEPORT_TICKS, 37),
+        BEAM("beam_start", 104, 57), DASH("dash", FIRST_DASH_TICKS, 63),
+        COLUMNS("cast_void", COLUMN_COOLDOWN, COLUMN_COOLDOWN), GIGA("teleport", 640, 640);
 
         final String clip;
         final int firstCooldown, secondCooldown;
@@ -36,10 +38,24 @@ final class AzatothCombat {
             this.firstCooldown = firstCooldown;
             this.secondCooldown = secondCooldown;
         }
+
+        Move cooldownKey() { return clip.equals("teleport") && this != GIGA ? TELEPORT : this; }
+    }
+
+    private enum Pattern {
+        WITHDRAW(Move.TELEPORT_FAR, Move.VOID, Move.BEAM),
+        PRESSURE(Move.TELEPORT_CLOSE, Move.REPULSE, Move.BEAM),
+        FLANK(Move.PROJECTILE, Move.TELEPORT, Move.BEAM),
+        PIN(Move.VOID, Move.PROJECTILE, Move.REPULSE);
+
+        final Move[] moves;
+
+        Pattern(Move... moves) { this.moves = moves; }
     }
 
     private record Plan(Move move, Vec3 point) {}
     private record Zone(Vec3 at, Vec3 hand, int start) {}
+    private record Column(UUID target, Vec3 previous, Vec3 at, Vec3 end) {}
     private record Flash(String texture, Vec3 at, Vec3 normal, float size, int start, int duration) {}
     private static final class Orb {
         final UUID target;
@@ -56,22 +72,29 @@ final class AzatothCombat {
     }
 
     private final AzatothEntity boss;
+    private final AzatothGigaBeam giga;
     private final Map<Move, Integer> ready = new EnumMap<>(Move.class);
     private final Map<UUID, Integer> lastBeamContact = new HashMap<>();
     private final List<Orb> orbs = new ArrayList<>();
     private final List<Zone> zones = new ArrayList<>();
     private final List<Flash> flashes = new ArrayList<>();
-    private Move opener;
+    private final List<Column> columns = new ArrayList<>();
+    private Pattern pattern, previousPattern;
+    private Move previousMove;
     private Plan active;
-    private int next, chain, attempts, hits, orbId, lastOrbImpact;
-    private boolean linking, secondZone, beamAborted;
+    private ServerPlayer repulseTarget;
+    private int next, chain, continuationEnds, attempts, hits, orbId, lastOrbImpact, nextAirZones, columnsStart;
+    private boolean beamAborted;
     private Vec3 dashFrom, aim, beamFrom, beamTo;
     private String decision = "idle";
 
-    AzatothCombat(AzatothEntity boss) { this.boss = boss; }
+    AzatothCombat(AzatothEntity boss) {
+        this.boss = boss;
+        giga = new AzatothGigaBeam(boss, this);
+    }
 
     static List<String> diagnostics() {
-        return List.of("projectile", "void", "repulse", "teleport", "beam", "dash");
+        return List.of("projectile", "void", "repulse", "teleport", "beam", "dash", "columns", "giga");
     }
 
     boolean diagnose(String name, ServerPlayer target, List<ServerPlayer> players) {
@@ -80,8 +103,7 @@ final class AzatothCombat {
             Plan plan = plan(move, target, players, false);
             if (plan == null) return false;
             chain = 0;
-            opener = move;
-            linking = false;
+            pattern = null;
             start(plan, target, "operator");
             return true;
         }
@@ -90,19 +112,30 @@ final class AzatothCombat {
 
     String status() {
         return decision + " / chain=" + chain + " / orb=" + orbs.size() + " / zone=" + zones.size()
-                + " / hits=" + hits + "/" + attempts + " / pause=" + Math.max(0, next - boss.tickCount)
+                + " / columns=" + columns.size() + " / hits=" + hits + "/" + attempts + " / pause=" + Math.max(0, next - boss.tickCount)
                 + " / pos=" + boss.blockPosition().toShortString();
     }
 
     void recover(int ticks) { next = boss.tickCount + ticks; }
-    boolean holdsPosition() { return active != null && (active.move == Move.BEAM || active.move == Move.DASH); }
-    boolean mayApproach() { return active != null || !linking && boss.tickCount >= next; }
+    void beginSecond() {
+        ready.clear();
+        ready.put(Move.GIGA, boss.tickCount + 200);
+        recover(6);
+    }
+
+    boolean holdsPosition() {
+        return active != null && switch (active.move) {
+            case BEAM, DASH, TELEPORT, TELEPORT_CLOSE, TELEPORT_FAR, GIGA -> true;
+            case REPULSE -> boss.seconds() < FLICK;
+            default -> false;
+        };
+    }
+    boolean mayApproach() { return active != null || pattern == null && boss.tickCount >= next; }
     boolean mayTurn() {
         if (active == null) return true;
         return switch (active.move) {
-            case BEAM -> boss.seconds() < 1.8f && aim == null;
-            case REPULSE -> boss.seconds() < .72f;
-            case DASH, TELEPORT -> false;
+            case BEAM -> boss.seconds() < 1.65f && aim == null;
+            case REPULSE, DASH, TELEPORT, TELEPORT_CLOSE, TELEPORT_FAR, GIGA -> false;
             default -> true;
         };
     }
@@ -112,10 +145,21 @@ final class AzatothCombat {
         beamFrom = beamTo = aim = null;
         orbs.clear();
         zones.clear();
+        columns.clear();
         flashes.clear();
+        giga.clear();
         lastBeamContact.clear();
-        linking = false;
-        chain = 0;
+        ready.clear();
+        pattern = previousPattern = null;
+        previousMove = null;
+        repulseTarget = null;
+        nextAirZones = chain = 0;
+    }
+
+    void tickAscent(List<ServerPlayer> players) {
+        tickZones(players);
+        if (boss.hazardsAllowed()) airZones(players);
+        expireFlashes();
     }
 
     void tick(List<ServerPlayer> players, ServerPlayer target, String clip, float before, float time) {
@@ -124,107 +168,200 @@ final class AzatothCombat {
         if (!boss.attacksAllowed()) return;
         tickZones(players);
         if (!boss.attacksAllowed()) return;
-        flashes.removeIf(flash -> boss.tickCount - flash.start >= flash.duration);
+        tickColumns(players);
+        if (!boss.attacksAllowed()) return;
+        if (boss.air()) airZones(players);
+        expireFlashes();
+
+        if (!boss.air() && (active == null || active.move != Move.REPULSE && active.move != Move.GIGA)
+                && reactToClosePlayer(players)) return;
         if (active != null) {
             run(players, target, clip, before, time);
             return;
         }
         if (target == null || boss.tickCount < next) return;
-        if (linking) {
-            Move[] continuation = switch (opener) {
-                case VOID -> {
-                    if (chain != 1) yield new Move[]{Move.BEAM};
-                    if (secondZone) yield new Move[]{Move.VOID, Move.REPULSE, Move.BEAM, Move.TELEPORT};
-                    yield new Move[]{Move.REPULSE, Move.TELEPORT, Move.BEAM};
-                }
-                case PROJECTILE -> chain == 1 ? new Move[]{Move.TELEPORT, Move.BEAM} : new Move[]{Move.BEAM};
-                default -> new Move[0];
-            };
-            for (Move move : continuation) {
-                Plan plan = plan(move, target, players, true);
-                if (plan != null) {
-                    start(plan, target, "continuation of " + opener);
-                    return;
-                }
+        if (boss.second()) {
+            if (pattern != null && continuePattern(target, players)) return;
+            Plan special = plan(Move.GIGA, target, players, true);
+            if (special != null) {
+                chain = 0;
+                start(special, target, "staff ritual");
+                return;
             }
-            linking = false;
-            decision = "recovery: no safe continuation";
-            recover(24);
-            return;
+            if (choosePattern(target, players)) return;
         }
+        chooseSingle(target, players);
+    }
+
+    private boolean reactToClosePlayer(List<ServerPlayer> players) {
+        if (!ready(Move.REPULSE)) return false;
+        ServerPlayer closest = null;
+        double nearest = REPULSE_RADIUS + .01;
+        for (ServerPlayer player : players) {
+            double distance = horizontal(player.position(), boss.position());
+            if (distance < nearest && repulseTargetInRange(player)) {
+                closest = player;
+                nearest = distance;
+            }
+        }
+        if (closest == null) return false;
+        boolean arrived = active != null && active.move == Move.TELEPORT_CLOSE
+                && boss.seconds() >= SNAP && horizontal(active.point, boss.position()) < .3;
+        boolean planned = (active == null || arrived) && pattern != null && chain < pattern.moves.length
+                && pattern.moves[chain] == Move.REPULSE;
+        if (!planned) {
+            pattern = null;
+            chain = 0;
+        }
+        if (active != null && active.move == Move.BEAM) boss.sound("beam_end", staff(boss.seconds()));
+        start(new Plan(Move.REPULSE, null), closest, planned ? pattern.name() : "close response");
+        return true;
+    }
+
+    private boolean continuePattern(ServerPlayer target, List<ServerPlayer> players) {
+        Plan follow = plan(pattern.moves[chain], target, players, true);
+        if (follow != null) {
+            start(follow, target, pattern.name());
+            return true;
+        }
+        if (boss.tickCount < continuationEnds) {
+            recover(2);
+            return true;
+        }
+        pattern = null;
+        return false;
+    }
+
+    private boolean choosePattern(ServerPlayer target, List<ServerPlayer> players) {
+        double distance = horizontal(target.position(), boss.position());
+        double best = Double.NEGATIVE_INFINITY;
+        Plan selected = null;
+        for (Pattern candidate : Pattern.values()) {
+            if (candidate == previousPattern || !ready(candidate.moves[1]) || !ready(candidate.moves[2])) continue;
+            Plan start = plan(candidate.moves[0], target, players, true);
+            if (start == null) continue;
+            double score = switch (candidate) {
+                case WITHDRAW -> distance < 13 ? 9 : 6;
+                case PRESSURE -> distance > REPULSE_RADIUS ? 10 : 4;
+                case FLANK -> distance > 12 ? 9 : 7;
+                case PIN -> distance < 15 ? 8 : 5;
+            };
+            score += boss.getRandom().nextDouble() * 4;
+            if (score > best) {
+                best = score;
+                selected = start;
+                pattern = candidate;
+            }
+        }
+        if (selected == null) return false;
+        previousPattern = pattern;
+        chain = 0;
+        start(selected, target, pattern.name());
+        return true;
+    }
+
+    private void chooseSingle(ServerPlayer target, List<ServerPlayer> players) {
         Plan choice = null;
         double best = Double.NEGATIVE_INFINITY;
+        double distance = horizontal(target.position(), boss.position());
         for (Move move : Move.values()) {
+            if (move == Move.GIGA || move == Move.TELEPORT_CLOSE || move == Move.TELEPORT_FAR) continue;
             Plan plan = plan(move, target, players, true);
             if (plan == null) continue;
-            double distance = horizontal(target.position(), boss.position());
             double score = switch (move) {
-                case PROJECTILE -> distance > 7 ? 8 : 4;
-                case VOID -> distance > 4 ? 8.5 : 6;
-                case REPULSE -> 12;
-                case TELEPORT -> boss.second() && distance > 13 ? 13 : distance > 14 ? 8 : 3;
-                case BEAM -> distance > 9 ? 10 : 4;
-                case DASH -> distance > 12 ? 9 : 2;
+                case PROJECTILE -> boss.air() ? 18 : 9;
+                case VOID -> boss.air() ? 5 : 8;
+                case REPULSE -> 13;
+                case TELEPORT -> distance > 15 || distance < 9 ? 15 : 12;
+                case BEAM -> distance > 10 ? 10 : 6;
+                case DASH -> distance > 10 || distance < 4.5 ? 16 : 8;
+                case COLUMNS -> 22;
+                default -> throw new IllegalStateException("Not a standalone attack: " + move);
             };
-            score += boss.getRandom().nextDouble() * 3 - (move == opener ? 15 : 0);
+            int repetition = boss.air() && move == Move.PROJECTILE ? 3 : 7;
+            score += boss.getRandom().nextDouble() * 2 - (move == previousMove ? repetition : 0);
             if (score > best) { choice = plan; best = score; }
         }
         if (choice == null) {
             decision = "holding: range, line of sight, cooldown or escape";
-            recover(6);
+            recover(3);
             return;
         }
-        opener = choice.move;
         chain = 0;
         start(choice, target, "opener");
     }
 
+    private boolean ready(Move move) {
+        return boss.tickCount >= ready.getOrDefault(move.cooldownKey(), 0);
+    }
+
+    private boolean repulseTargetInRange(ServerPlayer target) {
+        return horizontal(target.position(), boss.position()) <= REPULSE_RADIUS
+                && target.getY() < FLOOR + 2.4 && boss.hasLineOfSight(target);
+    }
+
     private Plan plan(Move move, ServerPlayer target, List<ServerPlayer> players, boolean cooldown) {
-        if (cooldown && boss.tickCount < ready.getOrDefault(move, 0)) return null;
+        if (cooldown && !ready(move)) return null;
         double distance = horizontal(target.position(), boss.position());
         boolean visible = boss.hasLineOfSight(target);
         Vec3 position = boss.position();
         return switch (move) {
             case PROJECTILE -> visible && distance < RANGE - 2 && orbs.size() <= orbLimit() - 2 ? new Plan(move, null) : null;
             case VOID -> {
-                if (!visible || distance > 24 || zones.size() >= (boss.group() == 1 ? 2 : 3)) yield null;
+                if (!visible || distance > 24 || zones.size() >= zoneLimit()) yield null;
                 Vec3 velocity = target.getDeltaMovement().multiply(1, 0, 1);
                 if (velocity.length() > .15) velocity = velocity.normalize().scale(.15);
                 Vec3 p = target.position().add(velocity.scale(7)).with(Direction.Axis.Y, FLOOR);
-                yield flatArea(p, ZONE_RADIUS) && escapes(players, p, null, null) ? new Plan(move, p) : null;
+                yield flatArea(p, ZONE_RADIUS) && escapes(players, p, null, null, BEAM_RADIUS) ? new Plan(move, p) : null;
             }
-            case REPULSE -> !boss.air() && visible && distance <= REPULSE_RADIUS && target.getY() < FLOOR + 2.4
-                    && escapes(players, null, null, null) ? new Plan(move, null) : null;
-            case TELEPORT -> {
-                if (boss.air()) yield null;
-                Vec3 at = teleportSite(target, players);
+            case REPULSE -> !boss.air() && repulseTargetInRange(target) ? new Plan(move, null) : null;
+            case TELEPORT, TELEPORT_FAR, TELEPORT_CLOSE -> {
+                Vec3 at = boss.air() ? null : teleportSite(target, players, move);
                 yield at == null ? null : new Plan(move, at);
             }
             case BEAM -> {
-                if (!visible || distance < 4 || distance > RANGE - 2) yield null;
+                if (!visible || distance < 3 || distance > RANGE - 2) yield null;
                 Vec3 from = boss.pose(0).staff(position, boss.getYRot());
-                yield escapes(players, null, from, feetAim(target)) ? new Plan(move, null) : null;
+                yield escapes(players, null, from, beamEnd(from, feetAim(target), RANGE), BEAM_RADIUS)
+                        ? new Plan(move, null) : null;
             }
             case DASH -> {
-                if (boss.air() || boss.second() || distance < 10 || distance > 23) yield null;
-                Vec3 to = position.add(target.position().subtract(position).multiply(1, 0, 1).normalize().scale(DASH_DISTANCE));
-                yield boss.clearTravel(position, to) && !inZone(to, .7) ? new Plan(move, to) : null;
+                if (boss.air() || distance > 25 || distance >= 5 && distance < 8) yield null;
+                Vec3 direction = target.position().subtract(position).multiply(1, 0, 1).normalize();
+                if (direction.lengthSqr() < .01) direction = boss.forward();
+                if (distance < 5) direction = direction.reverse();
+                Vec3 destination = null;
+                for (float angle : new float[]{0, .6f, -.6f}) {
+                    Vec3 at = position.add(direction.yRot(angle).scale(DASH_DISTANCE));
+                    if (safeArrival(at, players) && boss.clearTravel(position, at)) { destination = at; break; }
+                }
+                yield destination == null ? null : new Plan(move, destination);
+            }
+            case COLUMNS -> boss.air() && columns.isEmpty() ? new Plan(move, null) : null;
+            case GIGA -> {
+                Vec3 corner = boss.second() ? giga.chooseCorner(players) : null;
+                yield corner == null ? null : new Plan(move, corner);
             }
         };
     }
 
-    private Vec3 teleportSite(ServerPlayer target, List<ServerPlayer> players) {
+    private Vec3 teleportSite(ServerPlayer target, List<ServerPlayer> players, Move move) {
         Vec3 back = boss.position().subtract(target.position()).multiply(1, 0, 1).normalize();
         if (back.lengthSqr() < .01) back = boss.forward();
+        double[] ranges = switch (move) {
+            case TELEPORT_FAR -> new double[]{17, 15, 13};
+            case TELEPORT_CLOSE -> new double[]{6, 7.5};
+            default -> new double[]{8, 11};
+        };
         Vec3 best = null;
         double bestScore = Double.NEGATIVE_INFINITY;
         for (int angle : new int[]{65, -65, 110, -110, 150, -150, 25, -25}) {
-            for (double range : new double[]{7, 9}) {
+            for (double range : ranges) {
                 Vec3 at = target.position().add(back.yRot(angle * Mth.DEG_TO_RAD).scale(range))
                         .with(Direction.Axis.Y, FLOOR + LOW_HEIGHT);
                 if (at.distanceTo(boss.position()) < 4 || !safeArrival(at, players)) continue;
                 if (!visible(at.add(0, 2.1, 0), target.getEyePosition())) continue;
-                double score = 9 - Math.abs(7.5 - range) - .07 * at.distanceTo(boss.position())
+                double score = 9 - Math.abs(ranges[0] - range) - .07 * at.distanceTo(boss.position())
                         + boss.getRandom().nextDouble() * .8;
                 if (score > bestScore) { best = at; bestScore = score; }
             }
@@ -232,7 +369,7 @@ final class AzatothCombat {
         return best;
     }
 
-    private boolean safeArrival(Vec3 at, List<ServerPlayer> players) {
+    boolean safeArrival(Vec3 at, List<ServerPlayer> players) {
         return boss.canStand(at) && !inZone(at, .9) && players.stream().noneMatch(p -> horizontal(p.position(), at) < 3)
                 && flatArea(at, 1.4);
     }
@@ -240,57 +377,73 @@ final class AzatothCombat {
     private void start(Plan plan, ServerPlayer target, String why) {
         active = plan;
         Move move = plan.move;
+        previousMove = move;
         chain++;
-        if (chain == 1) secondZone = boss.second() && move == Move.VOID && boss.getRandom().nextFloat() < .24f;
         decision = why + " / " + move.name().toLowerCase(Locale.ROOT) + " vs " + target.getScoreboardName();
-        ready.put(move, boss.tickCount + (boss.second() ? move.secondCooldown : move.firstCooldown));
-        boss.turn(target.position(), move == Move.DASH ? 40 : 14);
-        boss.play(move.clip);
+        int cooldown = boss.second() ? move.secondCooldown : move.firstCooldown;
+        ready.put(move.cooldownKey(), boss.tickCount + (boss.air() && move == Move.PROJECTILE ? 42 : cooldown));
+        repulseTarget = move == Move.REPULSE ? target : null;
+        boss.turn(target.position(), move == Move.REPULSE ? 180 : 40);
+        boss.play(move.clip, move == Move.GIGA ? 1 : castRate());
         aim = beamFrom = beamTo = null;
         beamAborted = false;
         Vec3 at = boss.position();
         switch (move) {
             case PROJECTILE -> boss.sound("orb_form", boss.pose(0).hand(at, boss.getYRot()));
             case REPULSE -> boss.sound("repulse_ready", at);
-            case TELEPORT -> {
-                boss.sound("teleport_open", at);
-                boss.sound("teleport_open", plan.point);
-            }
+            case TELEPORT, TELEPORT_CLOSE, TELEPORT_FAR -> openTeleport(plan.point);
             case BEAM -> boss.sound("beam_charge", boss.pose(0).staff(at, boss.getYRot()));
             case DASH -> { dashFrom = at; boss.sound("dash", at); }
+            case GIGA -> giga.start(plan.point);
             default -> {}
         }
         TearsOfInk.LOGGER.debug("Azatoth {} {}", boss.getUUID(), boss.combatStatus());
     }
 
+    private float castRate() { return boss.second() ? 1.52f : boss.air() ? 1.48f : 1.28f; }
+
+    void openTeleport(Vec3 to) {
+        boss.sound("teleport_open", boss.position());
+        boss.sound("teleport_open", to);
+    }
+
+    void teleport(Vec3 at) {
+        Vec3 from = boss.position();
+        boss.sound("teleport_snap", hand(SNAP));
+        flash("teleport_burst", from.add(0, 1.2, 0), Vec3.ZERO, 3.8f, 13);
+        boss.snap(at);
+        flash("teleport_burst", at.add(0, 1.2, 0), Vec3.ZERO, 3.8f, 13);
+        boss.sound("teleport_fold", from);
+        boss.sound("teleport_fold", at);
+    }
+
     private void run(List<ServerPlayer> players, ServerPlayer target, String clip, float before, float time) {
+        float end = AzatothPose.length(clip);
         switch (active.move) {
             case PROJECTILE -> {
+                end = 3.18f;
                 if (target != null) for (float mark : ORB_MARKS) {
                     if (crossed(before, time, mark)) releaseOrbs(target, mark);
                     if (crossed(before, time, mark - .30f) && mark > 1) boss.sound("orb_form", hand(time));
                 }
             }
             case VOID -> {
-                if (crossed(before, time, VOID) && escapes(players, active.point, null, null)) {
-                    Vec3 at = active.point;
-                    zones.add(new Zone(at, hand(VOID), boss.tickCount));
-                    boss.sound("zone_form", at);
-                }
+                end = 1.94f;
+                if (crossed(before, time, VOID)) addZone(players, active.point, hand(VOID));
             }
             case REPULSE -> {
+                end = 1.74f;
+                if (time < .78f && players.contains(repulseTarget)) boss.turn(repulseTarget.position(), 30);
                 if (crossed(before, time, FLICK)) repulse(players);
             }
-            case TELEPORT -> {
+            case TELEPORT, TELEPORT_CLOSE, TELEPORT_FAR -> {
                 if (crossed(before, time, SNAP) && target != null && safeArrival(active.point, players)) {
-                    Vec3 from = boss.position();
-                    Vec3 at = active.point;
-                    boss.sound("teleport_snap", hand(SNAP));
-                    flash("teleport_burst", from.add(0, 1.2, 0), Vec3.ZERO, 3.8f, 13);
-                    boss.snap(at);
-                    flash("teleport_burst", at.add(0, 1.2, 0), Vec3.ZERO, 3.8f, 13);
-                    boss.sound("teleport_fold", from);
-                    boss.sound("teleport_fold", at);
+                    boolean closeEnough = active.move != Move.TELEPORT_CLOSE
+                            || horizontal(target.position(), active.point) <= REPULSE_RADIUS;
+                    if (closeEnough) {
+                        teleport(active.point);
+                        boss.turn(target.position(), 180);
+                    }
                 }
             }
             case DASH -> {
@@ -299,24 +452,36 @@ final class AzatothCombat {
             }
             case BEAM -> {
                 if (runBeam(players, target, clip, before, time)) return;
+                end = .92f;
+            }
+            case COLUMNS -> {
+                end = 1.94f;
+                if (crossed(before, time, VOID)) startColumns(players);
+            }
+            case GIGA -> {
+                if (giga.tick(players)) finish();
+                return;
             }
         }
-        if (boss.attacksAllowed() && time >= AzatothPose.length(clip)) finish();
+        if (boss.attacksAllowed() && time >= end) finish();
     }
 
     private void finish() {
-        Move last = active.move;
         active = null;
         beamFrom = beamTo = aim = null;
+        repulseTarget = null;
         boss.play("");
-        linking = boss.second() && last != Move.BEAM && chain < 3
-                && (opener == Move.PROJECTILE && (last == Move.PROJECTILE || last == Move.TELEPORT)
-                || opener == Move.VOID && (last == Move.VOID || last == Move.TELEPORT || last == Move.REPULSE));
-        if (linking) {
-            recover(8 + boss.getRandom().nextInt(5));
-            if (last == Move.VOID && chain == 1 && secondZone) next = Math.max(next, ready.get(Move.VOID));
-        } else if (boss.second()) recover(20 + boss.getRandom().nextInt(11));
-        else recover((boss.air() ? 24 : 16) + boss.getRandom().nextInt(9));
+        if (pattern != null && chain < pattern.moves.length) {
+            recover(3);
+            continuationEnds = boss.tickCount + 15;
+        } else {
+            pattern = null;
+            recover(boss.second() ? 8 + boss.getRandom().nextInt(4) : boss.air() ? 4 : 7 + boss.getRandom().nextInt(4));
+        }
+    }
+
+    private void expireFlashes() {
+        flashes.removeIf(flash -> boss.tickCount - flash.start >= flash.duration);
     }
 
     private Vec3 hand(float time) { return boss.pose(time).hand(boss.position(), boss.getYRot()); }
@@ -333,7 +498,72 @@ final class AzatothCombat {
         boss.sound("orb_release", at);
     }
 
-    private int orbLimit() { return boss.group() == 1 ? 8 : 12; }
+    private int orbLimit() { return boss.air() ? (boss.group() == 1 ? 11 : 16) : boss.group() == 1 ? 8 : 12; }
+
+    private int zoneLimit() {
+        return boss.airPressure() ? 4 + AzatothTuning.columns(boss.group()) : boss.second() ? 4 : boss.group() == 1 ? 2 : 3;
+    }
+
+    private boolean addZone(List<ServerPlayer> players, Vec3 at, Vec3 source) {
+        if (zones.size() >= zoneLimit() || !flatArea(at, ZONE_RADIUS) || !escapes(players, at, null, null, BEAM_RADIUS))
+            return false;
+        zones.add(new Zone(at, source, boss.tickCount));
+        boss.sound("zone_form", at);
+        return true;
+    }
+
+    private void airZones(List<ServerPlayer> players) {
+        if (players.isEmpty() || boss.tickCount < nextAirZones) return;
+        nextAirZones = boss.tickCount + 29;
+        int remaining = Math.min(4, players.size() + 1);
+        float heading = boss.getRandom().nextFloat() * Mth.TWO_PI;
+        Vec3 source = boss.position().add(0, 3.4, 0);
+        for (int i = 0; i < 12 && remaining > 0 && zones.size() < zoneLimit(); i++) {
+            ServerPlayer player = players.get(i % players.size());
+            Vec3 offset = i == 0 ? player.getDeltaMovement().multiply(4, 0, 4) :
+                    new Vec3(4.5 + (i % 3) * .8, 0, 0).yRot(heading + i * 1.94f);
+            Vec3 at = player.position().add(offset).with(Direction.Axis.Y, FLOOR);
+            if (!inZone(at, .8) && addZone(players, at, source)) remaining--;
+        }
+    }
+
+    private void startColumns(List<ServerPlayer> players) {
+        columnsStart = boss.tickCount;
+        int count = AzatothTuning.columns(players.size());
+        for (int i = 0; i < count; i++) {
+            ServerPlayer player = players.get(i);
+            Vec3 at = player.position().with(Direction.Axis.Y, SKY_HEIGHT);
+            Vec3 end = clip(at, at.with(Direction.Axis.Y, FLOOR - 1));
+            columns.add(new Column(player.getUUID(), at, at, end));
+            boss.sound("beam_charge", end);
+        }
+    }
+
+    private void tickColumns(List<ServerPlayer> players) {
+        if (columns.isEmpty()) return;
+        int age = boss.tickCount - columnsStart;
+        if (age >= COLUMN_WARNING + COLUMN_DURATION) {
+            boss.sound("beam_end", boss.position());
+            columns.clear();
+            return;
+        }
+        for (int i = columns.size() - 1; i >= 0; i--) {
+            Column column = columns.get(i);
+            ServerPlayer target = players.stream().filter(p -> p.getUUID().equals(column.target)).findFirst().orElse(null);
+            if (target == null) {
+                columns.remove(i);
+                continue;
+            }
+            Vec3 at = columnStep(column.at, target.position());
+            Vec3 end = clip(at, at.with(Direction.Axis.Y, FLOOR - 1));
+            columns.set(i, new Column(column.target, column.at, at, end));
+            if (age == COLUMN_WARNING) boss.sound("beam_release", end);
+            if (age >= COLUMN_WARNING && (age - COLUMN_WARNING) % BEAM_CONTACT_TICKS == 0) {
+                beamDamage(players, at, end, COLUMN_RADIUS, 6);
+                if (!boss.attacksAllowed()) return;
+            }
+        }
+    }
 
     private void tickOrbs(List<ServerPlayer> players) {
         for (Iterator<Orb> iterator = orbs.iterator(); iterator.hasNext();) {
@@ -393,7 +623,7 @@ final class AzatothCombat {
                             && player.getY() >= zone.at.y - .25 && player.getY() <= zone.at.y + 1.8
                             && visible(zone.at.add(0, .35, 0), player.position().add(0, .55, 0))) {
                         damage(player, player.position().add(0, -.5, 0), ZONE_DAMAGE);
-                        if (!boss.attacksAllowed()) return;
+                        if (!boss.hazardsAllowed()) return;
                     }
                 }
             }
@@ -409,7 +639,7 @@ final class AzatothCombat {
         Vec3 forward = boss.forward();
         boss.sound("repulse_flick", hand);
         boss.sound("repulse_wave", boss.position().add(forward.scale(2)));
-        flash("repulse_wave", boss.position().add(forward.scale(1.7)).add(0, 1.3, 0), forward, 6, 12);
+        flash("repulse_wave", boss.position().add(forward.scale(3.2)).add(0, 1.3, 0), forward, 10, 12);
         for (ServerPlayer player : players) {
             Vec3 offset = player.position().subtract(boss.position()).multiply(1, 0, 1);
             if (offset.length() > REPULSE_RADIUS || offset.normalize().dot(forward) < REPULSE_DOT
@@ -435,22 +665,22 @@ final class AzatothCombat {
         if (clip.equals("beam_start")) {
             Vec3 from = staff(time);
             Vec3 toward = target == null ? from.add(boss.forward().scale(RANGE)) : feetAim(target);
-            if (crossed(before, time, 1.80f)) {
+            if (crossed(before, time, 1.65f)) {
                 Vec3 release = boss.pose(BEAM).staff(boss.position(), boss.getYRot());
                 aim = toward.subtract(release).normalize();
-                beamAborted = target == null || !escapes(players, null, release, toward);
+                beamAborted = target == null || !escapes(players, null, release, beamEnd(release, toward, RANGE), BEAM_RADIUS);
             }
             if (aim != null && !beamAborted) setBeam(from);
             if (crossed(before, time, BEAM)) {
                 if (beamAborted || aim == null) {
                     beamFrom = beamTo = null;
-                    boss.play("beam_end");
+                    boss.play("beam_end", castRate());
                     boss.sound("beam_end", from);
                 } else {
                     boss.play("beam_loop");
-                    lastBeamContact.clear();
+                    resetBeamContacts();
                     boss.sound("beam_release", from);
-                    beamDamage(players);
+                    beamDamage(players, beamFrom, beamTo, BEAM_RADIUS, BEAM_DAMAGE);
                 }
                 return true;
             }
@@ -458,12 +688,12 @@ final class AzatothCombat {
         }
         if (clip.equals("beam_loop")) {
             if (time >= BEAM_TICKS / 20f) {
-                boss.play("beam_end");
+                boss.play("beam_end", castRate());
                 boss.sound("beam_end", beamFrom);
                 return true;
             }
             setBeam(staff(time));
-            beamDamage(players);
+            beamDamage(players, beamFrom, beamTo, BEAM_RADIUS, BEAM_DAMAGE);
             return true;
         }
         return false;
@@ -474,25 +704,31 @@ final class AzatothCombat {
         beamTo = clip(from, from.add(aim.scale(RANGE)));
     }
 
-    private void beamDamage(List<ServerPlayer> players) {
+    void resetBeamContacts() { lastBeamContact.clear(); }
+
+    Vec3 beamEnd(Vec3 from, Vec3 toward, double range) {
+        return clip(from, from.add(toward.subtract(from).normalize().scale(range)));
+    }
+
+    void beamDamage(List<ServerPlayer> players, Vec3 from, Vec3 to, double radius, float damageAmount) {
         for (ServerPlayer player : players) {
             if (boss.tickCount < lastBeamContact.getOrDefault(player.getUUID(), 0)) continue;
             Vec3 middle = player.getBoundingBox().getCenter();
-            Vec3 nearest = nearest(beamFrom, beamTo, middle);
+            Vec3 nearest = nearest(from, to, middle);
             // Check the player's vertical capsule, including crouched model heights.
             double y = Mth.clamp(nearest.y, player.getBoundingBox().minY + .2, player.getBoundingBox().maxY - .15);
             Vec3 body = new Vec3(middle.x, y, middle.z);
-            nearest = nearest(beamFrom, beamTo, body);
-            if (nearest.distanceToSqr(body) > Mth.square(BEAM_RADIUS + .26)
+            nearest = nearest(from, to, body);
+            if (nearest.distanceToSqr(body) > Mth.square(radius + .26)
                     || !visible(nearest, body)) continue;
             lastBeamContact.put(player.getUUID(), boss.tickCount + BEAM_CONTACT_TICKS);
-            damage(player, beamFrom, BEAM_DAMAGE);
+            damage(player, from, damageAmount);
             if (!boss.attacksAllowed()) return;
         }
     }
 
     private boolean damage(ServerPlayer player, Vec3 source, float amount) {
-        if (!player.isAlive() || !boss.attacksAllowed()) return false;
+        if (!player.isAlive() || !boss.hazardsAllowed()) return false;
         DamageSource attack = new DamageSource(boss.damageSources().mobAttack(boss).typeHolder(), boss) {
             @Override public Vec3 getSourcePosition() { return source; }
         };
@@ -504,22 +740,20 @@ final class AzatothCombat {
         return hit;
     }
 
-    private boolean escapes(List<ServerPlayer> players, Vec3 proposed, Vec3 beamStart, Vec3 selected) {
-        Vec3 beamEnd = beamStart == null ? null : clip(beamStart,
-                beamStart.add(selected.subtract(beamStart).normalize().scale(RANGE)));
+    boolean escapes(List<ServerPlayer> players, Vec3 proposed, Vec3 beamStart, Vec3 beamEnd, double radius) {
         for (ServerPlayer player : players) {
             Vec3 at = player.position();
             Vec3 torso = at.add(0, .85, 0);
             if (!inZone(at, .6) && (proposed == null || horizontal(at, proposed) > ZONE_RADIUS + .6)
-                    && (beamEnd == null || nearest(beamStart, beamEnd, torso).distanceTo(torso) > BEAM_RADIUS + .6))
+                    && (beamEnd == null || nearest(beamStart, beamEnd, torso).distanceTo(torso) > radius + .6))
                 continue;
             boolean found = false;
             for (int i = 0; i < 12 && !found; i++) {
-                Vec3 exit = at.add(Vec3.directionFromRotation(0, i * 30).scale(3.5));
+                Vec3 exit = at.add(Vec3.directionFromRotation(0, i * 30).scale(Math.max(3.5, radius + 1.4)));
                 Vec3 body = exit.add(0, .85, 0);
                 if (flatArea(exit, .55) && !inZone(exit, .6)
                         && (proposed == null || horizontal(exit, proposed) > ZONE_RADIUS + .6)
-                        && (beamEnd == null || nearest(beamStart, beamEnd, body).distanceTo(body) > BEAM_RADIUS + .6)
+                        && (beamEnd == null || nearest(beamStart, beamEnd, body).distanceTo(body) > radius + .6)
                         && walkable(player, at, exit)) found = true;
             }
             if (!found) return false;
@@ -536,7 +770,7 @@ final class AzatothCombat {
         return true;
     }
 
-    private boolean flatArea(Vec3 at, double width) {
+    boolean flatArea(Vec3 at, double width) {
         if (Math.abs(at.x - 1.5) + width > 30 || Math.abs(at.z - 86.5) + width > 30) return false;
         for (double x : new double[]{-width, 0, width}) for (double z : new double[]{-width, 0, width}) {
             BlockPos floor = BlockPos.containing(at.x + x, FLOOR - .01, at.z + z);
@@ -604,7 +838,20 @@ final class AzatothCombat {
         tag.put("orbs", orbsTag);
         tag.put("zones", zonesTag);
         tag.put("flashes", flashTag);
-        if (active != null && (active.move == Move.TELEPORT || active.move == Move.VOID))
+        if (!columns.isEmpty()) {
+            ListTag columnsTag = new ListTag();
+            for (Column column : columns) {
+                CompoundTag entry = new CompoundTag();
+                AzatothPlayback.write(entry, "at", column.at);
+                AzatothPlayback.write(entry, "prev", column.previous);
+                AzatothPlayback.write(entry, "end", column.end);
+                columnsTag.add(entry);
+            }
+            tag.putInt("columns_start", columnsStart);
+            tag.put("columns", columnsTag);
+        }
+        giga.snapshot(tag);
+        if (active != null && (active.move.cooldownKey() == Move.TELEPORT || active.move == Move.VOID))
             AzatothPlayback.write(tag, "marked", active.point);
         if (beamFrom != null && beamTo != null) {
             AzatothPlayback.write(tag, "beam_from", beamFrom);

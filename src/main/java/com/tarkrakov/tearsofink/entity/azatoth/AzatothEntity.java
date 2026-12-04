@@ -49,6 +49,7 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
     private final AzatothPlayback playback = new AzatothPlayback();
     private Phase phase = Phase.WAIT;
     private int group = 1, elapsed, sinceTarget, hurtSound, idleSound, sequence, snaps;
+    private float clipRate = 1, strafeSide = 1;
     private int clientSnap;
     private String clip = "";
     private float baseTime, walk, hover, blend;
@@ -86,7 +87,7 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(health(group));
         setHealth(getMaxHealth());
         phase = Phase.P1;
-        combat.recover(32);
+        combat.recover(14);
     }
 
     @Override public boolean hurt(DamageSource source, float amount) {
@@ -252,12 +253,14 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
                 }
                 if (crossed(before, time, CRYSTALS) && !spawnCrystals(players)) { fail("blocked crystal sites"); return; }
                 if (crossed(before, time, CIRCLES)) sound("circles", position());
+                if (time >= CIRCLES) combat.tickAscent(players);
+                if (isRemoved()) return;
                 if (time >= 4) {
                     if (crystals.isEmpty()) beginLanding();
                     else {
                         phase = Phase.AIR;
                         play("");
-                        combat.recover(24);
+                        combat.recover(4);
                     }
                 }
             }
@@ -266,8 +269,9 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
                 if (!moveSafely(anchor.with(Direction.Axis.Y, height))) { fail("blocked landing"); return; }
                 if (time >= 4) {
                     phase = Phase.P2;
+                    strafeSide = getRandom().nextBoolean() ? 1 : -1;
                     play("");
-                    combat.recover(28);
+                    combat.beginSecond();
                 }
             }
             case AIR, P1, P2 -> {
@@ -285,18 +289,28 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
     }
 
     private void moveLow() {
-        boolean allowed = phase == Phase.P1 && !combat.holdsPosition() && target != null;
+        boolean allowed = (phase == Phase.P1 || second()) && !combat.holdsPosition() && target != null;
+        double speed = second() ? SECOND_SPEED : SPEED;
         Vec3 desire = Vec3.ZERO;
-        if (allowed && combat.mayApproach()) {
+        if (allowed && (second() || combat.mayApproach())) {
             Vec3 delta = target.position().subtract(position()).multiply(1, 0, 1);
             double distance = delta.length();
-            if (distance > 8) desire = delta.normalize().scale(SPEED);
-            if (distance > 5 && distance <= 8 && !clip.isEmpty())
-                desire = delta.normalize().yRot(.65f).scale(SPEED * .46);
+            Vec3 toward = distance < .05 ? forward() : delta.normalize();
+            if (second()) {
+                double radial = Mth.clamp((distance - 10.5) / 8, -.85, .95);
+                double lateral = Math.abs(radial) > .65 ? .48 : .88;
+                desire = toward.scale(radial).add(toward.yRot(strafeSide * Mth.HALF_PI).scale(lateral));
+                if (desire.lengthSqr() > 1) desire = desire.normalize();
+                desire = desire.scale(clip.isEmpty() ? speed : speed * .74);
+            } else if (distance > 8) desire = toward.scale(speed);
+            else if (distance > 5 && !clip.isEmpty()) desire = toward.yRot(.65f).scale(speed * .46);
         }
         glide = allowed ? glide.lerp(desire, .32) : Vec3.ZERO;
-        if (glide.lengthSqr() > .0001 && !moveSafely(position().add(glide))) glide = Vec3.ZERO;
-        walk = Mth.approach(walk, (float) Math.min(1, glide.length() / (SPEED * .55)), .25f);
+        if (glide.lengthSqr() > .0001 && !moveSafely(position().add(glide))) {
+            glide = Vec3.ZERO;
+            if (second()) strafeSide = -strafeSide;
+        }
+        walk = Mth.approach(walk, (float) Math.min(1, glide.length() / (speed * .55)), .25f);
         if (target != null && combat.mayTurn()) turn(target.position(), phase == Phase.P2 ? 10 : 8);
     }
 
@@ -342,13 +356,18 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
         return !isRemoved() && !pendingAscension && !pendingFinale
                 && (phase == Phase.P1 || phase == Phase.AIR || phase == Phase.P2);
     }
+    boolean hazardsAllowed() { return attacksAllowed() || !isRemoved() && phase == Phase.ASCENSION; }
+    boolean airPressure() { return phase == Phase.ASCENSION || phase == Phase.AIR; }
     boolean air() { return phase == Phase.AIR; }
     boolean second() { return phase == Phase.P2; }
-    float seconds() { return elapsed / 20f; }
+    float seconds() { return elapsed * clipRate / 20f; }
 
-    void play(String next) {
+    void play(String next) { play(next, 1); }
+
+    void play(String next, float rate) {
         clip = next;
         elapsed = 0;
+        clipRate = rate;
         sequence++;
     }
 
@@ -472,6 +491,7 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
         tag.putString("phase", phase.name());
         tag.putInt("sequence", sequence);
         tag.putInt("tick", elapsed);
+        tag.putFloat("rate", clipRate);
         tag.putFloat("base", baseTime);
         tag.putFloat("walk", walk);
         tag.putFloat("hover", hover);

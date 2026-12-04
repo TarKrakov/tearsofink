@@ -119,7 +119,7 @@ final class AzatothVisuals {
         if (clip.equals("cast_repulse") && time < FLICK)
             billboard("ink_mote", hand, .38, .68f * ease(time / .4f));
 
-        if (clip.startsWith("beam_")) {
+        if (clip.startsWith("beam_") && !state.contains("giga_start")) {
             float level = clip.equals("beam_start") ? ease(time / 1.78f) : clip.equals("beam_end") ? 1 - ease(time / .46f) : 1;
             Vec3 from = state.contains("beam_from") ? frame.blendPoint("beam_from", partial) : staff;
             Vec3 toward = state.contains("beam_to") ? frame.blendPoint("beam_to", partial) : from.add(Vec3.directionFromRotation(0, yaw).scale(5));
@@ -136,7 +136,7 @@ final class AzatothVisuals {
                     ribbon("beam_core", from, toward, .49 * level, level);
                     face("beam_cap", toward.subtract(direction.scale(.05)), direction, 2.1 * level, 2.1 * level, level * .75f);
                 } else ribbon("beam_outer", from, toward, BEAM_RADIUS, level * .47f);
-                groundTrace(from, toward, level * (firing ? .48f : .69f));
+                groundTrace(from, toward, level * (firing ? .48f : .69f), BEAM_RADIUS);
             }
         }
 
@@ -144,11 +144,11 @@ final class AzatothVisuals {
             float fade = phase.equals("LANDING") ? 1 - ease(time / 1.25f) : 1;
             float build = phase.equals("ASCENSION") ? Math.max(0, time - CIRCLES) : 1.5f;
             float open = ease(build / .8f) * fade;
-            floor("magic_circle_grand", new Vec3(origin.x, FLOOR + 11.21, origin.z),
+            floor("magic_circle_grand", new Vec3(origin.x, SKY_HEIGHT, origin.z),
                     12 * open, clock * .010f, .88f * open);
             for (int i = 1; i <= 3; i++) {
                 float ring = ease((build - i * .19f) / .65f) * fade;
-                Vec3 at = new Vec3(origin.x, FLOOR + 11.21 - i * .21, origin.z);
+                Vec3 at = new Vec3(origin.x, SKY_HEIGHT - i * .21, origin.z);
                 floor(i == 2 ? "magic_ring_geometry" : "magic_ring_outer", at,
                         (11 - i * 1.55) * ring, clock * (i % 2 == 0 ? .022f : -.025f), .58f * ring);
             }
@@ -157,6 +157,37 @@ final class AzatothVisuals {
                 ribbon("beam_outer", point, origin.add(0, 2.45, 0), .11, .38f * fade);
                 billboard("ink_mote", point, .70 + .13 * Mth.sin(clock * .31f), .8f * fade);
             }
+        }
+
+        for (Tag item : list(state, "columns")) {
+            var column = (CompoundTag) item;
+            Vec3 at = read(column, "at");
+            Vec3 top = read(column, "prev").lerp(at, partial);
+            Vec3 bottom = read(column, "end").add(top.x - at.x, 0, top.z - at.z);
+            float age = clock - state.getInt("columns_start");
+            float warning = ease((age + 1) / 8);
+            boolean firing = age >= COLUMN_WARNING;
+            floor("magic_ring_outer", top, 1.75, clock * .10f, .84f * warning);
+            floor("magic_ring_geometry", top.add(0, -.06, 0), 1.37, -clock * .16f, .8f * warning);
+            floor("void_zone", bottom.add(0, .036, 0), COLUMN_RADIUS, 0, .94f * warning);
+            ribbon("beam_outer", top, bottom, firing ? COLUMN_RADIUS : .22, warning * (firing ? .83f : .45f));
+            if (firing) ribbon("beam_core", top, bottom, COLUMN_RADIUS * .48, .9f);
+        }
+
+        if (state.contains("giga_from")) {
+            Vec3 from = read(state, "giga_from"), to = read(state, "giga_to"), focus = read(state, "giga_focus");
+            Vec3 direction = to.subtract(from).normalize();
+            boolean firing = state.getBoolean("giga_firing");
+            floor("magic_circle_grand", from.with(net.minecraft.core.Direction.Axis.Y, FLOOR + .055),
+                    5.2, clock * .025f, .79f);
+            ribbon("beam_outer", origin.add(0, 2.25, 0), focus, firing ? .45 : .16, firing ? .74f : .48f);
+            ribbon("beam_outer", focus, from, firing ? .7 : .22, .76f);
+            face("magic_ring_outer", from.add(direction.scale(.46)), direction, 6.1, 6.1, .95f, clock * .08f);
+            face("magic_ring_geometry", from.add(direction.scale(.95)), direction, 5.35, 5.35, .9f, -clock * .12f);
+            face("magic_glyph", from.add(direction.scale(1.37)), direction, 3.4, 3.4, .82f, clock * .18f);
+            ribbon("beam_outer", from, to, GIGA_RADIUS, firing ? .96f : .37f);
+            if (firing) ribbon("beam_core", from, to, GIGA_RADIUS * .57, 1);
+            groundTrace(from, to, firing ? .78f : .9f, GIGA_RADIUS);
         }
 
         if (state.contains("portal")) {
@@ -169,7 +200,7 @@ final class AzatothVisuals {
     }
 
     /** Project the low part of the actual 3D capsule onto the floor, preserving its width. */
-    private void groundTrace(Vec3 a, Vec3 b, float alpha) {
+    private void groundTrace(Vec3 a, Vec3 b, float alpha, double radius) {
         if (alpha <= .01f || Math.min(a.y, b.y) > FLOOR + 2.6) return;
         Vec3 from = a;
         Vec3 to = b;
@@ -177,7 +208,7 @@ final class AzatothVisuals {
         if (b.y > FLOOR + 2.6) to = b.lerp(a, (b.y - FLOOR - 2.6) / (b.y - a.y));
         from = new Vec3(from.x, FLOOR + .041, from.z);
         to = new Vec3(to.x, FLOOR + .041, to.z);
-        Vec3 width = to.subtract(from).cross(UP).normalize().scale(BEAM_RADIUS);
+        Vec3 width = to.subtract(from).cross(UP).normalize().scale(radius);
         tiled("beam_outer", from, to, width, alpha);
     }
 

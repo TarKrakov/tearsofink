@@ -194,6 +194,10 @@ public final class AzatothPose {
     }
 
     public record Staff(Vec3 pivot, Quaternionf rotation) {
+        public Staff blend(Staff target, float t) {
+            return new Staff(pivot.lerp(target.pivot, t), new Quaternionf(rotation).slerp(target.rotation, t));
+        }
+
         void write(CompoundTag parent) {
             CompoundTag tag = new CompoundTag();
             AzatothPlayback.write(tag, "pivot", pivot);

@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothFinale;
+import com.tarkrakov.tearsofink.entity.azatoth.AzatothGigaBeam;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothPose;
 import java.util.HashMap;
 import java.util.Map;
@@ -55,7 +56,7 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
 
     @Override public boolean shouldRender(AzatothEntity boss, Frustum frustum, double x, double y, double z) {
         return super.shouldRender(boss, frustum, x, y, z)
-                || frustum.isVisible(boss.getBoundingBox().inflate(34, 11, 34));
+                || frustum.isVisible(boss.getBoundingBox().inflate(54, 14, 54));
     }
 
     @Override public void render(AzatothEntity boss, float yaw, float partial, PoseStack stack,
@@ -69,6 +70,7 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
         int alpha = Math.round(255 * (1 - Mth.lerp(partial, frame.previous().getFloat("fade"), state.getFloat("fade"))));
         boolean floating = frame.clip().equals("applause") && state.contains("staff")
                 && time >= AzatothFinale.RELEASE && time < AzatothFinale.CATCH;
+        boolean planted = state.contains("giga_staff");
         joints.forEach((name, part) -> {
             part.setPos(pose.component(name, 0), pose.component(name, 1), pose.component(name, 2));
             part.setRotation(pose.component(name, 3), pose.component(name, 4), pose.component(name, 5));
@@ -81,7 +83,7 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
             var consumers = buffers.getBuffer(alpha == 255 ? RenderType.entityCutoutNoCull(TEXTURE)
                     : RenderType.entityTranslucent(TEXTURE));
             ModelPart staff = joint("staff");
-            staff.visible = !floating;
+            staff.visible = !floating && !planted;
             stack.pushPose();
             stack.mulPose(Axis.YP.rotationDegrees(180 - turn));
             float s = AzatothPose.SCALE;
@@ -89,8 +91,17 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
             stack.translate(0, -AzatothPose.GROUND_OFFSET, 0);
             root.render(stack, consumers, light, OverlayTexture.NO_OVERLAY, alpha << 24 | 0xffffff);
             stack.popPose();
-            if (floating) {
-                var world = AzatothFinale.floating(AzatothPose.Staff.read(state), pose.staffFrame(origin, turn), time);
+            if (floating || planted) {
+                var grip = pose.staffFrame(origin, turn);
+                AzatothPose.Staff world;
+                if (planted) {
+                    float age = frame.clock(partial) - state.getInt("giga_start");
+                    var released = AzatothPose.Staff.read(state.getCompound("giga_release"));
+                    var fixed = AzatothPose.Staff.read(state.getCompound("giga_staff"));
+                    float plant = ease(age, AzatothGigaBeam.PLANT, AzatothGigaBeam.PLANTED);
+                    float reach = ease(age, AzatothGigaBeam.REACH, AzatothGigaBeam.GRIP);
+                    world = released.blend(fixed, plant).blend(grip, reach);
+                } else world = AzatothFinale.floating(AzatothPose.Staff.read(state), grip, time);
                 Vec3 offset = world.pivot().subtract(origin);
                 stack.pushPose();
                 stack.translate(offset.x, offset.y, offset.z);
@@ -106,5 +117,10 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
 
         AzatothVisuals.render(frame, pose, origin, turn, partial, stack, buffers, entityRenderDispatcher.cameraOrientation());
         super.render(boss, yaw, partial, stack, buffers, light);
+    }
+
+    private static float ease(float age, int from, int to) {
+        float progress = Mth.clamp((age - from) / (to - from), 0, 1);
+        return progress * progress * (3 - 2 * progress);
     }
 }
