@@ -82,7 +82,7 @@ final class AzatothCombat {
     private Pattern pattern, previousPattern;
     private Move previousMove;
     private Plan active;
-    private ServerPlayer repulseTarget;
+    private ServerPlayer repulseTarget, patternTarget;
     private int next, chain, continuationEnds, attempts, hits, orbId, lastOrbImpact, nextAirZones, columnsStart;
     private boolean beamAborted;
     private Vec3 dashFrom, aim, beamFrom, beamTo;
@@ -103,7 +103,7 @@ final class AzatothCombat {
             Plan plan = plan(move, target, players, false);
             if (plan == null) return false;
             chain = 0;
-            pattern = null;
+            clearPattern();
             start(plan, target, "operator");
             return true;
         }
@@ -150,7 +150,8 @@ final class AzatothCombat {
         giga.clear();
         lastBeamContact.clear();
         ready.clear();
-        pattern = previousPattern = null;
+        clearPattern();
+        previousPattern = null;
         previousMove = null;
         repulseTarget = null;
         nextAirZones = chain = 0;
@@ -172,6 +173,7 @@ final class AzatothCombat {
         if (!boss.attacksAllowed()) return;
         if (boss.air()) airZones(players);
         expireFlashes();
+        if (patternTarget != null && !players.contains(patternTarget)) clearPattern();
 
         if (!boss.air() && (active == null || active.move != Move.REPULSE && active.move != Move.GIGA)
                 && reactToClosePlayer(players)) return;
@@ -195,6 +197,15 @@ final class AzatothCombat {
 
     private boolean reactToClosePlayer(List<ServerPlayer> players) {
         if (!ready(Move.REPULSE)) return false;
+        boolean arrived = active != null && active.move == Move.TELEPORT_CLOSE
+                && boss.seconds() >= SNAP && horizontal(active.point, boss.position()) < .3;
+        boolean planned = (active == null || arrived) && pattern != null && chain < pattern.moves.length
+                && pattern.moves[chain] == Move.REPULSE;
+        if (pattern != null) {
+            if (!planned || !repulseTargetInRange(patternTarget)) return false;
+            start(new Plan(Move.REPULSE, null), patternTarget, pattern.name());
+            return true;
+        }
         ServerPlayer closest = null;
         double nearest = REPULSE_RADIUS + .01;
         for (ServerPlayer player : players) {
@@ -205,17 +216,17 @@ final class AzatothCombat {
             }
         }
         if (closest == null) return false;
-        boolean arrived = active != null && active.move == Move.TELEPORT_CLOSE
-                && boss.seconds() >= SNAP && horizontal(active.point, boss.position()) < .3;
-        boolean planned = (active == null || arrived) && pattern != null && chain < pattern.moves.length
-                && pattern.moves[chain] == Move.REPULSE;
-        if (!planned) {
-            pattern = null;
-            chain = 0;
-        }
+        chain = 0;
         if (active != null && active.move == Move.BEAM) boss.sound("beam_end", staff(boss.seconds()));
-        start(new Plan(Move.REPULSE, null), closest, planned ? pattern.name() : "close response");
+        start(new Plan(Move.REPULSE, null), closest, "close response");
         return true;
+    }
+
+    ServerPlayer patternTarget() { return patternTarget; }
+
+    private void clearPattern() {
+        pattern = null;
+        patternTarget = null;
     }
 
     private boolean continuePattern(ServerPlayer target, List<ServerPlayer> players) {
@@ -228,7 +239,7 @@ final class AzatothCombat {
             recover(2);
             return true;
         }
-        pattern = null;
+        clearPattern();
         return false;
     }
 
@@ -255,6 +266,7 @@ final class AzatothCombat {
         }
         if (selected == null) return false;
         previousPattern = pattern;
+        patternTarget = target;
         chain = 0;
         start(selected, target, pattern.name());
         return true;
@@ -351,7 +363,7 @@ final class AzatothCombat {
         double[] ranges = switch (move) {
             case TELEPORT_FAR -> new double[]{17, 15, 13};
             case TELEPORT_CLOSE -> new double[]{6, 7.5};
-            default -> new double[]{8, 11};
+            default -> boss.second() ? new double[]{11.5, 13.5} : new double[]{8, 11};
         };
         Vec3 best = null;
         double bestScore = Double.NEGATIVE_INFINITY;
@@ -475,7 +487,7 @@ final class AzatothCombat {
             recover(3);
             continuationEnds = boss.tickCount + 15;
         } else {
-            pattern = null;
+            clearPattern();
             recover(boss.second() ? 8 + boss.getRandom().nextInt(4) : boss.air() ? 4 : 7 + boss.getRandom().nextInt(4));
         }
     }

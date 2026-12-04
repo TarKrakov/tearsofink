@@ -220,6 +220,11 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
     }
 
     private void refreshTarget(List<ServerPlayer> players) {
+        ServerPlayer comboTarget = combat.patternTarget();
+        if (comboTarget != null && players.contains(comboTarget)) {
+            target = comboTarget;
+            return;
+        }
         if (!clip.isEmpty()) {
             if (target != null && !players.contains(target)) {
                 target = null;
