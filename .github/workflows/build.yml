@@ -28,6 +28,8 @@ jobs:
         run: python3 tools/tests/check_victory_prizes.py
       - name: validate chest loot progression
         run: python3 tools/check_chest_loot.py
+      - name: validate Thirsty and Troll death loot
+        run: python3 tools/tests/check_thirsty_troll_loot.py
       - name: validate duckweed harvest and automatic collapse
         run: python3 tools/tests/check_duckweed_loot.py
       - name: validate Cursed Altar reagent costs
