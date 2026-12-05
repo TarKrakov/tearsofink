@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""D-133: fail CI if either faction's actual authored 3D flags, joints, UV
-or PNGs are replaced by guesses, or if a bare staff is the wrong faction.
+"""D-133: verify authored flag geometry, joints, UVs and bare variants.
+Check that the runtime PNGs are exact copies of their selected art sources.
 This is a source/rig check, NOT a visual Minecraft acceptance test.
 """
 from pathlib import Path
@@ -16,16 +16,16 @@ ZONE = (ROOT / "src/main/java/com/tarkrakov/tearsofink/command/BattlefieldZonePr
 POSED = (ROOT / "src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldPosedScenes.java").read_text(encoding="utf-8")
 RECIPES = (ROOT / "src/main/java/com/tarkrakov/tearsofink/world/battlefield/BattlefieldFactionScenes.java").read_text(encoding="utf-8")
 
-for faction, full_name, bare_name, art_texture, packed in [
+for faction, full_name, bare_name, model_texture, art_texture, packed in [
     ("SOUL", "battlefield_soul_flag_1", "battlefield_soul_flag_withoutbannet1",
-        "soul_flag_1_texture.png", "battlefield_soul_flag1.png"),
+        "soul_flag_1_texture.png", "soul_flag_1_texture.png", "battlefield_soul_flag1.png"),
     ("HUNTER", "battlefield_hunter_flag_1", "battlefield_hunter_flag_withoutbanner1",
-        "hunter_flag_1_texture.png", "battlefield_hunter_flag1.png"),
+        "hunter_flag_1_texture.png", "hunter_flag_1_texture_claw.png", "battlefield_hunter_flag1.png"),
 ]:
     full = json.loads((ROOT / "blockbench" / (full_name + ".bbmodel")).read_text(encoding="utf-8"))
     bare = json.loads((ROOT / "blockbench" / (bare_name + ".bbmodel")).read_text(encoding="utf-8"))
     assert full["resolution"]["width"] == 128
-    assert full["textures"][0]["name"] == art_texture
+    assert full["textures"][0]["name"] == model_texture
     # Author edited bare variants with stale canvas metadata (16/64).
     # Their UVs are copied from the FULL 128 UV atlas: never rescale them.
     for name, model, expected in [("FULL", full, 24 if faction == "SOUL" else 17),
