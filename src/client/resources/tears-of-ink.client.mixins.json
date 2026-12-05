@@ -21,6 +21,7 @@
     "PlayerArmorHandMixin",
     "ItemInHandLayerMixin",
     "LivingEntityRendererMixin",
+    "EntityRenderDispatcherMixin",
     "NoExperimentalWarningMixin",
     "InventoryScreenMixin",
     "DiarySearchTextMixin",

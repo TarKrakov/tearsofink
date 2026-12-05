@@ -888,7 +888,7 @@ public final class PantheonCombat {
         int stage = session != null && session.target.equals(entity.getUUID())
                 && isTrialTarget(entity) && entity.getTags().contains(ownershipTag())
                 && !session.phase.retained() && session.phase != Phase.RESETTING
-                ? BossAscensionAura.stage(session.mode) : 0;
+                ? session.mode.ascensionAuraStage() : 0;
         boss.setAscensionAuraStage(stage);
     }
 

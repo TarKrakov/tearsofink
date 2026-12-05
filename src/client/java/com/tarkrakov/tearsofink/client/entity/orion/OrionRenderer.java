@@ -1,8 +1,6 @@
 package com.tarkrakov.tearsofink.client.entity.orion;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.tarkrakov.tearsofink.client.pantheon.BossAscensionHalo;
-import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.client.vow.AuraClient;
 import com.tarkrakov.tearsofink.entity.orion.OrionCombat;
@@ -36,16 +34,6 @@ public final class OrionRenderer extends MobRenderer<OrionEntity, OrionModel> {
                 }
             }
         });
-    }
-
-    @Override public void render(OrionEntity orion, float yaw, float partial, PoseStack pose,
-                                 MultiBufferSource buffers, int light) {
-        super.render(orion, yaw, partial, pose, buffers, light);
-        var state = orion.performance();
-        float time = state.seconds(orion.level().getGameTime(), partial);
-        float strength = state.clip() == Clip.DEATH ? BossAscensionAura.orionFinale(time) : 1;
-        BossAscensionHalo.render(orion, orion.ascensionAuraStage(), strength, partial, pose, buffers,
-                entityRenderDispatcher.cameraOrientation());
     }
 
     @Override protected void scale(OrionEntity orion, PoseStack pose, float partial) {

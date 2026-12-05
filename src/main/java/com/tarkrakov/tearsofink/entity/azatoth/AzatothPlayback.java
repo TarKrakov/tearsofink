@@ -12,6 +12,10 @@ public final class AzatothPlayback {
         public String clip() { return state.getString("clip"); }
         public float time(float partial) { return Mth.lerp(partial, from, to); }
         public float clock(float partial) { return state.getInt("clock") - 1 + partial; }
+        public float visibility(float partial) {
+            return 1 - Mth.lerp(partial, previous.getFloat("fade"), state.getFloat("fade"));
+        }
+
         public AzatothPose pose(float partial) {
             AzatothPose next = AzatothPose.compose(Mth.lerp(partial, baseFrom, baseTo),
                     Mth.lerp(partial, walkFrom, walkTo), Mth.lerp(partial, hoverFrom, hoverTo),

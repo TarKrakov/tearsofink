@@ -7,7 +7,6 @@ import com.tarkrakov.tearsofink.entity.ModMobs;
 import com.tarkrakov.tearsofink.pantheon.AzatothMusic;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
-import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -177,6 +176,10 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
                 && clip.isEmpty() && target != null && combat.diagnose(move, target, PantheonCombat.opponents(this));
     }
 
+    @Override public float ascensionAuraVisibility(float partialTick) {
+        return visualFrame().visibility(partialTick);
+    }
+
     @Override public int ascensionAuraStage() { return entityData.get(ASCENSION_AURA); }
 
     @Override public void setAscensionAuraStage(int stage) {
@@ -198,8 +201,6 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
                 clientSnap = snap;
             }
             playback.advance(state);
-            BossAscensionAura.particles(this, ascensionAuraStage(),
-                    1 - state.getFloat("fade"));
             return;
         }
         setDeltaMovement(Vec3.ZERO);

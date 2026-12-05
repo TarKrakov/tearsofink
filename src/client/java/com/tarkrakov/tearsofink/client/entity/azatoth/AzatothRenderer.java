@@ -1,7 +1,6 @@
 package com.tarkrakov.tearsofink.client.entity.azatoth;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.tarkrakov.tearsofink.client.pantheon.BossAscensionHalo;
 import com.mojang.math.Axis;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity;
@@ -55,7 +54,7 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
         float time = frame.time(partial);
         float turn = Mth.rotLerp(partial, boss.yRotO, boss.getYRot());
         Vec3 origin = boss.getPosition(partial);
-        int alpha = Math.round(255 * (1 - Mth.lerp(partial, frame.previous().getFloat("fade"), state.getFloat("fade"))));
+        int alpha = Math.round(255 * frame.visibility(partial));
         boolean floating = frame.clip().equals("applause") && state.contains("staff")
                 && time >= AzatothFinale.RELEASE && time < AzatothFinale.CATCH;
         boolean planted = state.contains("giga_staff");
@@ -97,8 +96,6 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
             }
         }
 
-        BossAscensionHalo.render(boss, boss.ascensionAuraStage(), alpha / 255f, partial, stack, buffers,
-                entityRenderDispatcher.cameraOrientation());
         AzatothVisuals.render(frame, pose, origin, turn, partial, stack, buffers, entityRenderDispatcher.cameraOrientation());
         super.render(boss, yaw, partial, stack, buffers, light);
     }

@@ -3,7 +3,6 @@ package com.tarkrakov.tearsofink.entity.orion;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
-import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -245,6 +244,14 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
                 + (opening.lethalDeferred() ? " / lethal deferred" : "");
     }
 
+    @Override public float ascensionAuraVisibility(float partialTick) {
+        var visual = performance();
+        if (visual.clip() != Clip.DEATH) return 1;
+        float time = visual.seconds(level().getGameTime(), partialTick);
+        // Gold gives way to Orion's original white finale.
+        return 1 - Mth.clamp((time - .6f) / 3.6f, 0, 1);
+    }
+
     @Override public int ascensionAuraStage() { return entityData.get(ASCENSION_AURA); }
 
     @Override public void setAscensionAuraStage(int stage) {
@@ -255,10 +262,6 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
         super.tick();
         if (!(level() instanceof ServerLevel server)) {
             tickClientAnimation();
-            var visual = performance();
-            float time = visual.seconds(level().getGameTime(), 1);
-            BossAscensionAura.particles(this, ascensionAuraStage(),
-                    visual.clip() == Clip.DEATH ? BossAscensionAura.orionFinale(time) : 1);
             return;
         }
         final long now = server.getGameTime();

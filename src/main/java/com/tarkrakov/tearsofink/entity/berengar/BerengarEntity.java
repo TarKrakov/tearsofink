@@ -4,7 +4,6 @@ import static com.tarkrakov.tearsofink.entity.berengar.BerengarTuning.*;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
-import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import com.tarkrakov.tearsofink.pantheon.BerengarMusic;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import java.util.ArrayList;
@@ -238,6 +237,12 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         return false;
     }
 
+    @Override public float ascensionAuraVisibility(float partialTick) {
+        var frame = playback.frame();
+        if (!frame.clip().equals("death")) return 1;
+        return 1 - Mth.clamp((frame.time(partialTick) - 6.62f) / 1.28f, 0, 1);
+    }
+
     @Override public int ascensionAuraStage() { return entityData.get(ASCENSION_AURA); }
 
     @Override public void setAscensionAuraStage(int stage) {
@@ -248,9 +253,6 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         super.tick();
         if (!(level() instanceof ServerLevel server)) {
             playback.advance(entityData.get(STATE), entityData.get(EFFECTS));
-            var visual = visualFrame(1);
-            BossAscensionAura.particles(this, ascensionAuraStage(),
-                    visual.clip().equals("death") ? BossAscensionAura.berengarFinale(visual.time()) : 1);
             return;
         }
         if (finaleLanding) {

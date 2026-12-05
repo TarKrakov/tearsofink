@@ -51,6 +51,15 @@ public enum PantheonMode {
     public int bloodPercent() { return blood; }
     public PantheonMode prerequisite() { return prerequisite; }
 
+    public int ascensionAuraStage() {
+        return switch (this) {
+            case ASCENSION_1 -> 1;
+            case ASCENSION_2 -> 2;
+            case ASCENSION_3 -> 3;
+            default -> 0;
+        };
+    }
+
     public double bossHealth(double partyHealth) {
         return Math.min(HEALTH_CAP, partyHealth * (health / 100.0));
     }
