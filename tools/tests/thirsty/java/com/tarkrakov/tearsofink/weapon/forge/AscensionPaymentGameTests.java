@@ -41,6 +41,53 @@ import java.util.UUID;
 
 public final class AscensionPaymentGameTests implements FabricGameTest {
     @GameTest(template = EMPTY_STRUCTURE)
+    public void inkAnvilMaterialRepair(GameTestHelper test) {
+        var level = test.getLevel();
+        var player = new ServerPlayer(level.getServer(), level, new GameProfile(UUID.randomUUID(), "InkRepair"),
+                ClientInformation.createDefault());
+        Map<String, Item> pieces = Map.of("spire_hunter_helmet", ModItems.PALE_INGOT,
+                "blood_hunter_chestplate", ModItems.BLOOD_INGOT, "ink_hunter_boots", ModItems.INK_INGOT,
+                "pale_headband", ModItems.PALE_INGOT);
+        for (var entry : pieces.entrySet()) {
+            var armor = (OrdinaryArmorItem) BuiltInRegistries.ITEM.get(TearsOfInk.id(entry.getKey()));
+            var stack = new ItemStack(armor);
+            armor.setTier(stack, OrdinaryArmorItem.Tier.RUBRICS);
+            stack.setDamageValue(stack.getMaxDamage() / 4 + 1);
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal("Named armor"));
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putString("owner_note", "preserve"));
+            var enchantment = level.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.UNBREAKING);
+            stack.enchant(enchantment, 1);
+            var menu = new InkAnvilMenu(1, player.getInventory());
+            menu.getSlot(1).set(stack);
+            menu.getSlot(2).set(new ItemStack(ModItems.ASPHODA, 4));
+            test.assertTrue(menu.getSlot(0).getItem().isEmpty(), "Wrong material rejected");
+            menu.getSlot(2).set(new ItemStack(entry.getValue(), 5));
+            var out = menu.getSlot(0).getItem().copy();
+            test.assertTrue(out.is(armor) && out.getDamageValue() == 0 && out.getMaxDamage() == stack.getMaxDamage()
+                    && armor.tier(out) == OrdinaryArmorItem.Tier.RUBRICS && out.isEnchanted()
+                    && out.getHoverName().getString().equals("Named armor")
+                    && out.get(DataComponents.CUSTOM_DATA).equals(stack.get(DataComponents.CUSTOM_DATA)),
+                    "Repair preserves developed armor");
+            menu.getSlot(0).onTake(player, out);
+            test.assertTrue(menu.getSlot(1).getItem().isEmpty() && menu.getSlot(2).getItem().getCount() == 3,
+                    "Only necessary ingots consumed");
+        }
+        var shield = new ItemStack(ModItems.RAM_SHIELD);
+        shield.setDamageValue(150);
+        var menu = new InkAnvilMenu(2, player.getInventory());
+        menu.getSlot(1).set(shield);
+        menu.getSlot(2).set(new ItemStack(ModItems.ASPHODA, 1));
+        test.assertTrue(menu.getSlot(0).getItem().getDamageValue() == 25, "Soul shield partial repair");
+        menu.getSlot(3).set(new ItemStack(ModItems.BLOOD_INGOT));
+        test.assertTrue(menu.getSlot(0).getItem().isEmpty(), "Mixed invalid materials rejected");
+        menu.getSlot(3).set(ItemStack.EMPTY);
+        menu.getSlot(2).set(new ItemStack(ModItems.ASPHODA, 10));
+        test.assertTrue(menu.getSlot(0).getItem().is(ModItems.RAM_SHIELD)
+                && menu.getSlot(0).getItem().getDamageValue() == 0, "Stacked materials repair fully");
+        test.succeed();
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void validateArmorPayments(GameTestHelper test) {
         var level = test.getLevel();
         var player = new ServerPlayer(level.getServer(), level, new GameProfile(UUID.randomUUID(), "FontPayment"),
