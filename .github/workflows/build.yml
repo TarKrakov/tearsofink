@@ -152,6 +152,10 @@ jobs:
       # synchronized first-person and F5 animations from the actual weapon JSON.
       - name: install preview dependencies
         run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
           python3 -m venv /tmp/tearsofink-preview-venv
           /tmp/tearsofink-preview-venv/bin/pip install --quiet numpy pillow
       - name: validate Sretenie model, clip timing, audio and item assets

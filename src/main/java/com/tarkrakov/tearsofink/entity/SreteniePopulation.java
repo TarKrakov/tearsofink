@@ -427,7 +427,7 @@ public final class SreteniePopulation extends SavedData {
             road.initialise(layout, now, outer(layout, road.id));
             Vec3 at = road.lastPosition != null ? road.lastPosition : road.point(layout, road.along, desiredOffset(road, now));
             String state = road.body != null ? road.body.clip().name()
-                    : road.respawnAt > now ? "RESPAWN" : road.pauseUntil > now ? "VIRTUAL_REST" : "VIRTUAL";
+                    : road.respawnAt != 0 ? "RESPAWN" : road.pauseUntil > now ? "VIRTUAL_REST" : "VIRTUAL";
             rows.add(String.format(Locale.ROOT,
                     "%d %s x=%.1f y=%.1f z=%.1f along=%.1f offset=%.1f direction=%+d hp=%.1f respawn_ticks=%d",
                     road.id, state, at.x, at.y, at.z, road.along, road.offset, road.direction,
