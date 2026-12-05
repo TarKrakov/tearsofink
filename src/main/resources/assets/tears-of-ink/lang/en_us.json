@@ -1760,5 +1760,12 @@
   "block.tears-of-ink.berengar_legend_memory": "Memory of a Legend — Berengar",
   "block.tears-of-ink.azatoth_legend_memory": "Memory of a Legend — Azatoth",
   "message.tears-of-ink.legend_memory.place_failed": "Cannot place the memory. Use a solid floor with enough clear space for the whole figure, outside protected areas in the Overworld or Ink Lands.",
-  "item.tears-of-ink.legend_memory.reusable": "Unlimited projection placement."
+  "item.tears-of-ink.legend_memory.reusable": "Unlimited projection placement.",
+  "message.tears-of-ink.pantheon.grave.placed": "Your grave is by the Sanctuary entrance (%s).",
+  "message.tears-of-ink.pantheon.grave.virtual": "Your grave is stored at the Sanctuary entrance. Use /pantheon recover_grave %s there.",
+  "message.tears-of-ink.pantheon.grave.near_entrance": "Stand near the Sanctuary entrance to recover a stored grave.",
+  "message.tears-of-ink.pantheon.grave.none": "You have no matching stored grave to recover here.",
+  "message.tears-of-ink.pantheon.grave.legacy_missing": "There is no loaded legacy Sanctuary grave at that position.",
+  "message.tears-of-ink.pantheon.grave.legacy_unsafe": "The original block or the YIGD grave record could not be verified.",
+  "message.tears-of-ink.pantheon.grave.legacy_restored": "Restored the original block for Sanctuary grave %s."
 }

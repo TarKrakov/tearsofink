@@ -76,6 +76,10 @@ dependencies {
 	modCompileOnly "mezz.jei:jei-1.21.1-common-api:${project.jei_version}"
 	modLocalRuntime "mezz.jei:jei-1.21.1-fabric:${project.jei_version}"
 
+	// Optional Sanctuary integration, pinned to the audited Fabric release.
+	modCompileOnly("maven.modrinth:yigd:T3grMjgj") { transitive = false }
+	modCompileOnly("maven.modrinth:cloth-config:HpMb5wGb") { transitive = false }
+
 	// Только для запуска из IntelliJ: Sodium + Iris, как в общей сборке.
 	// В наш .jar и в зависимости мода они НЕ попадают.
 	modLocalRuntime "maven.modrinth:sodium:${project.sodium_version}"

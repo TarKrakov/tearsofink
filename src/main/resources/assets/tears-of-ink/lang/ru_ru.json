@@ -1760,5 +1760,12 @@
   "block.tears-of-ink.berengar_legend_memory": "Воспоминание о Легенде — Беренгар",
   "block.tears-of-ink.azatoth_legend_memory": "Воспоминание о Легенде — Азатот",
   "message.tears-of-ink.legend_memory.place_failed": "Не удалось разместить воспоминание. Нужна прочная поверхность и свободное место для всей фигуры вне защищённой территории, в обычном мире или Чернильных Землях.",
-  "item.tears-of-ink.legend_memory.reusable": "Бесконечное размещение проекций."
+  "item.tears-of-ink.legend_memory.reusable": "Бесконечное размещение проекций.",
+  "message.tears-of-ink.pantheon.grave.placed": "Ваша могила находится у входа в Святилище (%s).",
+  "message.tears-of-ink.pantheon.grave.virtual": "Ваша могила хранится у входа в Святилище. Используйте там /pantheon recover_grave %s.",
+  "message.tears-of-ink.pantheon.grave.near_entrance": "Подойдите ко входу в Святилище, чтобы забрать вещи из сохранённой могилы.",
+  "message.tears-of-ink.pantheon.grave.none": "У вас нет подходящей сохранённой могилы для получения вещей.",
+  "message.tears-of-ink.pantheon.grave.legacy_missing": "В этой точке нет загруженной старой могилы Святилища.",
+  "message.tears-of-ink.pantheon.grave.legacy_unsafe": "Не удалось проверить исходный блок или запись о могиле в YIGD.",
+  "message.tears-of-ink.pantheon.grave.legacy_restored": "Восстановлен исходный блок могилы Святилища %s."
 }

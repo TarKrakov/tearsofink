@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "com.tarkrakov.tearsofink.compat.yigd.mixin",
+  "plugin": "com.tarkrakov.tearsofink.compat.yigd.mixin.YigdMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["GraveComponentMixin", "GraveBlockEntityMixin", "GraveInventoryMixin", "GraveExperienceMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

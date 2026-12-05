@@ -88,6 +88,7 @@ public class TearsOfInk implements ModInitializer {
 		com.tarkrakov.tearsofink.weapon.ranged.RangedCombat.init();
 		ModCommands.init();
 		com.tarkrakov.tearsofink.pantheon.PantheonPrototype.init();
+		com.tarkrakov.tearsofink.compat.yigd.YigdIntegration.init();
 		com.tarkrakov.tearsofink.pantheon.PantheonTemple.init();
 		com.tarkrakov.tearsofink.advancement.ModAdvancements.init();
 		com.tarkrakov.tearsofink.command.BattlefieldDecorCommands.init();

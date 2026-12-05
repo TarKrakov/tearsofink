@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.pantheon;
 
 import com.mojang.brigadier.context.CommandContext;
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.compat.yigd.YigdIntegration;
 import com.tarkrakov.tearsofink.block.ModBlocks;
 import com.tarkrakov.tearsofink.prologue.PersonalSlots;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -316,7 +317,8 @@ public final class PantheonTemple {
 
     public static boolean allowsBlockWrite(Level level, BlockPos pos, BlockState state) {
         return installing || PantheonArena.allowsWrite(level, pos, state)
-                || PantheonEditor.mayWrite(level, pos, state) || !protectedAt(level, pos);
+                || PantheonEditor.mayWrite(level, pos, state) || YigdIntegration.allowsWrite(level, pos, state)
+                || !protectedAt(level, pos);
     }
 
     static boolean setTempleBlock(ServerLevel level, BlockPos pos, BlockState state, int flags) {
@@ -376,7 +378,7 @@ public final class PantheonTemple {
                 && level.getBlockState(CLEANED).is(Blocks.DIAMOND_BLOCK);
     }
 
-    static BlockPos entrance() {
+    public static BlockPos entrance() {
         return ENTRANCE;
     }
 

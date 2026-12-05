@@ -1,6 +1,7 @@
 package com.tarkrakov.tearsofink.travel;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.compat.yigd.YigdIntegration;
 import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.block.ModBlocks;
 import com.tarkrakov.tearsofink.world.ModDimensions;
@@ -8,7 +9,6 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -155,16 +155,16 @@ public final class Travel {
 			}
 			return true;
 		});
-		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+		YigdIntegration.registerTravelRespawn((oldPlayer, newPlayer, alive) -> {
 			clearLoading(oldPlayer);
 			if (ModDimensions.isLands(newPlayer.level())) warmRespawn(newPlayer);
 			LandsTravel t = get(newPlayer);
 			if (t.keepMirror() > 0) {
-				newPlayer.getInventory().add(new ItemStack(ModItems.DIM_MIRROR, t.keepMirror()));
+				restoreKeptItem(newPlayer, new ItemStack(ModItems.DIM_MIRROR, t.keepMirror()));
 				set(newPlayer, t = t.withKeepMirror(0));
 			}
 			List<ItemStack> kept = KEPT.remove(newPlayer.getUUID());
-			if (kept != null) for (ItemStack s : kept) if (!newPlayer.getInventory().add(s)) newPlayer.drop(s, false);
+			if (kept != null) for (ItemStack stack : kept) restoreKeptItem(newPlayer, stack);
 			// умер в Землях — возрождение сразу в Землях (см. ServerPlayerRespawnMixin)
 		});
 
@@ -408,6 +408,11 @@ public final class Travel {
 		var request = MIRROR_ARRIVALS.remove(p);
 		if (request != null) request.last().ifPresent(pos -> request.level().getChunkSource()
 				.removeRegionTicket(MIRROR_TICKET, new ChunkPos(pos), 0, p.getUUID()));
+	}
+
+	private static void restoreKeptItem(ServerPlayer player, ItemStack stack) {
+		player.getInventory().add(stack);
+		if (!stack.isEmpty()) player.drop(stack, false);
 	}
 
 	/** Minecraft still constructs the DimensionTransition and replaces the player in its regular respawn path. */
