@@ -16,6 +16,10 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.ChatFormatting;
+import java.util.List;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -34,6 +38,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -45,6 +50,8 @@ public final class LegendMemories {
     private static final Map<PrestigeReward, Anchor> BLOCKS = new LinkedHashMap<>();
     private static final Map<PrestigeReward, Item> ITEMS = new LinkedHashMap<>();
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    // Missing property in old saves resolves to false, so previously consumed items remain recoverable.
+    public static final BooleanProperty REUSABLE = BooleanProperty.create("reusable");
     private static BlockEntityType<Memory> type;
 
     private LegendMemories() {}
@@ -100,7 +107,7 @@ public final class LegendMemories {
         private Anchor(PrestigeReward reward, Properties properties) {
             super(properties);
             this.reward = reward;
-            registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+            registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(REUSABLE, false));
         }
 
         /** Each variant is registered explicitly, so its runtime codec keeps that variant. */
@@ -109,7 +116,7 @@ public final class LegendMemories {
         }
 
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            builder.add(FACING);
+            builder.add(FACING, REUSABLE);
         }
 
         @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Memory(pos, state); }
@@ -119,7 +126,7 @@ public final class LegendMemories {
         }
 
         @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
-            return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+            return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite()).setValue(REUSABLE, true);
         }
 
         @Override protected BlockState rotate(BlockState state, Rotation rotation) {
@@ -147,6 +154,22 @@ public final class LegendMemories {
             if (!result.consumesAction() && context.getPlayer() instanceof ServerPlayer player)
                 player.displayClientMessage(Component.translatable("message.tears-of-ink.legend_memory.place_failed"), true);
             return result;
+        }
+
+        @Override public InteractionResult place(BlockPlaceContext context) {
+            ItemStack stack = context.getItemInHand();
+            int count = stack.getCount();
+            InteractionResult result = super.place(context);
+            // Keep vanilla placement, permission checks, sounds and advancements;
+            // only undo the one-item consumption on a successful server placement.
+            if (!context.getLevel().isClientSide && result.consumesAction()) stack.setCount(count);
+            return result;
+        }
+
+        @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context,
+                                              List<Component> tooltip, TooltipFlag flag) {
+            super.appendHoverText(stack, context, tooltip, flag);
+            tooltip.add(Component.translatable("item.tears-of-ink.legend_memory.reusable").withStyle(ChatFormatting.GOLD));
         }
 
         @Override protected boolean canPlace(BlockPlaceContext context, BlockState state) {

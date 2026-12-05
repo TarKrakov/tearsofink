@@ -96,6 +96,25 @@ public final class PantheonDifficultyGameTests implements FabricGameTest {
         test.succeed();
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void legendMemoryLegacyAndReusableDrops(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new net.minecraft.core.BlockPos(1, 1, 1));
+        for (var reward : PrestigeReward.ALL) {
+            var item = LegendMemories.item(reward);
+            var block = ((net.minecraft.world.item.BlockItem) item).getBlock();
+            var legacy = block.defaultBlockState();
+            test.assertTrue(!legacy.getValue(LegendMemories.REUSABLE), "Old saved anchor defaults to recoverable");
+            var modern = legacy.setValue(LegendMemories.REUSABLE, true);
+            var oldDrops = net.minecraft.world.level.block.Block.getDrops(legacy, level, pos, null);
+            test.assertTrue(oldDrops.size() == 1 && oldDrops.getFirst().is(item)
+                    && oldDrops.getFirst().getCount() == 1, "Previously consumed memory remains recoverable");
+            test.assertTrue(net.minecraft.world.level.block.Block.getDrops(modern, level, pos, null).isEmpty(),
+                    "Unlimited new projections cannot duplicate the reward item");
+        }
+        test.succeed();
+    }
+
     private static void rejectsMode(GameTestHelper test, CompoundTag entry, int version) {
         try {
             PantheonCombatJournal.readMode(entry, version);

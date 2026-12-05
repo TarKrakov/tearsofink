@@ -1759,5 +1759,6 @@
   "block.tears-of-ink.orion_legend_memory": "Воспоминание о Легенде — Орион",
   "block.tears-of-ink.berengar_legend_memory": "Воспоминание о Легенде — Беренгар",
   "block.tears-of-ink.azatoth_legend_memory": "Воспоминание о Легенде — Азатот",
-  "message.tears-of-ink.legend_memory.place_failed": "Не удалось разместить воспоминание. Нужна прочная поверхность и свободное место для всей фигуры вне защищённой территории, в обычном мире или Чернильных Землях."
+  "message.tears-of-ink.legend_memory.place_failed": "Не удалось разместить воспоминание. Нужна прочная поверхность и свободное место для всей фигуры вне защищённой территории, в обычном мире или Чернильных Землях.",
+  "item.tears-of-ink.legend_memory.reusable": "Бесконечное размещение проекций."
 }

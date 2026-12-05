@@ -8,6 +8,15 @@
           "type": "minecraft:item",
           "name": "tears-of-ink:orion_legend_memory"
         }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:block_state_property",
+          "block": "tears-of-ink:orion_legend_memory",
+          "properties": {
+            "reusable": "false"
+          }
+        }
       ]
     }
   ]
