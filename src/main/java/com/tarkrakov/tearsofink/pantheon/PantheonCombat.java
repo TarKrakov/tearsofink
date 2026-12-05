@@ -83,6 +83,7 @@ public final class PantheonCombat {
     private static final class Session {
         final UUID id, initiator;
         final PantheonTrial trial;
+        final PantheonMode mode;
         final UUID target;
         final PantheonArenaScenes.Scene scene;
         final Set<UUID> members = new LinkedHashSet<>();
@@ -97,16 +98,17 @@ public final class PantheonCombat {
         boolean completed;
         String reason = "";
 
-        Session(UUID id, UUID initiator, PantheonTrial trial, UUID target, PantheonArenaScenes.Scene scene) {
+        Session(UUID id, UUID initiator, PantheonTrial trial, UUID target, PantheonArenaScenes.Scene scene, PantheonMode mode) {
             this.id = id;
             this.initiator = initiator;
             this.trial = trial;
             this.target = target;
             this.scene = scene;
+            this.mode = mode;
         }
     }
 
-    private record Prize(UUID session, UUID player, String trial) {}
+    private record Prize(UUID session, UUID player, String trial, PantheonMode mode) {}
     private static final List<Prize> pendingPrizes = new ArrayList<>();
 
     private static Session session;
@@ -213,6 +215,13 @@ public final class PantheonCombat {
                 && PantheonArena.neutralReady() && PantheonAltar.placed(level) != null;
     }
 
+    /** Only a boss bound to the current combat session can access its modifiers. */
+    public static PantheonMode modeFor(Mob boss) {
+        return !reconciling && recoveryError == null && session != null && session.phase == Phase.FIGHT
+                && session.target.equals(boss.getUUID()) && isTrialTarget(boss) && boss.getTags().contains(ownershipTag())
+                ? session.mode : PantheonMode.NORMAL;
+    }
+
     static UUID sceneOwner() { return session == null ? null : session.id; }
 
     static boolean relicExtracted(ServerLevel level, UUID owner) {
@@ -254,7 +263,7 @@ public final class PantheonCombat {
             player.sendSystemMessage(Component.translatable(LANG + "error", problem));
             return;
         }
-        session = new Session(UUID.randomUUID(), player.getUUID(), trial, UUID.randomUUID(), trial.scene());
+        session = new Session(UUID.randomUUID(), player.getUUID(), trial, UUID.randomUUID(), trial.scene(), PantheonMode.NORMAL);
         phase(level, Phase.PREPARING, TRANSITION_TIMEOUT);
         if (!persist(level)) return;
         problem = PantheonArena.changeScene(level, session.scene);
@@ -527,7 +536,7 @@ public final class PantheonCombat {
         if (notify && session.phase == Phase.RETAINED_WON) {
             String trial = session.trial.id().getPath();
             if (VictoryPrizeItem.supports(trial)) {
-                for (UUID member : session.members) pendingPrizes.add(new Prize(session.id, member, trial));
+                for (UUID member : session.members) pendingPrizes.add(new Prize(session.id, member, trial, session.mode));
             }
         }
         session.completed = true;
@@ -917,13 +926,15 @@ public final class PantheonCombat {
         String state = recoveryError != null ? "ERROR / " + recoveryError
                 : session == null ? "IDLE" : session.phase.name();
         if (session != null) state += (recoveryError == null ? "" : " / " + session.phase) + " / " + session.id + " / trial "
-                + (session.trial == null ? "?" : session.trial.id()) + " / target " + session.target
+                + session.trial.id() + " / mode " + session.mode.id() + " / target " + session.target
                 + " / members " + session.members.size() + " " + session.members
                 + " / eliminated " + session.eliminated.size() + " " + session.eliminated
                 + (session.reason.isEmpty() ? "" : " / " + session.reason);
         ServerLevel temple = source.getServer().getLevel(PantheonTemple.DIMENSION);
-        if (temple != null && session != null && target(temple) instanceof TrialBoss boss)
-            state += " / " + boss.combatStatus();
+        Mob target = temple == null || session == null ? null : target(temple);
+        if (target instanceof TrialBoss boss)
+            state += " / hp " + target.getHealth() + "/" + target.getMaxHealth()
+                    + " / " + boss.combatStatus();
         String text = state + " / scene " + PantheonArena.sceneStatus()
                 + (lastResult == null ? "" : " / last " + lastResult);
         source.sendSuccess(() -> Component.literal(text), false);
@@ -945,7 +956,7 @@ public final class PantheonCombat {
             if (session == null && pendingHub.isEmpty() && pendingPrizes.isEmpty()) PantheonCombatJournal.clear(level.getServer());
             else {
                 CompoundTag data = new CompoundTag();
-                data.putInt("Version", 4);
+                data.putInt("Version", 5);
                 data.put("ReturnToHub", writeIds(pendingHub));
                 ListTag prizes = new ListTag();
                 for (Prize prize : pendingPrizes) {
@@ -953,6 +964,7 @@ public final class PantheonCombat {
                     entry.putUUID("Session", prize.session());
                     entry.putUUID("Player", prize.player());
                     entry.putString("Trial", prize.trial());
+                    entry.putString("Mode", prize.mode().id());
                     prizes.add(entry);
                 }
                 data.put("PendingPrizes", prizes);
@@ -963,6 +975,7 @@ public final class PantheonCombat {
                     record.putUUID("Target", session.target);
                     if (session.trial != null) record.putString("Trial", session.trial.id().toString());
                     record.putString("Scene", session.scene.id());
+                    record.putString("Mode", session.mode.id());
                     record.putString("Phase", session.phase.name());
                     record.put("Members", writeIds(session.members));
                     record.put("Eliminated", writeIds(session.eliminated));
@@ -987,6 +1000,13 @@ public final class PantheonCombat {
         }
     }
 
+    private static PantheonMode readMode(CompoundTag tag, int version) throws IOException {
+        if (!tag.contains("Mode") && version < 5) return PantheonMode.NORMAL;
+        PantheonMode mode = PantheonMode.byId(tag.getString("Mode"));
+        if (mode == null) throw new IOException("Unknown or missing Pantheon mode: " + tag.get("Mode"));
+        return mode;
+    }
+
     private static void recover(MinecraftServer server) {
         stopping = false;
         try {
@@ -998,7 +1018,7 @@ public final class PantheonCombat {
                     CompoundTag entry = (CompoundTag) tag;
                     String trial = entry.getString("Trial");
                     if (!VictoryPrizeItem.supports(trial)) throw new IOException("Unknown prize trial " + trial);
-                    Prize prize = new Prize(entry.getUUID("Session"), entry.getUUID("Player"), trial);
+                    Prize prize = new Prize(entry.getUUID("Session"), entry.getUUID("Player"), trial, readMode(entry, saved.getInt("Version")));
                     if (!pendingPrizes.contains(prize)) pendingPrizes.add(prize);
                 }
                 if (saved.contains("Session", Tag.TAG_COMPOUND)) {
@@ -1010,7 +1030,7 @@ public final class PantheonCombat {
                             : trial.scene() == BERENGAR_GATE_V1 ? BERENGAR_BATTLEFIELD : trial.scene();
                     if (scene != trial.scene() && !(scene == BERENGAR_BATTLEFIELD && trial.scene() == BERENGAR_GATE_V1))
                         throw new IOException("Unexpected scene " + scene.id() + " for " + trial.id());
-                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"), scene);
+                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"), scene, readMode(record, saved.getInt("Version")));
                     readIds(record, "Members", session.members);
                     readIds(record, "Eliminated", session.eliminated);
                     session.reason = record.getString("Reason");
@@ -1028,7 +1048,7 @@ public final class PantheonCombat {
                             && session.phase == Phase.RETAINED_WON && "won".equals(session.reason)
                             && "azatoth_trial".equals(trial.id().getPath())) {
                         for (UUID member : session.members) {
-                            Prize prize = new Prize(session.id, member, "azatoth_trial");
+                            Prize prize = new Prize(session.id, member, "azatoth_trial", PantheonMode.NORMAL);
                             if (!pendingPrizes.contains(prize)) pendingPrizes.add(prize);
                         }
                     }

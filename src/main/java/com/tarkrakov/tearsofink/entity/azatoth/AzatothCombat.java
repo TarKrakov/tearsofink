@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.entity.azatoth;
 import static com.tarkrakov.tearsofink.entity.azatoth.AzatothTuning.*;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -37,6 +38,18 @@ final class AzatothCombat {
             this.clip = clip;
             this.firstCooldown = firstCooldown;
             this.secondCooldown = secondCooldown;
+        }
+
+        int groundFloor(boolean second) {
+            return switch (this) {
+                case PROJECTILE -> second ? 32 : 60;
+                case VOID -> second ? 37 : 58;
+                case REPULSE -> second ? 58 : 136;
+                case TELEPORT, TELEPORT_FAR, TELEPORT_CLOSE -> second ? 31 : 85;
+                case BEAM -> second ? 48 : 88;
+                case DASH -> second ? 54 : 136;
+                case COLUMNS, GIGA -> second ? secondCooldown : firstCooldown;
+            };
         }
 
         Move cooldownKey() { return clip.equals("teleport") && this != GIGA ? TELEPORT : this; }
@@ -393,7 +406,12 @@ final class AzatothCombat {
         chain++;
         decision = why + " / " + move.name().toLowerCase(Locale.ROOT) + " vs " + target.getScoreboardName();
         int cooldown = boss.second() ? move.secondCooldown : move.firstCooldown;
-        ready.put(move.cooldownKey(), boss.tickCount + (boss.air() && move == Move.PROJECTILE ? 42 : cooldown));
+        if (boss.air()) {
+            if (move == Move.PROJECTILE) cooldown = 42;
+        } else {
+            cooldown = PantheonCombat.modeFor(boss).techniqueCooldown(cooldown, move.groundFloor(boss.second()));
+        }
+        ready.put(move.cooldownKey(), boss.tickCount + cooldown);
         repulseTarget = move == Move.REPULSE ? target : null;
         boss.turn(target.position(), move == Move.REPULSE ? 180 : 40);
         boss.play(move.clip, move == Move.GIGA ? 1 : castRate());
@@ -749,7 +767,7 @@ final class AzatothCombat {
         };
         float before = player.getHealth() + player.getAbsorptionAmount();
         attempts++;
-        player.hurt(attack, amount);
+        player.hurt(attack, PantheonCombat.modeFor(boss).attackDamage(amount));
         boolean hit = player.getHealth() + player.getAbsorptionAmount() < before;
         if (hit) hits++;
         return hit;

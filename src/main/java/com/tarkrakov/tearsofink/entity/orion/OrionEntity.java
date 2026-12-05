@@ -152,7 +152,7 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
     }
 
     public void beginFight(int players) {
-        getAttribute(Attributes.MAX_HEALTH).setBaseValue(partyHealth(players));
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(PantheonCombat.modeFor(this).bossHealth(partyHealth(players)));
         setHealth(getMaxHealth());
         fighting = true;
         started = lastContact = level().getGameTime();
@@ -424,7 +424,9 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
         techniqueTravel = 0;
         blockedMovement = false;
         clearDetour();
-        readyAt.put(move, now + Math.round(move.cooldown * (phaseTwo ? PHASE_COOLDOWN : 1)));
+        int cooldown = Math.round(move.cooldown * (phaseTwo ? PHASE_COOLDOWN : 1));
+        readyAt.put(move, now + PantheonCombat.modeFor(this).techniqueCooldown(cooldown,
+                phaseTwo ? move.secondFloor : move.firstFloor));
         for (HitWindow window : hit) window.reset();
         setDeltaMovement(Vec3.ZERO);
         choice = reason;
@@ -647,7 +649,7 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
 
     private void strike(ServerPlayer player, float damage, HitWindow affected, DamageSource source) {
         if (!PantheonCombat.fighter(player) || !affected.register(player.getUUID())) return;
-        if (player.hurt(source, damage))
+        if (player.hurt(source, PantheonCombat.modeFor(this).attackDamage(damage)))
             lastContact = level().getGameTime();
     }
 

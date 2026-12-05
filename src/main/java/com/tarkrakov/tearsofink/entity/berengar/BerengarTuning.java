@@ -63,12 +63,12 @@ public final class BerengarTuning {
     public static final float DEATH_COMPLETE = 9.35f;
 
     enum Move {
-        SERIES(0, MELEE_REACH, 7, 45, 32),
-        HOOK(2.6, HOOK_REACH, 6, 82, 58),
-        RUPTURE(0, RUPTURE_REACH, 5, 95, 66),
-        LEAP(LEAP_MINIMUM, LEAP_REACH, 5, 115, 82),
-        DASH(DASH_MINIMUM, DASH_REACH, 6, 92, 65),
-        INK_SERIES(INK_MINIMUM, INK_RANGE, 6, 128, 91),
+        SERIES(0, MELEE_REACH, 7, 45, 32, 38, 27),
+        HOOK(2.6, HOOK_REACH, 6, 82, 58, 70, 49),
+        RUPTURE(0, RUPTURE_REACH, 5, 95, 66, 81, 56),
+        LEAP(LEAP_MINIMUM, LEAP_REACH, 5, 115, 82, 98, 70),
+        DASH(DASH_MINIMUM, DASH_REACH, 6, 92, 65, 78, 55),
+        INK_SERIES(INK_MINIMUM, INK_RANGE, 6, 128, 91, 128, 77),
         RUPTURE_TRIO(0, 9.5, 6, 220, 175, RUPTURE, RUPTURE, RUPTURE),
         DOUBLE_PURSUIT(DASH_MINIMUM, 12.5, 6, 0, 205, DASH, HOOK, SERIES, DASH, HOOK, SERIES),
         INK_VOLLEY(9, INK_RANGE, 6, 0, 236, INK_SERIES, INK_SERIES, INK_SERIES),
@@ -76,15 +76,22 @@ public final class BerengarTuning {
         DOMINATION(8.5, LEAP_REACH, 7, 0, 215, LEAP, LEAP, LEAP);
 
         final double minimum, maximum;
-        final int weight, firstCooldown, secondCooldown;
+        final int weight, firstCooldown, secondCooldown, firstFloor, secondFloor;
         final List<Move> steps;
 
         Move(double minimum, double maximum, int weight, int firstCooldown, int secondCooldown, Move... steps) {
+            this(minimum, maximum, weight, firstCooldown, secondCooldown, firstCooldown, secondCooldown, steps);
+        }
+
+        Move(double minimum, double maximum, int weight, int firstCooldown, int secondCooldown,
+             int firstFloor, int secondFloor, Move... steps) {
             this.minimum = minimum;
             this.maximum = maximum;
             this.weight = weight;
             this.firstCooldown = firstCooldown;
             this.secondCooldown = secondCooldown;
+            this.firstFloor = firstFloor;
+            this.secondFloor = secondFloor;
             this.steps = List.of(steps);
         }
 

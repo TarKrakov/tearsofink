@@ -84,7 +84,7 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
     @Override public void beginFight(int players) {
         if (phase != Phase.WAIT) return;
         group = Math.max(1, players);
-        getAttribute(Attributes.MAX_HEALTH).setBaseValue(health(group));
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(PantheonCombat.modeFor(this).bossHealth(health(group)));
         setHealth(getMaxHealth());
         phase = Phase.P1;
         combat.recover(14);
