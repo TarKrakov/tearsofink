@@ -224,8 +224,18 @@ def check_prestige(manifests, langs):
             model = strict_json(assets / f"models/item/{item}.json")
             png(model["textures"]["layer0"].replace(":", ":textures/") + ".png")
         loot = strict_json(MAIN / f"resources/data/tears-of-ink/loot_table/blocks/{memory}.json")
-        require(loot["pools"] == [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": f"tears-of-ink:{memory}"}]}],
-                f"{memory}: anchor must return one corresponding Memory")
+        # Legacy anchors consumed a Memory on placement; reusable anchors do not.
+        # Require the exact single-item pool and legacy-only condition to prevent duplication.
+        memory_id = f"tears-of-ink:{memory}"
+        require(loot["pools"] == [{
+            "rolls": 1,
+            "entries": [{"type": "minecraft:item", "name": memory_id}],
+            "conditions": [{
+                "condition": "minecraft:block_state_property",
+                "block": memory_id,
+                "properties": {"reusable": "false"},
+            }],
+        }], f"{memory}: only legacy anchors must return one corresponding Memory")
 
 
 def check_rejections(manifest, langs):
