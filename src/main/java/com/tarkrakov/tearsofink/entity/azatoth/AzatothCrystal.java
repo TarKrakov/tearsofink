@@ -3,7 +3,6 @@ package com.tarkrakov.tearsofink.entity.azatoth;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -42,8 +41,7 @@ public final class AzatothCrystal extends Mob implements Enemy {
 
     @Override public boolean hurt(DamageSource source, float amount) {
         if (!(level() instanceof ServerLevel level) || bossId == null || shattered
-                || !(source.getEntity() instanceof ServerPlayer player)
-                || !PantheonCombat.permitsInteraction(this, player)
+                || !Float.isFinite(amount) || PantheonCombat.responsibleFighter(this, source) == null
                 || !(level.getEntity(bossId) instanceof AzatothEntity boss) || !boss.hasCrystal(this)) return false;
         float before = getHealth();
         boolean hit = super.hurt(source, amount);

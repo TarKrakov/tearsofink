@@ -32,6 +32,7 @@
   "entity.tears-of-ink.sretenie": "Sretenie",
   "mixer.tears-of-ink.group.sretenie": "Sretenie",
   "message.tears-of-ink.sretenie_sanctuary": "An unseen force forbids violence by the sacred walls.",
+  "message.tears-of-ink.pantheon.pets_waiting": "The arena is waiting for pets to leave safely. Unleash your pet or guide it back to the hub.",
   "message.tears-of-ink.pet_travel_incomplete": "Some pets could not follow (%s). Check the departure area and try again.",
   "key.tears-of-ink.loadout": "Swap weapon loadouts",
   "gui.tears-of-ink.loadout.reserve": "Reserve loadout",

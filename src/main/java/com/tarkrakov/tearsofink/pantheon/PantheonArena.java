@@ -68,6 +68,7 @@ final class PantheonArena {
     private static final List<BlockPos> GATE = List.of(
             PantheonTemple.world(new BlockPos(57, 2, 39)), PantheonTemple.world(new BlockPos(58, 2, 39)),
             PantheonTemple.world(new BlockPos(57, 3, 39)), PantheonTemple.world(new BlockPos(58, 3, 39)));
+    private static final AABB GATE_SPACE = new AABB(GATE.getFirst()).minmax(new AABB(GATE.getLast()));
     private static final AttachmentType<String> SCENE_DECOR = AttachmentRegistry.<String>builder()
             .persistent(Codec.STRING).buildAndRegister(TearsOfInk.id("pantheon_scene_decor"));
     private static final String ORION_PLAN = "orion_battlefield_v1";
@@ -377,6 +378,10 @@ final class PantheonArena {
         }
     }
 
+    static boolean clearGatePets(ServerLevel level) {
+        return PantheonPets.evacuate(level, GATE_SPACE, pet -> true);
+    }
+
     static boolean closeCombatGate(ServerLevel level) { return gate(level, CLOSED_GATE); }
     static boolean openCombatGate(ServerLevel level) { return gate(level, OPEN_GATE); }
 
@@ -423,6 +428,7 @@ final class PantheonArena {
     }
 
     static void sendToHub(ServerPlayer player) {
+        PantheonPets.evacuateOwner(player.serverLevel(), player.getUUID());
         Vec3 to = Vec3.atBottomCenterOf(PantheonTemple.entrance());
         player.stopRiding();
         player.connection.teleport(to.x, to.y, to.z, 0, 0);
@@ -440,7 +446,7 @@ final class PantheonArena {
 
         if (active.phase == Phase.LOADING) {
             if (!active.tickets) {
-                for (ChunkPos pos : layout.chunks()) level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
+                for (ChunkPos pos : layout.chunks()) level.getChunkSource().addRegionTicket(TICKET, pos, 2, pos);
                 active.tickets = true;
             }
             if (++active.loadingTicks > LOAD_TIMEOUT) {
@@ -449,10 +455,15 @@ final class PantheonArena {
             }
             for (ChunkPos pos : layout.chunks()) {
                 var chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
-                // Full-but-not-ticking chunks do not reliably emit UPDATE_CLIENTS block updates.
-                // Wait for the ticket to promote every affected chunk before writing.
-                if (chunk == null || !chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING)) return;
+                // Chunk blocks can be ready before persistent entities are read from disk.
+                if (chunk == null || !chunk.getFullStatus().isOrAfter(FullChunkStatus.ENTITY_TICKING)
+                        || !level.areEntitiesLoaded(pos.toLong())) return;
                 active.chunks.put(pos.toLong(), chunk);
+            }
+            if (!clearGatePets(level)) {
+                active.loadingTicks = 0;
+                warnBlockedByPets(level);
+                return;
             }
             if (!gate(level, CLOSED_GATE)) {
                 fail(level, "проём занят посторонним блоком");
@@ -462,6 +473,11 @@ final class PantheonArena {
             return;
         }
 
+        // This also runs again for entities loaded while a batch was in progress.
+        if (!PantheonPets.evacuateArena(level, pet -> true)) {
+            warnBlockedByPets(level);
+            return;
+        }
         if (!active.inPlace && active.target != NEUTRAL
                 && (occupied(level, INTERIOR) || (active.target == BERENGAR_GATE_V1 || active.source == BERENGAR_GATE_V1)
                 && occupied(level, BerengarGate.UPPER_MASONRY))) {
@@ -469,6 +485,12 @@ final class PantheonArena {
             return;
         }
         runBatch(level, active);
+    }
+
+    static void warnBlockedByPets(ServerLevel level) {
+        if (level.getGameTime() % 100 != 0) return;
+        for (ServerPlayer player : level.players())
+            player.displayClientMessage(Component.translatable("message.tears-of-ink.pantheon.pets_waiting"), true);
     }
 
     private static boolean occupied(ServerLevel level, AABB area) {
@@ -604,7 +626,7 @@ final class PantheonArena {
 
     private static void release(ServerLevel level) {
         if (level == null || job == null || !job.tickets) return;
-        for (ChunkPos pos : layout.chunks()) level.getChunkSource().removeRegionTicket(TICKET, pos, 1, pos);
+        for (ChunkPos pos : layout.chunks()) level.getChunkSource().removeRegionTicket(TICKET, pos, 2, pos);
     }
 
     private static int status(CommandSourceStack source) {

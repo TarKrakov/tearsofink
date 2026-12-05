@@ -94,8 +94,9 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
     }
 
     @Override public boolean hurt(DamageSource source, float amount) {
-        if (!groundVulnerable() || !(source.getEntity() instanceof ServerPlayer player)
-                || !PantheonCombat.opponents(this).contains(player)) return false;
+        if (!Float.isFinite(amount) || !groundVulnerable()) return false;
+        ServerPlayer player = PantheonCombat.responsibleFighter(this, source);
+        if (player == null) return false;
         float before = getHealth();
         takingDamage = true;
         try {

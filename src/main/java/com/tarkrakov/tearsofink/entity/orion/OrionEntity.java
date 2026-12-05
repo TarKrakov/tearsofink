@@ -164,8 +164,9 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
     }
 
     @Override public boolean hurt(DamageSource source, float amount) {
-        if (!acceptsDamage(fighting, pendingLethal, pendingEmpower, clip)
-                || opening.lethalDeferred() || !PantheonCombat.permitsInteraction(this, source.getEntity())) return false;
+        ServerPlayer player = PantheonCombat.responsibleFighter(this, source);
+        if (!Float.isFinite(amount) || !acceptsDamage(fighting, pendingLethal, pendingEmpower, clip)
+                || opening.lethalDeferred() || player == null) return false;
         amount = incoming(amount, clip, previousTime);
         float before = getHealth();
         inDamage = true;
@@ -175,7 +176,7 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
         } finally {
             inDamage = false;
         }
-        if (landed && source.getEntity() instanceof ServerPlayer player && PantheonCombat.fighter(player)) {
+        if (landed && getHealth() < before) {
             long now = level().getGameTime();
             float effective = Math.max(0, before - getHealth());
             threat.put(player.getUUID(), new Threat(Math.min(120, threat(player, now) + effective), now));

@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.pantheon;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.travel.PetTravel;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
@@ -43,11 +44,10 @@ final class PantheonTravel {
         ServerLevel destination = player.server.getLevel(PantheonTemple.DIMENSION);
         Vec3 arrival = Vec3.atBottomCenterOf(PantheonTemple.entrance());
         if (destination == null || !PantheonTemple.ready(destination) || !safe(player, destination, arrival)) return false;
-        if (!PantheonTemple.isTemple(player.level())) {
-            player.setAttached(RETURN, new ReturnSpot(player.serverLevel().dimension(),
-                    player.position(), player.getYRot(), player.getXRot()));
-        }
-        move(player, destination, arrival, 180, 0);
+        ReturnSpot previous = PantheonTemple.isTemple(player.level()) ? null
+                : new ReturnSpot(player.serverLevel().dimension(), player.position(), player.getYRot(), player.getXRot());
+        if (!move(player, destination, arrival, 180, 0)) return false;
+        if (previous != null) player.setAttached(RETURN, previous);
         return true;
     }
 
@@ -61,7 +61,7 @@ final class PantheonTravel {
                 if (entrance != null) target = nearest(player, level, Vec3.atBottomCenterOf(entrance));
             }
             if (target != null) {
-                move(player, level, target, previous.yaw(), previous.pitch());
+                if (!move(player, level, target, previous.yaw(), previous.pitch())) return false;
                 player.setAttached(RETURN, null);
                 return true;
             }
@@ -90,8 +90,7 @@ final class PantheonTravel {
             }
         }
         if (position == null) return false;
-        move(player, overworld, position, overworld.getSharedSpawnAngle(), 0);
-        return true;
+        return move(player, overworld, position, overworld.getSharedSpawnAngle(), 0);
     }
 
     static DimensionTransition respawn(ServerPlayer player, DimensionTransition.PostDimensionTransition post) {
@@ -101,11 +100,12 @@ final class PantheonTravel {
         return new DimensionTransition(temple, at, Vec3.ZERO, 180, 0, post);
     }
 
-    private static void move(ServerPlayer player, ServerLevel level, Vec3 pos, float yaw, float pitch) {
-        player.teleportTo(level, pos.x, pos.y, pos.z, Float.isFinite(yaw) ? yaw : 0,
-                Float.isFinite(pitch) ? pitch : 0);
+    private static boolean move(ServerPlayer player, ServerLevel level, Vec3 pos, float yaw, float pitch) {
+        if (!PetTravel.teleport(player, level, pos, Float.isFinite(yaw) ? yaw : 0,
+                Float.isFinite(pitch) ? pitch : 0, true)) return false;
         player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
+        return true;
     }
 
     private static Vec3 nearest(ServerPlayer player, ServerLevel level, Vec3 saved) {

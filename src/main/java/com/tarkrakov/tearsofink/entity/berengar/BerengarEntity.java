@@ -6,6 +6,8 @@ import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
 import com.tarkrakov.tearsofink.pantheon.BerengarMusic;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
+import com.tarkrakov.tearsofink.pantheon.PantheonTemple;
+import com.tarkrakov.tearsofink.travel.CombatAttribution;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -159,14 +161,16 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     public boolean introducing() { return intro; }
 
     @Override public boolean hurt(DamageSource source, float amount) {
-        if (!fighting || intro || pendingPhase || pendingLethal || clip.equals("empower")
-                || encounter == null || !(source.getEntity() instanceof ServerPlayer player)
-                || !encounter.opponents().contains(player)) return false;
+        if (!Float.isFinite(amount) || !fighting || intro || pendingPhase || pendingLethal || clip.equals("empower")
+                || encounter == null || !(level() instanceof ServerLevel level)) return false;
+        ServerPlayer player = PantheonTemple.isTemple(level) ? PantheonCombat.responsibleFighter(this, source)
+                : CombatAttribution.resolve(level, source, entity -> encounter.allows(entity.position())).player();
+        if (player == null || !encounter.opponents().contains(player)) return false;
         float before = getHealth();
         inDamage = true;
         try {
             boolean hit = super.hurt(source, amount);
-            if (hit) threat.merge(player.getUUID(), before - getHealth(), (a, b) -> Math.min(120, a + b));
+            if (hit && getHealth() < before) threat.merge(player.getUUID(), before - getHealth(), (a, b) -> Math.min(120, a + b));
             return hit;
         } finally {
             inDamage = false;

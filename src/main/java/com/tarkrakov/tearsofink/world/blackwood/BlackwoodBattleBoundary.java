@@ -1,6 +1,8 @@
 package com.tarkrakov.tearsofink.world.blackwood;
 
 import com.tarkrakov.tearsofink.entity.LoadedFaunaTerrain;
+import com.tarkrakov.tearsofink.travel.CombatAttribution;
+import com.tarkrakov.tearsofink.travel.PetTravel;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -52,17 +54,23 @@ public final class BlackwoodBattleBoundary {
     public static boolean rejectsSpawn(ServerLevel level, Entity entity) {
         if (!(entity instanceof Mob)) return false;
         var zone = BlackwoodEncounter.boundary(level);
-        return zone != null && !zone.isBoss(entity) && zone.area.intersects(entity.getBoundingBox());
+        return zone != null && !zone.isBoss(entity) && zone.area.intersects(entity.getBoundingBox())
+                && !zone.participantPet(level, entity);
     }
 
     public static boolean blocksAttack(Entity target, Entity source) {
         if (source == null || !(target.level() instanceof ServerLevel level) || source.level() != level) return false;
+        var zone = BlackwoodEncounter.boundary(level);
+        if (zone == null) return false;
+        if (zone.isBoss(target) && zone.participantPet(level, source)) return false;
+        var hit = CombatAttribution.resolve(level, source, entity -> true);
+        if (hit.companion() && target instanceof ServerPlayer player && zone.gate.arena(player.blockPosition()))
+            return true;
         Entity actor = source instanceof Mob ? source
                 : source instanceof TraceableEntity traced ? traced.getOwner()
                 : source instanceof OwnableEntity owned ? owned.getOwner() : source;
         if (!(actor instanceof Mob)) return false;
-        var zone = BlackwoodEncounter.boundary(level);
-        return zone != null && !zone.isBoss(actor)
+        return !zone.isBoss(actor)
                 && (zone.isBoss(target) || target instanceof ServerPlayer player && zone.gate.arena(player.blockPosition()));
     }
 
@@ -70,6 +78,9 @@ public final class BlackwoodBattleBoundary {
         if (!(entity instanceof Mob mob) || !mob.isAlive()) return true;
         var zone = BlackwoodEncounter.boundary(level);
         if (zone == null || zone.isBoss(mob) || !zone.area.intersects(mob.getBoundingBox())) return true;
+        // A pet may follow its owner through the outer buffer under its own AI. Its attacks
+        // still need both endpoints inside the actual arena.
+        if (PetTravel.isOwned(mob)) return true;
         if (mob.getTarget() != null) mob.setTarget(null);
         mob.setAggressive(false);
         // Keep player transport and leads intact. Their attacks still go through blocksAttack.
@@ -80,6 +91,12 @@ public final class BlackwoodBattleBoundary {
         if (Math.floorMod(level.getGameTime() + mob.getId(), RETREAT_INTERVAL) == 0) zone.retreat(level, mob);
         // The mob cannot resume pursuit before it has a safe place outside.
         return false;
+    }
+
+    private boolean participantPet(ServerLevel level, Entity source) {
+        var hit = CombatAttribution.resolve(level, source, entity -> gate.arena(entity.blockPosition()));
+        ServerPlayer owner = hit.player();
+        return hit.companion() && owner != null && !owner.isSpectator() && !owner.isCreative();
     }
 
     private boolean isBoss(Entity entity) { return boss.equals(entity.getUUID()); }

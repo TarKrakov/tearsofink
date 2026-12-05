@@ -32,6 +32,7 @@
   "entity.tears-of-ink.sretenie": "Сретение",
   "mixer.tears-of-ink.group.sretenie": "Сретение",
   "message.tears-of-ink.sretenie_sanctuary": "Неведомая сила не позволяет свершиться насилию у священных стен.",
+  "message.tears-of-ink.pantheon.pets_waiting": "Арена ждёт безопасного выхода питомцев. Освободи питомца с поводка или помоги ему выйти в зал.",
   "message.tears-of-ink.pet_travel_incomplete": "Не все питомцы смогли пройти (%s). Проверь место отправления и попробуй снова.",
   "key.tears-of-ink.loadout": "Сменить комплект оружия",
   "gui.tears-of-ink.loadout.reserve": "Запасной комплект",

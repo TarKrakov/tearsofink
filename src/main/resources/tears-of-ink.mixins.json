@@ -50,6 +50,8 @@
     "NoSunBurnMixin",
     "PreyDamageMixin",
     "GearDamageMixin",
+    "BossDamageMixin",
+    "PetTravelDimensionMixin",
     "SingleSoulShieldMixin",
     "SoulShieldVanillaUseMixin",
     "PlayerArmorMixin",
