@@ -1,5 +1,7 @@
 package com.tarkrakov.tearsofink.entity.berengar;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonMode;
+
 import java.util.List;
 
 /** Playtest settings. Contact times are in authored clip seconds. */
@@ -102,6 +104,11 @@ public final class BerengarTuning {
                 case INK_SERIES, DOUBLE_PURSUIT, INK_VOLLEY, STOMP, DOMINATION -> false;
                 default -> true;
             };
+        }
+
+        int cooldown(PantheonMode mode, boolean second) {
+            int base = second ? secondCooldown : firstCooldown;
+            return special() ? base : mode.techniqueCooldown(base, second ? secondFloor : firstFloor);
         }
 
         boolean special() { return this == STOMP || !steps.isEmpty(); }

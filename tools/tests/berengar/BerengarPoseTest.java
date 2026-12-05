@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.entity.berengar;
 import static com.tarkrakov.tearsofink.entity.berengar.BerengarTuning.*;
 
 import java.util.List;
+import com.tarkrakov.tearsofink.pantheon.PantheonMode;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -54,6 +55,21 @@ public final class BerengarPoseTest {
                 "second phase does not trigger again");
         require(BerengarCombat.healthEvent(0, 470, true) == BerengarCombat.HealthEvent.FINALE,
                 "phase two can commit a deferred finale");
+        for (PantheonMode mode : PantheonMode.MENU_ORDER) {
+            for (int players : new int[]{1, 2, 4, 6, 32}) {
+                float base = BerengarTuning.partyHealth(players);
+                require(Math.abs(mode.bossHealth(base) - Math.min(1024, base * (mode.healthPercent() / 100.0))) < .001,
+                        "Berengar mode health for " + players);
+            }
+            for (var move : BerengarTuning.Move.values()) {
+                require(move.cooldown(PantheonMode.NORMAL, false) == move.firstCooldown
+                        && move.cooldown(PantheonMode.NORMAL, true) == move.secondCooldown, "Normal named cooldowns");
+                require(move.cooldown(mode, true) >= move.secondFloor, "Berengar technique floor");
+                if (move.special()) require(move.cooldown(mode, true) == move.secondCooldown, "Special cooldown unchanged");
+            }
+        }
+        require(PantheonMode.ASCENSION_3.bossHealth(BerengarTuning.partyHealth(1)) == 846,
+                "Berengar Ascension III solo");
         require(BerengarTuning.partyHealth(1) == 470 && BerengarTuning.partyHealth(2) == 615
                 && BerengarTuning.partyHealth(500) <= 1024, "party health");
         require(BerengarTuning.PHASE_RECOVERY == .5f, "heal to half of maximum");

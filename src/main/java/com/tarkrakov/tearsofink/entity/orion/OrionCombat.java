@@ -1,5 +1,7 @@
 package com.tarkrakov.tearsofink.entity.orion;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonMode;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -57,6 +59,15 @@ public final class OrionCombat {
             this.firstFloor = firstFloor;
             this.secondFloor = secondFloor;
         }
+
+        int cooldown(PantheonMode mode, boolean second) {
+            int base = Math.round(cooldown * (second ? PHASE_COOLDOWN : 1));
+            return mode.techniqueCooldown(base, second ? secondFloor : firstFloor);
+        }
+    }
+
+    static long phaseTwoReadyAt(long now, long deadline) {
+        return now + Math.max(0, (long)((deadline - now) * PHASE_COOLDOWN));
     }
 
     record Damage(float first, float second) {

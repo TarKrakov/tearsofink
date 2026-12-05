@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.entity.azatoth;
 import com.google.gson.JsonParser;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import com.tarkrakov.tearsofink.pantheon.PantheonMode;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -180,6 +181,26 @@ public final class AzatothPoseTest {
     }
 
     private static void encounterGeometry() {
+        for (PantheonMode mode : PantheonMode.MENU_ORDER) {
+            for (int players : new int[]{1, 2, 4, 6, 32}) {
+                int base = AzatothTuning.health(players);
+                check(Math.abs(mode.bossHealth(base) - Math.min(1024, base * mode.healthPercent() / 100.0)) < .001,
+                        "Azatoth mode health for " + players);
+            }
+            for (var move : AzatothCombat.Move.values()) {
+                check(move.cooldown(PantheonMode.NORMAL, false, false) == move.firstCooldown
+                        && move.cooldown(PantheonMode.NORMAL, true, false) == move.secondCooldown, "Ground Normal cooldowns");
+                check(move.cooldown(mode, true, true) == move.cooldown(PantheonMode.NORMAL, true, true),
+                        "Air availability unchanged");
+            }
+            check(AzatothCombat.Move.TELEPORT_CLOSE.cooldownKey() == AzatothCombat.Move.TELEPORT
+                    && AzatothCombat.Move.TELEPORT_FAR.cooldownKey() == AzatothCombat.Move.TELEPORT
+                    && AzatothCombat.Move.GIGA.cooldownKey() == AzatothCombat.Move.GIGA, "Cooldown key ownership");
+            check(AzatothCombat.Move.GIGA.cooldown(mode, true, false) == 640
+                    && AzatothCombat.Move.COLUMNS.cooldown(mode, true, true) == AzatothTuning.COLUMN_COOLDOWN,
+                    "Fixed GIGA and COLUMNS cadence");
+        }
+        check(PantheonMode.ASCENSION_3.bossHealth(AzatothTuning.health(1)) == 900, "Azatoth Ascension III solo");
         check(AzatothTuning.health(1) == 500 && AzatothTuning.health(2) == 630
                         && AzatothTuning.health(20) == 1024, "Group health");
         check(AzatothTuning.crystalHealth(1) == 30 && AzatothTuning.crystalHealth(20) == 55, "Crystal health");

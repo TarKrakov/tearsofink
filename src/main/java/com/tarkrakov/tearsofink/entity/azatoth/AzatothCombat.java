@@ -4,6 +4,7 @@ import static com.tarkrakov.tearsofink.entity.azatoth.AzatothTuning.*;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
+import com.tarkrakov.tearsofink.pantheon.PantheonMode;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -24,7 +25,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class AzatothCombat {
-    private enum Move {
+    enum Move {
         PROJECTILE("cast_projectile", 70, 38), VOID("cast_void", 68, 43),
         REPULSE("cast_repulse", FIRST_REPULSE_TICKS, 68), TELEPORT("teleport", FIRST_TELEPORT_TICKS, 37),
         TELEPORT_FAR("teleport", FIRST_TELEPORT_TICKS, 37), TELEPORT_CLOSE("teleport", FIRST_TELEPORT_TICKS, 37),
@@ -40,7 +41,13 @@ final class AzatothCombat {
             this.secondCooldown = secondCooldown;
         }
 
-        int groundFloor(boolean second) {
+        int cooldown(PantheonMode mode, boolean second, boolean air) {
+            int base = second ? secondCooldown : firstCooldown;
+            if (air) return this == PROJECTILE ? 42 : base;
+            return mode.techniqueCooldown(base, groundFloor(second));
+        }
+
+        private int groundFloor(boolean second) {
             return switch (this) {
                 case PROJECTILE -> second ? 32 : 60;
                 case VOID -> second ? 37 : 58;
@@ -405,12 +412,7 @@ final class AzatothCombat {
         previousMove = move;
         chain++;
         decision = why + " / " + move.name().toLowerCase(Locale.ROOT) + " vs " + target.getScoreboardName();
-        int cooldown = boss.second() ? move.secondCooldown : move.firstCooldown;
-        if (boss.air()) {
-            if (move == Move.PROJECTILE) cooldown = 42;
-        } else {
-            cooldown = PantheonCombat.modeFor(boss).techniqueCooldown(cooldown, move.groundFloor(boss.second()));
-        }
+        int cooldown = move.cooldown(PantheonCombat.modeFor(boss), boss.second(), boss.air());
         ready.put(move.cooldownKey(), boss.tickCount + cooldown);
         repulseTarget = move == Move.REPULSE ? target : null;
         boss.turn(target.position(), move == Move.REPULSE ? 180 : 40);

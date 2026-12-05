@@ -473,9 +473,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private void remember(Move technique, long now) {
         usedAt.put(technique, now);
         uses.merge(technique, 1, Integer::sum);
-        int cooldown = phaseTwo ? technique.secondCooldown : technique.firstCooldown;
-        ready.put(technique, now + (technique.special() ? cooldown : PantheonCombat.modeFor(this)
-                .techniqueCooldown(cooldown, phaseTwo ? technique.secondFloor : technique.firstFloor)));
+        ready.put(technique, now + technique.cooldown(PantheonCombat.modeFor(this), phaseTwo));
     }
 
     private void start(Move next, String reason) {

@@ -272,7 +272,7 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
             previousTime = time;
             if (time >= clip.length()) {
                 phaseTwo = true;
-                readyAt.replaceAll((ignored, value) -> now + Math.max(0, (long)((value - now) * PHASE_COOLDOWN)));
+                readyAt.replaceAll((ignored, value) -> phaseTwoReadyAt(now, value));
                 recoverUntil = now + OPENING_RESPONSE;
                 play(Clip.IDLE);
             }
@@ -424,9 +424,7 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
         techniqueTravel = 0;
         blockedMovement = false;
         clearDetour();
-        int cooldown = Math.round(move.cooldown * (phaseTwo ? PHASE_COOLDOWN : 1));
-        readyAt.put(move, now + PantheonCombat.modeFor(this).techniqueCooldown(cooldown,
-                phaseTwo ? move.secondFloor : move.firstFloor));
+        readyAt.put(move, now + move.cooldown(PantheonCombat.modeFor(this), phaseTwo));
         for (HitWindow window : hit) window.reset();
         setDeltaMovement(Vec3.ZERO);
         choice = reason;

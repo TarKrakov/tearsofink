@@ -1046,6 +1046,7 @@ public final class PantheonCombat {
     }
 
     private static boolean persist(ServerLevel level) {
+        if (unreadableJournal) return false;
         try {
             if (session == null && pendingHub.isEmpty() && pendingPrizes.isEmpty() && victories.isEmpty())
                 PantheonCombatJournal.clear(level.getServer());
@@ -1097,13 +1098,6 @@ public final class PantheonCombat {
         }
     }
 
-    private static PantheonMode readMode(CompoundTag tag, int version) throws IOException {
-        if (!tag.contains("Mode") && version < 5) return PantheonMode.NORMAL;
-        PantheonMode mode = PantheonMode.byId(tag.getString("Mode"));
-        if (mode == null) throw new IOException("Unknown or missing Pantheon mode: " + tag.get("Mode"));
-        return mode;
-    }
-
     private static void recover(MinecraftServer server) {
         stopping = false;
         try {
@@ -1118,7 +1112,7 @@ public final class PantheonCombat {
                     CompoundTag entry = (CompoundTag) tag;
                     String trial = entry.getString("Trial");
                     if (!VictoryPrizeItem.supports(trial)) throw new IOException("Unknown prize trial " + trial);
-                    Prize prize = new Prize(entry.getUUID("Session"), entry.getUUID("Player"), trial, readMode(entry, version));
+                    Prize prize = new Prize(entry.getUUID("Session"), entry.getUUID("Player"), trial, PantheonCombatJournal.readMode(entry, version));
                     if (!pendingPrizes.contains(prize)) pendingPrizes.add(prize);
                     // Legacy entitlements are durable evidence of an actual win.
                     if (!saved.contains("Victories")) {
@@ -1135,7 +1129,7 @@ public final class PantheonCombat {
                             : trial.scene() == BERENGAR_GATE_V1 ? BERENGAR_BATTLEFIELD : trial.scene();
                     if (scene != trial.scene() && !(scene == BERENGAR_BATTLEFIELD && trial.scene() == BERENGAR_GATE_V1))
                         throw new IOException("Unexpected scene " + scene.id() + " for " + trial.id());
-                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"), scene, readMode(record, version), record.getBoolean("Practice"));
+                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"), scene, PantheonCombatJournal.readMode(record, version), record.getBoolean("Practice"));
                     readIds(record, "Members", session.members);
                     readIds(record, "Eliminated", session.eliminated);
                     session.reason = record.getString("Reason");
