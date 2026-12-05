@@ -51,6 +51,51 @@ public final class PantheonDifficultyGameTests implements FabricGameTest {
         test.succeed();
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void recoverIndependentHistoryAndPlayerBackup(GameTestHelper test) throws IOException {
+        var orion = TearsOfInk.id("orion_trial");
+        var berengar = TearsOfInk.id("berengar_trial");
+        UUID player = UUID.randomUUID(), ally = UUID.randomUUID(), first = UUID.randomUUID(), other = UUID.randomUUID();
+        var original = new PantheonVictories();
+        original.record(player, orion, PantheonMode.NORMAL, first);
+        original.record(player, orion, PantheonMode.ASCENSION_1, other);
+        original.record(ally, berengar, PantheonMode.ASCENSION_3, first);
+        var dir = Files.createTempDirectory("pantheon-history-test");
+        var file = dir.resolve("victories.dat");
+        try {
+            PantheonCombatJournal.writeHistory(file, original);
+            var recovered = new PantheonVictories();
+            // The session file may be absent or predate the latest clear.
+            recovered.record(player, orion, PantheonMode.NORMAL, first);
+            test.assertTrue(recovered.merge(PantheonCombatJournal.readHistory(file))
+                    && recovered.unlocked(player, orion, PantheonMode.ASCENSION_2), "Independent history restores exact unlock");
+            test.assertTrue(!recovered.merge(PantheonCombatJournal.readHistory(file)), "Replay is idempotent");
+            var personal = new PantheonVictories();
+            test.assertTrue(personal.mergePlayer(player, original.encodePlayer(player))
+                    && personal.unlocked(player, orion, PantheonMode.ASCENSION_2)
+                    && personal.firstWin(ally, berengar, PantheonMode.ASCENSION_3) == null,
+                    "Personal backup restores only its owner");
+            test.assertTrue(!personal.unlocked(player, orion, PantheonMode.ASCENSION_3), "No inferred victories");
+            try {
+                personal.mergePlayer(player, original.encode());
+                test.fail("Reject foreign player backup");
+            } catch (IOException expected) {
+                test.assertTrue(personal.firstWin(ally, berengar, PantheonMode.ASCENSION_3) == null,
+                        "Rejected backup does not mutate history");
+            }
+            personal.record(player, orion, PantheonMode.ASCENSION_3, first);
+            var stale = new PantheonVictories();
+            stale.record(player, orion, PantheonMode.ASCENSION_3, other);
+            test.assertTrue(!personal.merge(stale)
+                    && first.equals(personal.firstWin(player, orion, PantheonMode.ASCENSION_3)),
+                    "Backup cannot replace existing trophy identity");
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(dir);
+        }
+        test.succeed();
+    }
+
     private static void rejectsMode(GameTestHelper test, CompoundTag entry, int version) {
         try {
             PantheonCombatJournal.readMode(entry, version);

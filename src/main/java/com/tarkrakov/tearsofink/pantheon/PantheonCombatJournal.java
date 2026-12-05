@@ -45,6 +45,36 @@ final class PantheonCombatJournal {
         }
     }
 
+    /** The append-only first-win history has no arena or pending-reward state. */
+    static PantheonVictories readHistory(MinecraftServer server) throws IOException {
+        return readHistory(historyPath(server));
+    }
+
+    static PantheonVictories readHistory(Path file) throws IOException {
+        var history = new PantheonVictories();
+        CompoundTag data = NbtIo.read(file);
+        if (data == null) return history;
+        if (data.getInt("Version") != 1 || !data.contains("Victories", net.minecraft.nbt.Tag.TAG_LIST))
+            throw new IOException("Invalid Pantheon victory history");
+        history.decode(data.getList("Victories", net.minecraft.nbt.Tag.TAG_COMPOUND));
+        return history;
+    }
+
+    static void saveHistory(MinecraftServer server, PantheonVictories victories) throws IOException {
+        writeHistory(historyPath(server), victories);
+    }
+
+    static void writeHistory(Path file, PantheonVictories victories) throws IOException {
+        var data = new CompoundTag();
+        data.putInt("Version", 1);
+        data.put("Victories", victories.encode());
+        write(file, data);
+    }
+
+    private static Path historyPath(MinecraftServer server) {
+        return server.getWorldPath(LevelResource.ROOT).resolve("data/tearsofink_pantheon_victories_v1.dat");
+    }
+
     static void clear(MinecraftServer server) throws IOException {
         Files.deleteIfExists(path(server));
     }

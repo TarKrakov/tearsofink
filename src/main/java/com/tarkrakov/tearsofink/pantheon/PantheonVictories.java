@@ -34,9 +34,12 @@ final class PantheonVictories {
                 .putIfAbsent(mode, session);
     }
 
-    ListTag encode() {
+    ListTag encode() { return encodePlayer(null); }
+
+    ListTag encodePlayer(UUID player) {
         var result = new ListTag();
         firstWins.forEach((key, modes) -> {
+            if (player != null && !player.equals(key.player())) return;
             var entry = new CompoundTag();
             entry.putUUID("Player", key.player());
             entry.putString("Trial", key.trial().toString());
@@ -48,11 +51,36 @@ final class PantheonVictories {
         return result;
     }
 
+    /** Existing canonical IDs win; backups can add only missing, explicitly recorded victories. */
+    boolean merge(PantheonVictories backup) {
+        boolean changed = false;
+        for (var entry : backup.firstWins.entrySet()) {
+            var key = entry.getKey();
+            for (var win : entry.getValue().entrySet()) {
+                if (firstWin(key.player(), key.trial(), win.getKey()) == null) {
+                    record(key.player(), key.trial(), win.getKey(), win.getValue());
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    boolean mergePlayer(UUID player, ListTag encoded) throws IOException {
+        var backup = new PantheonVictories();
+        backup.decode(encoded);
+        for (var key : backup.firstWins.keySet())
+            if (!player.equals(key.player())) throw new IOException("Foreign owner in Pantheon victory backup");
+        return merge(backup);
+    }
+
     void decode(ListTag encoded) throws IOException {
         for (Tag tag : encoded) {
             var entry = (CompoundTag) tag;
             UUID player = entry.getUUID("Player");
             ResourceLocation trial = ResourceLocation.parse(entry.getString("Trial"));
+            if (!entry.contains("FirstWins", Tag.TAG_COMPOUND))
+                throw new IOException("Missing Pantheon victory modes");
             var wins = entry.getCompound("FirstWins");
             for (String id : wins.getAllKeys()) {
                 PantheonMode mode = PantheonMode.byId(id);

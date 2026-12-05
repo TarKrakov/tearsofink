@@ -22,6 +22,8 @@ import com.tarkrakov.tearsofink.entity.orion.OrionEntity;
 import com.tarkrakov.tearsofink.entity.berengar.BerengarEntity;
 import com.tarkrakov.tearsofink.mixin.PantheonPlayerListAccessor;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -119,6 +121,10 @@ public final class PantheonCombat {
 
     private static final Set<UUID> practicePlayers = new LinkedHashSet<>();
     private static final PantheonVictories victories = new PantheonVictories();
+    private static final AttachmentType<CompoundTag> VICTORY_BACKUP = AttachmentRegistry.<CompoundTag>builder()
+            .persistent(CompoundTag.CODEC).copyOnDeath().buildAndRegister(TearsOfInk.id("pantheon_victory_backup"));
+    private static ListTag savedHistory;
+    private static boolean historyWritable = true;
 
     private static Session session;
     private static final Set<UUID> pendingHub = new LinkedHashSet<>();
@@ -171,6 +177,8 @@ public final class PantheonCombat {
             pendingHub.clear();
             pendingPrizes.clear();
             victories.clear();
+            savedHistory = null;
+            historyWritable = true;
             practicePlayers.clear();
             unreadableJournal = false;
             pendingDirty = false;
@@ -190,8 +198,13 @@ public final class PantheonCombat {
             syncOrionMusic(server);
             syncBerengarMusic(server);
             syncAzatothMusic(server);
+            if (server.getTickCount() % 40 == 0 && !reconciling && recoveryError == null)
+                server.getPlayerList().getPlayers().forEach(PantheonCombat::syncVictoryBackup);
         });
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> onArrival(handler.player));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            onArrival(handler.player);
+            syncVictoryBackup(handler.player);
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             // Shutdown disconnects can run on Netty, after the arena has released its scene.
             // Leave the durable combat journal for startup recovery in that case.
@@ -593,7 +606,13 @@ public final class PantheonCombat {
         session.completed = true;
         session.restored = false;
         if (persist(level) && notify) {
-            if (creditVictory) session.trial.defeated().accept(session.id);
+            if (creditVictory) {
+                for (UUID member : session.members) {
+                    ServerPlayer player = level.getServer().getPlayerList().getPlayer(member);
+                    if (player != null) syncVictoryBackup(player);
+                }
+                session.trial.defeated().accept(session.id);
+            }
             announce(level, session.reason);
         }
     }
@@ -1058,6 +1077,51 @@ public final class PantheonCombat {
         for (Tag tag : data.getList(key, Tag.TAG_STRING)) result.add(UUID.fromString(tag.getAsString()));
     }
 
+    /** A player save also carries its own exact first wins, independent of arena files. */
+    private static void syncVictoryBackup(ServerPlayer player) {
+        if (reconciling || recoveryError != null || unreadableJournal || stopping || player.hasDisconnected()) return;
+        CompoundTag before = player.getAttached(VICTORY_BACKUP);
+        if (before != null) {
+            try {
+                if (!before.contains("Victories", Tag.TAG_LIST))
+                    throw new IOException("Missing personal victory backup");
+                if (victories.mergePlayer(player.getUUID(), before.getList("Victories", Tag.TAG_COMPOUND))) {
+                    ServerLevel temple = player.server.getLevel(PantheonTemple.DIMENSION);
+                    pendingDirty = true;
+                    if (temple == null || !persist(temple)) return;
+                    TearsOfInk.LOGGER.info("Restored Pantheon first wins from player backup for {}", player.getUUID());
+                }
+            } catch (IOException | RuntimeException ex) {
+                TearsOfInk.LOGGER.error("Cannot read Pantheon player victory backup for {}", player.getUUID(), ex);
+                return; // Do not overwrite an unreadable backup.
+            }
+        }
+        ListTag own = victories.encodePlayer(player.getUUID());
+        if (own.isEmpty() || before != null && own.equals(before.getList("Victories", Tag.TAG_COMPOUND))) return;
+        var next = new CompoundTag();
+        next.put("Victories", own);
+        player.setAttached(VICTORY_BACKUP, next);
+        try {
+            ((PantheonPlayerListAccessor) player.server.getPlayerList()).tearsofink$savePantheonPlayer(player);
+            if (player.server.isSingleplayerOwner(player.getGameProfile()))
+                player.server.saveAllChunks(true, true, true);
+        } catch (RuntimeException ex) {
+            TearsOfInk.LOGGER.error("Cannot save Pantheon player victory backup for {}", player.getUUID(), ex);
+        }
+    }
+
+    private static void mirrorVictories(MinecraftServer server) {
+        if (!historyWritable || victories.isEmpty()) return;
+        ListTag encoded = victories.encode();
+        if (encoded.equals(savedHistory)) return;
+        try {
+            PantheonCombatJournal.saveHistory(server, victories);
+            savedHistory = encoded;
+        } catch (IOException ex) {
+            TearsOfInk.LOGGER.error("Cannot save independent Pantheon victory history", ex);
+        }
+    }
+
     private static boolean persist(ServerLevel level) {
         if (unreadableJournal) return false;
         try {
@@ -1096,6 +1160,7 @@ public final class PantheonCombat {
                 }
                 PantheonCombatJournal.save(level.getServer(), data);
             }
+            mirrorVictories(level.getServer());
             pendingDirty = false;
             reconciling = false;
             recoveryError = null;
@@ -1176,12 +1241,26 @@ public final class PantheonCombat {
                         pendingHub.addAll(session.members);
                 }
             }
+            try {
+                var history = PantheonCombatJournal.readHistory(server);
+                savedHistory = history.encode();
+                if (victories.merge(history)) {
+                    pendingDirty = true;
+                    TearsOfInk.LOGGER.info("Restored missing Pantheon first wins from independent history");
+                }
+            } catch (IOException | RuntimeException ex) {
+                historyWritable = false;
+                TearsOfInk.LOGGER.error("Cannot read independent Pantheon victory history; leaving file untouched", ex);
+            }
             reconciling = session != null || PantheonAltar.hasTransfer();
             if (!reconciling && (PantheonArena.selected() == ORION_BATTLEFIELD_V1
                     || PantheonArena.selected() == ORION_BLOOM_V1
                     || PantheonArena.selected() == BERENGAR_BATTLEFIELD || PantheonArena.selected() == BERENGAR_GATE_V1
                     || PantheonArena.selected() == AZATOTH_ARENA_V1))
                 throw new IOException("Trial arena has no session journal");
+            // Migrate old worlds immediately, not only after another fight.
+            mirrorVictories(server);
+            TearsOfInk.LOGGER.info("Loaded Pantheon victory history: {} player/trial records", victories.encode().size());
         } catch (Exception ex) {
             unreadableJournal = true;
             reconciling = false;
