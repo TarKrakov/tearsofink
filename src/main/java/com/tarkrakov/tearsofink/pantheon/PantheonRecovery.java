@@ -5,12 +5,20 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.storage.LevelResource;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /** Owns any stacks that vanilla must eject when a menu closes with a full inventory. */
 public final class PantheonRecovery {
@@ -23,6 +31,15 @@ public final class PantheonRecovery {
     private PantheonRecovery() {}
 
     static void init() {}
+
+    static CompoundTag savedPlayerData(MinecraftServer server, UUID id, boolean host) throws IOException {
+        Path path = host ? server.getWorldPath(LevelResource.LEVEL_DATA_FILE)
+                : server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(id + ".dat");
+        if (host && Files.notExists(path)) path = server.getWorldPath(LevelResource.OLD_LEVEL_DATA_FILE);
+        if (Files.notExists(path)) return new CompoundTag();
+        var tag = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
+        return host ? tag.getCompound("Data").getCompound("Player") : tag;
+    }
 
     public static void writeCursor(ServerPlayer player, CompoundTag tag) {
         PantheonAltar.writeReceipt(player, tag);

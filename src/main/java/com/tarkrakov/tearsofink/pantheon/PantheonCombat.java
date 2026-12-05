@@ -11,6 +11,7 @@ import net.minecraft.world.InteractionResultHolder;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothCrystal;
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.tarkrakov.tearsofink.item.VictoryPrizeItem;
 import com.tarkrakov.tearsofink.item.BerengarRewardItem;
@@ -30,6 +31,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -54,6 +56,7 @@ import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
@@ -83,6 +86,8 @@ public final class PantheonCombat {
     private static final class Session {
         final UUID id, initiator;
         final PantheonTrial trial;
+        final PantheonMode mode;
+        final boolean practice;
         final UUID target;
         final PantheonArenaScenes.Scene scene;
         final Set<UUID> members = new LinkedHashSet<>();
@@ -97,21 +102,28 @@ public final class PantheonCombat {
         boolean completed;
         String reason = "";
 
-        Session(UUID id, UUID initiator, PantheonTrial trial, UUID target, PantheonArenaScenes.Scene scene) {
+        Session(UUID id, UUID initiator, PantheonTrial trial, UUID target, PantheonArenaScenes.Scene scene,
+                PantheonMode mode, boolean practice) {
             this.id = id;
             this.initiator = initiator;
             this.trial = trial;
             this.target = target;
             this.scene = scene;
+            this.mode = mode;
+            this.practice = practice;
         }
     }
 
-    private record Prize(UUID session, UUID player, String trial) {}
+    private record Prize(UUID session, UUID player, String trial, PantheonMode mode) {}
     private static final List<Prize> pendingPrizes = new ArrayList<>();
+
+    private static final Set<UUID> practicePlayers = new LinkedHashSet<>();
+    private static final PantheonVictories victories = new PantheonVictories();
 
     private static Session session;
     private static final Set<UUID> pendingHub = new LinkedHashSet<>();
     private static String recoveryError;
+    private static boolean unreadableJournal;
     private static String lastResult;
     private static boolean pendingDirty;
     private static boolean reconciling;
@@ -128,6 +140,12 @@ public final class PantheonCombat {
                                         .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
                                                 AzatothEntity.diagnostics(), builder))
                                         .executes(ctx -> azatothDiagnostic(ctx.getSource(), StringArgumentType.getString(ctx, "attack")))))
+                                .then(Commands.literal("progress").then(Commands.argument("player", EntityArgument.player())
+                                        .executes(ctx -> progress(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))))
+                                .then(Commands.literal("practice").then(Commands.argument("player", EntityArgument.player())
+                                        .then(Commands.argument("enabled", BoolArgumentType.bool()).executes(ctx ->
+                                                setPractice(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"),
+                                                        BoolArgumentType.getBool(ctx, "enabled"))))))
                                 .then(Commands.literal("abort").executes(ctx -> abort(ctx.getSource())))))));
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) ->
                 dispatcher.register(Commands.literal("pantheon").then(Commands.literal("leave_balcony")
@@ -152,6 +170,9 @@ public final class PantheonCombat {
             session = null;
             pendingHub.clear();
             pendingPrizes.clear();
+            victories.clear();
+            practicePlayers.clear();
+            unreadableJournal = false;
             pendingDirty = false;
             reconciling = false;
             recoveryError = null;
@@ -213,6 +234,35 @@ public final class PantheonCombat {
                 && PantheonArena.neutralReady() && PantheonAltar.placed(level) != null;
     }
 
+    /** Only a boss bound to the current combat session can access its modifiers. */
+    public static PantheonMode modeFor(Mob boss) {
+        return !reconciling && recoveryError == null && session != null && session.phase == Phase.FIGHT
+                && session.target.equals(boss.getUUID()) && isTrialTarget(boss) && boss.getTags().contains(ownershipTag())
+                ? session.mode : PantheonMode.NORMAL;
+    }
+
+    /**
+     * Durable entitlement for a future trophy. The tuple is its idempotency key.
+     * A trophy provider must persist its receipt with the reward before acknowledging the grant.
+     */
+    public record FirstAscensionVictory(UUID player, ResourceLocation trial, UUID session) {}
+
+    public static Optional<FirstAscensionVictory> firstAscensionVictory(
+            MinecraftServer server, UUID player, ResourceLocation trial) {
+        if (!server.isSameThread()) throw new IllegalStateException("Pantheon victories require the server thread");
+        if (recoveryError != null || reconciling) return Optional.empty();
+        return Optional.ofNullable(victories.firstWin(player, trial, PantheonMode.ASCENSION_3))
+                .map(won -> new FirstAscensionVictory(player, trial, won));
+    }
+
+    static boolean unlocked(ServerPlayer player, PantheonTrial trial, PantheonMode mode) {
+        return trial.supports(mode) && (practice(player) || victories.unlocked(player.getUUID(), trial.id(), mode));
+    }
+
+    static boolean practice(ServerPlayer player) { return practicePlayers.contains(player.getUUID()); }
+    static boolean activePractice() { return session != null && session.practice; }
+    static PantheonMode activeMode() { return session == null ? null : session.mode; }
+
     static UUID sceneOwner() { return session == null ? null : session.id; }
 
     static boolean relicExtracted(ServerLevel level, UUID owner) {
@@ -240,30 +290,34 @@ public final class PantheonCombat {
         return true;
     }
 
-    static void start(ServerPlayer player, ServerLevel level, PantheonTrial trial) {
-        if (trial == null || !canStart(level) || !eligible(player)) {
+    static boolean start(ServerPlayer player, ServerLevel level, PantheonTrial trial, PantheonMode mode) {
+        if (!(player.containerMenu instanceof PantheonAltarMenu menu) || !menu.stillValid(player)
+                || trial == null || trial != PantheonAltar.placed(level) || !canStart(level) || !eligible(player)) {
             player.sendSystemMessage(Component.translatable(LANG + "busy"));
-            return;
+            return false;
         }
+        if (!unlocked(player, trial, mode)) return false;
         if (level.getDifficulty() == Difficulty.PEACEFUL) {
             player.sendSystemMessage(Component.translatable(LANG + "error", "Peaceful"));
-            return;
+            return false;
         }
         String problem = PantheonArena.preparationProblem(trial.scene());
         if (problem != null) {
             player.sendSystemMessage(Component.translatable(LANG + "error", problem));
-            return;
+            return false;
         }
-        session = new Session(UUID.randomUUID(), player.getUUID(), trial, UUID.randomUUID(), trial.scene());
+        session = new Session(UUID.randomUUID(), player.getUUID(), trial, UUID.randomUUID(), trial.scene(), mode, practice(player));
         phase(level, Phase.PREPARING, TRANSITION_TIMEOUT);
-        if (!persist(level)) return;
+        if (!persist(level)) return false;
         problem = PantheonArena.changeScene(level, session.scene);
         if (problem != null) {
             error(level, problem);
-            return;
+            return false;
         }
         PantheonArena.retainCombatArea(level, true);
         announce(level, "preparing");
+        for (ServerPlayer present : level.players()) announceMode(present);
+        return true;
     }
 
     private static void tick(MinecraftServer server) {
@@ -524,16 +578,20 @@ public final class PantheonCombat {
                     && eligible(player) && !session.restored) pendingHub.remove(id);
         }
         boolean notify = !session.completed;
-        if (notify && session.phase == Phase.RETAINED_WON) {
+        boolean creditVictory = notify && session.phase == Phase.RETAINED_WON && !session.practice;
+        if (creditVictory) {
             String trial = session.trial.id().getPath();
             if (VictoryPrizeItem.supports(trial)) {
-                for (UUID member : session.members) pendingPrizes.add(new Prize(session.id, member, trial));
+                for (UUID member : session.members) {
+                    victories.record(member, session.trial.id(), session.mode, session.id);
+                    pendingPrizes.add(new Prize(session.id, member, trial, session.mode));
+                }
             }
         }
         session.completed = true;
         session.restored = false;
         if (persist(level) && notify) {
-            if (session.phase == Phase.RETAINED_WON) session.trial.defeated().accept(session.id);
+            if (creditVictory) session.trial.defeated().accept(session.id);
             announce(level, session.reason);
         }
     }
@@ -550,17 +608,7 @@ public final class PantheonCombat {
                     && com.tarkrakov.tearsofink.vow.Vows.vow(player) != com.tarkrakov.tearsofink.vow.Vow.NONE
                     && !BerengarRewardItem.deliver(player)) continue;
             String receipt = "toi.prize." + prize.session();
-            if (!player.getTags().contains(receipt)) {
-                ItemStack bag = VictoryPrizeItem.create(prize.trial());
-                if (player.getInventory().getFreeSlot() < 0
-                        && player.getInventory().getSlotWithRemainingSpace(bag) < 0) continue;
-                if (!player.addTag(receipt)) continue;
-                if (!player.getInventory().add(bag) || !bag.isEmpty()) {
-                    player.removeTag(receipt);
-                    continue;
-                }
-                ((PantheonPlayerListAccessor) level.getServer().getPlayerList()).tearsofink$savePantheonPlayer(player);
-            }
+            if (!player.getTags().contains(receipt) && !deliverPrize(player, prize, receipt)) continue;
             pendingPrizes.remove(prize);
             if (!persist(level)) {
                 pendingPrizes.add(prize);
@@ -569,6 +617,33 @@ public final class PantheonCombat {
             player.removeTag(receipt);
             player.sendSystemMessage(Component.translatable("message.tears-of-ink.victory_prize.received"));
         }
+    }
+
+    private static boolean deliverPrize(ServerPlayer player, Prize prize, String receipt) {
+        ItemStack bag = VictoryPrizeItem.create(prize.trial(), prize.mode());
+        var inventory = player.getInventory();
+        int slot = inventory.getSlotWithRemainingSpace(bag);
+        if (slot < 0) slot = inventory.getFreeSlot();
+        if (slot < 0 || !player.addTag(receipt)) return false;
+        ItemStack before = inventory.getItem(slot).copy();
+        try {
+            if (inventory.add(slot, bag) && bag.isEmpty()) {
+                var server = player.server;
+                boolean host = server.isSingleplayerOwner(player.getGameProfile());
+                ((PantheonPlayerListAccessor) server.getPlayerList()).tearsofink$savePantheonPlayer(player);
+                if (host) server.saveAllChunks(true, true, true);
+                // PlayerList.save logs write errors internally. Confirm the item and its receipt reached the same save.
+                var tags = PantheonRecovery.savedPlayerData(server, player.getUUID(), host)
+                        .getList("Tags", Tag.TAG_STRING);
+                if (tags.contains(StringTag.valueOf(receipt))) return true;
+                TearsOfInk.LOGGER.warn("Missing saved Pantheon prize receipt {} for {}", receipt, player.getUUID());
+            }
+        } catch (IOException | RuntimeException ex) {
+            TearsOfInk.LOGGER.error("Cannot save Pantheon prize {} for {}", receipt, player.getUUID(), ex);
+        }
+        inventory.setItem(slot, before);
+        player.removeTag(receipt);
+        return false;
     }
 
     private static void tickReset(ServerLevel level) {
@@ -620,6 +695,7 @@ public final class PantheonCombat {
         if (!player.isAlive()) return;
         UUID id = player.getUUID();
         if (PantheonTemple.isTemple(player.level())) {
+            if (session != null && !session.phase.retained() && session.phase != Phase.RESETTING) announceMode(player);
             if (observing(player)) {
                 if (!PantheonBalcony.contains(player)) PantheonBalcony.arrive(player);
                 player.sendSystemMessage(Component.translatable(LANG + "balcony",
@@ -872,6 +948,11 @@ public final class PantheonCombat {
         session.deadline = level.getGameTime() + timeout;
     }
 
+    private static void announceMode(ServerPlayer player) {
+        player.sendSystemMessage(Component.translatable(LANG + (session.practice ? "practice_mode" : "mode"),
+                Component.translatable(session.mode.translationKey())));
+    }
+
     private static void announce(ServerLevel level, String message) {
         for (ServerPlayer player : level.players()) player.sendSystemMessage(Component.translatable(LANG + message));
     }
@@ -893,6 +974,10 @@ public final class PantheonCombat {
     }
 
     private static int abort(CommandSourceStack source) {
+        if (unreadableJournal) {
+            source.sendFailure(Component.translatable(LANG + "error", recoveryError));
+            return 0;
+        }
         ServerLevel level = source.getServer().getLevel(PantheonTemple.DIMENSION);
         if (level == null || session == null && !PantheonAltar.hasTransfer()) {
             source.sendFailure(Component.translatable(LANG + "nothing_to_abort"));
@@ -913,17 +998,37 @@ public final class PantheonCombat {
         return 0;
     }
 
+    private static int setPractice(CommandSourceStack source, ServerPlayer player, boolean enabled) {
+        if (enabled) practicePlayers.add(player.getUUID());
+        else practicePlayers.remove(player.getUUID());
+        source.sendSuccess(() -> Component.literal("Sanctuary practice for " + player.getScoreboardName() + ": " + enabled), false);
+        return 1;
+    }
+
+    private static int progress(CommandSourceStack source, ServerPlayer player) {
+        for (PantheonTrial trial : PantheonTrial.registered()) {
+            List<String> wins = PantheonMode.MENU_ORDER.stream()
+                    .filter(mode -> victories.firstWin(player.getUUID(), trial.id(), mode) != null)
+                    .map(PantheonMode::id).toList();
+            source.sendSuccess(() -> Component.literal(player.getScoreboardName() + " / " + trial.id() + " / " + wins), false);
+        }
+        return 1;
+    }
+
     private static int status(CommandSourceStack source) {
         String state = recoveryError != null ? "ERROR / " + recoveryError
                 : session == null ? "IDLE" : session.phase.name();
         if (session != null) state += (recoveryError == null ? "" : " / " + session.phase) + " / " + session.id + " / trial "
-                + (session.trial == null ? "?" : session.trial.id()) + " / target " + session.target
+                + session.trial.id() + " / mode " + session.mode.id() + (session.practice ? " (practice)" : "")
+                + " / target " + session.target
                 + " / members " + session.members.size() + " " + session.members
                 + " / eliminated " + session.eliminated.size() + " " + session.eliminated
                 + (session.reason.isEmpty() ? "" : " / " + session.reason);
         ServerLevel temple = source.getServer().getLevel(PantheonTemple.DIMENSION);
-        if (temple != null && session != null && target(temple) instanceof TrialBoss boss)
-            state += " / " + boss.combatStatus();
+        Mob target = temple == null || session == null ? null : target(temple);
+        if (target instanceof TrialBoss boss)
+            state += " / hp " + target.getHealth() + "/" + target.getMaxHealth()
+                    + " / " + boss.combatStatus();
         String text = state + " / scene " + PantheonArena.sceneStatus()
                 + (lastResult == null ? "" : " / last " + lastResult);
         source.sendSuccess(() -> Component.literal(text), false);
@@ -941,11 +1046,13 @@ public final class PantheonCombat {
     }
 
     private static boolean persist(ServerLevel level) {
+        if (unreadableJournal) return false;
         try {
-            if (session == null && pendingHub.isEmpty() && pendingPrizes.isEmpty()) PantheonCombatJournal.clear(level.getServer());
+            if (session == null && pendingHub.isEmpty() && pendingPrizes.isEmpty() && victories.isEmpty())
+                PantheonCombatJournal.clear(level.getServer());
             else {
                 CompoundTag data = new CompoundTag();
-                data.putInt("Version", 4);
+                data.putInt("Version", 5);
                 data.put("ReturnToHub", writeIds(pendingHub));
                 ListTag prizes = new ListTag();
                 for (Prize prize : pendingPrizes) {
@@ -953,9 +1060,11 @@ public final class PantheonCombat {
                     entry.putUUID("Session", prize.session());
                     entry.putUUID("Player", prize.player());
                     entry.putString("Trial", prize.trial());
+                    entry.putString("Mode", prize.mode().id());
                     prizes.add(entry);
                 }
                 data.put("PendingPrizes", prizes);
+                data.put("Victories", victories.encode());
                 if (session != null) {
                     CompoundTag record = new CompoundTag();
                     record.putUUID("Id", session.id);
@@ -963,6 +1072,8 @@ public final class PantheonCombat {
                     record.putUUID("Target", session.target);
                     if (session.trial != null) record.putString("Trial", session.trial.id().toString());
                     record.putString("Scene", session.scene.id());
+                    record.putString("Mode", session.mode.id());
+                    record.putBoolean("Practice", session.practice);
                     record.putString("Phase", session.phase.name());
                     record.put("Members", writeIds(session.members));
                     record.put("Eliminated", writeIds(session.eliminated));
@@ -993,13 +1104,21 @@ public final class PantheonCombat {
             PantheonAltar.loadTransfer(server);
             CompoundTag saved = PantheonCombatJournal.read(server);
             if (saved != null) {
+                int version = saved.getInt("Version");
+                if (version > 5) throw new IOException("Unsupported Pantheon journal version: " + version);
                 readIds(saved, "ReturnToHub", pendingHub);
+                victories.decode(saved.getList("Victories", Tag.TAG_COMPOUND));
                 for (Tag tag : saved.getList("PendingPrizes", Tag.TAG_COMPOUND)) {
                     CompoundTag entry = (CompoundTag) tag;
                     String trial = entry.getString("Trial");
                     if (!VictoryPrizeItem.supports(trial)) throw new IOException("Unknown prize trial " + trial);
-                    Prize prize = new Prize(entry.getUUID("Session"), entry.getUUID("Player"), trial);
+                    Prize prize = new Prize(entry.getUUID("Session"), entry.getUUID("Player"), trial, PantheonCombatJournal.readMode(entry, version));
                     if (!pendingPrizes.contains(prize)) pendingPrizes.add(prize);
+                    // Legacy entitlements are durable evidence of an actual win.
+                    if (!saved.contains("Victories")) {
+                        victories.record(prize.player(), TearsOfInk.id(trial), prize.mode(), prize.session());
+                        pendingDirty = true;
+                    }
                 }
                 if (saved.contains("Session", Tag.TAG_COMPOUND)) {
                     CompoundTag record = saved.getCompound("Session");
@@ -1010,30 +1129,37 @@ public final class PantheonCombat {
                             : trial.scene() == BERENGAR_GATE_V1 ? BERENGAR_BATTLEFIELD : trial.scene();
                     if (scene != trial.scene() && !(scene == BERENGAR_BATTLEFIELD && trial.scene() == BERENGAR_GATE_V1))
                         throw new IOException("Unexpected scene " + scene.id() + " for " + trial.id());
-                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"), scene);
+                    PantheonMode mode = PantheonCombatJournal.readMode(record, version);
+                    if (!trial.supports(mode)) throw new IOException("Unsupported mode " + mode.id() + " for " + trial.id());
+                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"),
+                            scene, mode, record.getBoolean("Practice"));
                     readIds(record, "Members", session.members);
                     readIds(record, "Eliminated", session.eliminated);
                     session.reason = record.getString("Reason");
                     session.completed = record.getBoolean("Completed");
                     String previous = record.getString("Phase");
-                    session.phase = saved.getInt("Version") < 2 ? switch (previous) {
+                    session.phase = version < 2 ? switch (previous) {
                         case "WON" -> Phase.RETAINED_WON;
                         case "CLEANUP" -> "won".equals(session.reason) ? Phase.RETAINED_WON : Phase.RETAINED_FAILED;
                         case "FAILED", "ERROR" -> Phase.RETAINED_FAILED;
                         default -> Phase.valueOf(previous);
                     } : Phase.valueOf(previous);
+                    if (!saved.contains("Victories") && !session.practice && session.completed && session.phase == Phase.RETAINED_WON
+                            && "won".equals(session.reason) && VictoryPrizeItem.supports(trial.id().getPath())) {
+                        for (UUID member : session.members) victories.record(member, trial.id(), session.mode, session.id);
+                    }
                     // Before journal v4, Azatoth was not eligible for a prize. Recover the
                     // still-retained completed victory once, with the original session receipt.
-                    if (saved.getInt("Version") == 3 && session.completed
+                    if (version == 3 && session.completed
                             && session.phase == Phase.RETAINED_WON && "won".equals(session.reason)
                             && "azatoth_trial".equals(trial.id().getPath())) {
                         for (UUID member : session.members) {
-                            Prize prize = new Prize(session.id, member, "azatoth_trial");
+                            Prize prize = new Prize(session.id, member, "azatoth_trial", PantheonMode.NORMAL);
                             if (!pendingPrizes.contains(prize)) pendingPrizes.add(prize);
                         }
                     }
                     session.restored = true;
-                    if (session.phase == Phase.OPEN || saved.getInt("Version") < 3 && !session.phase.retained())
+                    if (session.phase == Phase.OPEN || version < 3 && !session.phase.retained())
                         pendingHub.addAll(session.members);
                 }
             }
@@ -1044,6 +1170,8 @@ public final class PantheonCombat {
                     || PantheonArena.selected() == AZATOTH_ARENA_V1))
                 throw new IOException("Trial arena has no session journal");
         } catch (Exception ex) {
+            unreadableJournal = true;
+            reconciling = false;
             recoveryError = ex.toString();
             TearsOfInk.LOGGER.error("Cannot read the Pantheon recovery journal", ex);
         }

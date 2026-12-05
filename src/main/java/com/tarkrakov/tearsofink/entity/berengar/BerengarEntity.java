@@ -5,6 +5,7 @@ import static com.tarkrakov.tearsofink.entity.berengar.BerengarTuning.*;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
 import com.tarkrakov.tearsofink.pantheon.BerengarMusic;
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -128,7 +129,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     public boolean phaseTwo() { return level().isClientSide ? playback.frame().phaseTwo() : phaseTwo; }
 
     @Override public void beginFight(int players) {
-        getAttribute(Attributes.MAX_HEALTH).setBaseValue(partyHealth(players));
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(PantheonCombat.modeFor(this).bossHealth(partyHealth(players)));
         setHealth(getMaxHealth());
         fighting = true;
         intro = true;
@@ -472,7 +473,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
     private void remember(Move technique, long now) {
         usedAt.put(technique, now);
         uses.merge(technique, 1, Integer::sum);
-        ready.put(technique, now + (phaseTwo ? technique.secondCooldown : technique.firstCooldown));
+        ready.put(technique, now + technique.cooldown(PantheonCombat.modeFor(this), phaseTwo));
     }
 
     private void start(Move next, String reason) {
@@ -1011,7 +1012,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
             @Override public Vec3 getSourcePosition() { return origin; }
         };
         float health = player.getHealth() + player.getAbsorptionAmount();
-        return player.hurt(source, damage) && player.getHealth() + player.getAbsorptionAmount() < health;
+        return player.hurt(source, PantheonCombat.modeFor(this).attackDamage(damage)) && player.getHealth() + player.getAbsorptionAmount() < health;
     }
 
     private ServerPlayer radial(List<ServerPlayer> players, double radius, float damage, double impulse, Set<UUID> hits) {

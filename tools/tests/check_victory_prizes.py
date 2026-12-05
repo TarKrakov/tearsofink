@@ -44,6 +44,8 @@ source = Path("src/main/java/com/tarkrakov/tearsofink/item/VictoryPrizeItem.java
 for trial in expected:
     assert f'"{trial}".equals(trial)' in source
 combat = Path("src/main/java/com/tarkrakov/tearsofink/pantheon/PantheonCombat.java").read_text()
-assert 'data.putInt("Version", 4)' in combat
-assert 'saved.getInt("Version") == 3 && session.completed' in combat
+assert 'data.putInt("Version", 5)' in combat
+assert 'entry.putString("Mode", prize.mode().id())' in combat
+assert 'record.putString("Mode", session.mode.id())' in combat
+assert 'version == 3 && session.completed' in combat
 assert 'session.phase == Phase.RETAINED_WON && "won".equals(session.reason)' in combat

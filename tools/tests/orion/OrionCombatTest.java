@@ -1,5 +1,6 @@
 package com.tarkrakov.tearsofink.entity.orion;
 
+import com.tarkrakov.tearsofink.pantheon.PantheonMode;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -14,6 +15,7 @@ public final class OrionCombatTest {
         for (long tick=100; tick<108; tick++) require(com.tarkrakov.tearsofink.weapon.combat.PaleParry.active(tick,108), "eight active parry ticks");
         require(!com.tarkrakov.tearsofink.weapon.combat.PaleParry.active(108,108), "parry expires at tick eight");
         require(!com.tarkrakov.tearsofink.weapon.combat.PaleParry.ready(119,120) && com.tarkrakov.tearsofink.weapon.combat.PaleParry.ready(120,120), "parry cooldown boundary");
+        difficulty();
         List<List<Technique>> steps = List.of(List.of(Technique.SLASH, Technique.SPIN), List.of(Technique.SPIN, Technique.CLEAVE), List.of(Technique.SLASH, Technique.SPIN, Technique.CLEAVE),
                 List.of(Technique.DODGE, Technique.SPIN, Technique.DODGE, Technique.SPIN, Technique.SLASH), List.of(Technique.SPIN, Technique.CLEAVE, Technique.SPIN, Technique.CLEAVE, Technique.SPIN, Technique.CLEAVE),
                 List.of(Technique.SPIN, Technique.SPIN, Technique.SPIN, Technique.SPIN));
@@ -79,6 +81,26 @@ public final class OrionCombatTest {
         require(slash.touches(new AABB(-2.9, 0, -.35, -2.4, 1.8, .35)), "visible blade reaches player");
         require(!slash.touches(new AABB(2.4, 0, -.35, 2.9, 1.8, .35)), "blade does not hit behind");
         System.out.println("Orion combat checks passed");
+    }
+
+    private static void difficulty() {
+        for (PantheonMode mode : PantheonMode.MENU_ORDER) {
+            for (int players : new int[]{1, 2, 4, 6, 32}) {
+                int base = partyHealth(players);
+                require(Math.abs(mode.bossHealth(base) - Math.min(1024, base * mode.healthPercent() / 100.0)) < .001,
+                        "Orion mode health for " + players);
+            }
+            for (Technique move : Technique.values()) {
+                require(move.cooldown(mode, false) >= move.firstFloor && move.cooldown(mode, true) >= move.secondFloor,
+                        "Orion technique floor");
+                require(move.cooldown(PantheonMode.NORMAL, true) == Math.round(move.cooldown * PHASE_COOLDOWN),
+                        "Normal phase-two availability");
+            }
+        }
+        long slash = 100 + Technique.SLASH.cooldown(PantheonMode.ASCENSION_3, false);
+        require(slash == 150 && phaseTwoReadyAt(120, slash) == 138 && phaseTwoReadyAt(160, slash) == 160,
+                "The P2 transition applies only the phase coefficient to an existing deadline");
+        require(PantheonMode.ASCENSION_3.bossHealth(partyHealth(1)) == 864, "Orion Ascension III solo");
     }
 
     private static void verifyDamageAndSpinReach() {

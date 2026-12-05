@@ -68,7 +68,10 @@ public final class DiaryNavigationTest {
 
     private static void catalogSizesAndOrdering() {
         var known = DiarySection.TABS.stream().flatMap(section -> section.entries().stream()).toList();
-        check(known.size() == 49 && Set.copyOf(known).size() == 49, "legacy entries");
+        check(known.size() == 54 && Set.copyOf(known).size() == 54, "49 legacy entries and five distinct shards");
+        check(DiarySection.COLLECTION.entries().equals(List.of("collection_invitation",
+                "collection_howling_shard_1", "collection_howling_shard_2", "collection_howling_shard_3",
+                "collection_howling_shard_4", "collection_howling_shard_5")), "authored shard order");
         check(DiarySection.TABS.equals(List.of(DiarySection.FATE, DiarySection.CHRONICLES, DiarySection.WORLD,
                 DiarySection.BESTIARY, DiarySection.CRAFT, DiarySection.TRIALS, DiarySection.VOWS,
                 DiarySection.COLLECTION)), "authored physical tab order");
@@ -76,7 +79,7 @@ public final class DiaryNavigationTest {
                 && DiarySection.COLLECTION.relatedIndex() == DiarySection.LEGENDS
                 && DiarySection.LEGENDS.relatedIndex() == DiarySection.COLLECTION
                 && DiarySection.CHRONICLES.relatedIndex() == null, "Legends parent and transition");
-        for (int size : List.of(0, 1, 49, 100, 300)) {
+        for (int size : List.of(0, 1, 49, 54, 100, 300)) {
             var open = new ArrayList<>(known.subList(0, Math.min(known.size(), size)));
             Collections.reverse(open);
             for (int i = open.size(); i < size; i++) open.add("extra_" + i);

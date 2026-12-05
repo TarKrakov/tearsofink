@@ -24,7 +24,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.level.storage.LevelResource;
 import com.tarkrakov.tearsofink.mixin.PantheonPlayerListAccessor;
@@ -74,6 +73,7 @@ public final class PantheonAltar {
     private static final String RECEIPT = "TearsOfInkAltarReceipt";
     private static Transfer transfer;
     private static boolean writingReceipt;
+    private static long relicRevision;
 
     private record Transfer(UUID id, UUID player, UUID session, boolean insert, boolean host, PantheonTrial relic) {
         CompoundTag encode() {
@@ -112,6 +112,8 @@ public final class PantheonAltar {
     private static ResourceLocation attached(ServerLevel level) {
         return level.getChunkAt(POS).getAttached(RELIC_ID);
     }
+
+    static long relicRevision() { return relicRevision; }
 
     /** A legacy occupied altar with no attachment still owns the starter relic. */
     static PantheonTrial placed(ServerLevel level) {
@@ -179,15 +181,7 @@ public final class PantheonAltar {
     }
 
     private static boolean receiptSaved(MinecraftServer server, Transfer intent) throws IOException {
-        Path player = intent.host() ? server.getWorldPath(LevelResource.LEVEL_DATA_FILE)
-                : server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(intent.player() + ".dat");
-        if (Files.notExists(player)) {
-            if (!intent.host()) return false;
-            player = server.getWorldPath(LevelResource.OLD_LEVEL_DATA_FILE);
-            if (Files.notExists(player)) return false;
-        }
-        var tag = NbtIo.readCompressed(player, NbtAccounter.unlimitedHeap());
-        if (intent.host()) tag = tag.getCompound("Data").getCompound("Player");
+        var tag = PantheonRecovery.savedPlayerData(server, intent.player(), intent.host());
         return tag.hasUUID(RECEIPT) && intent.id().equals(tag.getUUID(RECEIPT));
     }
 
@@ -200,6 +194,7 @@ public final class PantheonAltar {
         if (wasOccupied && !matches(level, intent.relic()) || !wasOccupied && id != null) return false;
         if (wasOccupied != intent.insert() && !PantheonTemple.altarRelic(level, state, intent.insert())) return false;
         level.getChunkAt(POS).setAttached(RELIC_ID, intent.insert() ? intent.relic().id() : null);
+        relicRevision++;
         level.getChunkSource().save(true);
         if (!intent.insert() && !PantheonCombat.relicExtracted(level, intent.session())) return false;
         clearTransfer(level.getServer());
@@ -244,6 +239,7 @@ public final class PantheonAltar {
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             transfer = null;
             writingReceipt = false;
+            relicRevision = 0;
         });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (!PantheonTemple.isTemple(level) || !POS.equals(hit.getBlockPos())

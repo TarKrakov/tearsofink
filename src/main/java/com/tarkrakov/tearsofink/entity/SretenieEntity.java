@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.entity;
 import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.sound.ModSounds;
 import com.tarkrakov.tearsofink.world.InkLandsLayout;
+import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -110,10 +111,12 @@ public final class SretenieEntity extends PathfinderMob {
     private long now() { return level().getGameTime(); }
     int clipAge() { return (int) Math.clamp(now() - clipStart(), 0, 120_000); }
 
-    void play(SretenieClip next) {
+    void play(SretenieClip next) { play(next, 0); }
+
+    private void play(SretenieClip next, int initialTick) {
         if (clip() == next && entityData.get(PLAYING) != 0) return;
         entityData.set(PREVIOUS, ((long) clipAge() << 4) | clip().ordinal());
-        entityData.set(PLAYING, (now() << 4) | next.ordinal());
+        entityData.set(PLAYING, (Math.max(0, now() - initialTick) << 4) | next.ordinal());
         passedCue = false;
     }
 
@@ -136,6 +139,10 @@ public final class SretenieEntity extends PathfinderMob {
 
     @Override
     public void tick() {
+        if (isAlive() && level() instanceof ServerLevel server && !LoadedFaunaTerrain.canTick(server, this)) {
+            stopWalking();
+            return;
+        }
         super.tick();
         if (!(level() instanceof ServerLevel level) || !isAlive() || isNoAi()) return;
         if (rehearsalUntil != 0 && now() >= rehearsalUntil) {
@@ -143,10 +150,6 @@ public final class SretenieEntity extends PathfinderMob {
             return;
         }
         if (entityData.get(PLAYING) == 0) play(IDLE);
-        if (!LoadedFaunaTerrain.canTick(level, this)) {
-            stopWalking();
-            return;
-        }
         if (isInWater()) {
             abandonScene();
             calmDown();
@@ -174,7 +177,8 @@ public final class SretenieEntity extends PathfinderMob {
             AABB body = getBoundingBox();
             AABB destination = body.move(motion.x, 0, motion.z);
             InkLandsLayout layout = InkLandsLayout.of(server);
-            if (!SretenieProtection.passable(server, layout, destination)
+            if (!LoadedFaunaTerrain.loaded(server, destination, 2)
+                    || !SretenieProtection.passable(server, layout, destination)
                     && SretenieProtection.passable(server, layout, body)) {
                 stopWalking();
                 motion = new Vec3(0, motion.y, 0);
@@ -259,7 +263,7 @@ public final class SretenieEntity extends PathfinderMob {
         nextEncounter = rehearsalUntil != 0 ? rehearsalUntil : now() + 180;
         SretenieClip state = clip();
         if (state == NOTICE) play(IDLE);
-        else if (state == SIT_DOWN && clipAge() < 12) play(IDLE);
+        else if (state == SIT_DOWN) play(STAND_UP, STAND_UP.duration - Math.min(clipAge(), SIT_DOWN.duration));
         else play(STAND_UP);
     }
 
@@ -270,6 +274,7 @@ public final class SretenieEntity extends PathfinderMob {
         boolean applied = super.hurt(source, amount);
         if (!(level() instanceof ServerLevel level) || !isAlive() || !applied
                 || getHealth() + getAbsorptionAmount() >= before) return applied;
+        if (roadId >= 0 && ModDimensions.isLands(level)) SreteniePopulation.of(level).snapshot(level, this);
         Entity owner = SretenieProtection.owner(source.getEntity() == null ? source.getDirectEntity() : source.getEntity());
         if (owner instanceof ServerPlayer player && validEnemy(player) && distanceToSqr(player) <= LEASH_RADIUS * LEASH_RADIUS
                 && level.getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL) {
@@ -403,7 +408,7 @@ public final class SretenieEntity extends PathfinderMob {
             Vec3 hit = position().add(forward.scale(2.4));
             level.sendParticles(ParticleTypes.POOF, hit.x, hit.y + .2, hit.z, 21, .94, .18, .94, .03);
             playSound(ModSounds.SRETENIE_SMASH, .96f, 1);
-            SretenieTrees.strike(level, this, forward);
+            if (roadId >= 0) SretenieTrees.strike(level, this, forward);
         }
         DamageSource source = damageSources().mobAttack(this);
         for (ServerPlayer player : level.players()) {
@@ -490,8 +495,12 @@ public final class SretenieEntity extends PathfinderMob {
         return visitor == null && aggressor == null && (clip() == IDLE || clip() == WALK);
     }
 
-    boolean freeToVirtualise() {
-        return freeToWander() || visitor == null && aggressor == null && clip() == HURT;
+    void endUnobservedActions() {
+        // A FULL chunk can retain the entity without ticking its AI. The roster
+        // has already verified that no participant is close enough to interact.
+        abandonScene();
+        calmDown();
+        stopWalking();
     }
 
     boolean startHowl() {
@@ -532,7 +541,7 @@ public final class SretenieEntity extends PathfinderMob {
             stopWalking();
             play(DEATH);
             playSound(ModSounds.SRETENIE_DEATH, .92f, 1);
-            if (roadId >= 0 && com.tarkrakov.tearsofink.world.ModDimensions.isLands(level))
+            if (roadId >= 0 && ModDimensions.isLands(level))
                 SreteniePopulation.of(level).died(level, this);
         }
         super.die(source);

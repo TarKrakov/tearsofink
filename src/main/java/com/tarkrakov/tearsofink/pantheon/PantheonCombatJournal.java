@@ -16,6 +16,13 @@ import java.nio.file.StandardOpenOption;
 final class PantheonCombatJournal {
     private PantheonCombatJournal() {}
 
+    static PantheonMode readMode(CompoundTag tag, int version) throws IOException {
+        if (!tag.contains("Mode") && version < 5) return PantheonMode.NORMAL;
+        PantheonMode mode = PantheonMode.byId(tag.getString("Mode"));
+        if (mode == null) throw new IOException("Unknown or missing Pantheon mode: " + tag.get("Mode"));
+        return mode;
+    }
+
     static CompoundTag read(MinecraftServer server) throws IOException {
         return NbtIo.read(path(server));
     }

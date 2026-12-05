@@ -4,6 +4,7 @@ import com.tarkrakov.tearsofink.sound.ModSounds;
 import com.tarkrakov.tearsofink.world.InkLandsLayout;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -45,6 +46,14 @@ public final class SreteniePopulation extends SavedData {
         SreteniePlacedLogs.init();
         SretenieCommands.init();
         ServerTickEvents.END_WORLD_TICK.register(SreteniePopulation::tick);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            ServerLevel level = ModDimensions.lands(server);
+            if (level == null) return;
+            var population = of(level);
+            for (Road road : population.roads) {
+                if (road.body != null && road.body.isAlive()) population.snapshot(level, road.body);
+            }
+        });
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
             if (entity instanceof SretenieEntity resident && resident.roadId() >= 0 && ModDimensions.isLands(level)) {
                 of(level).unload(level, resident);
@@ -207,9 +216,11 @@ public final class SreteniePopulation extends SavedData {
         capture(layout, road, body);
         if (level.players().stream().anyMatch(player -> within(player, road.lastPosition, MATERIALISE_MAX))) {
             road.lastPlayerNear = now;
-        } else if (now - road.lastPlayerNear >= 120 && body.freeToVirtualise()
+        } else if (now - road.lastPlayerNear >= 120
                 && level.players().stream().noneMatch(p -> within(p, road.lastPosition, VANISH)
                         && visible(level, p, road.lastPosition))) {
+            body.endUnobservedActions();
+            capture(layout, road, body);
             road.body = null;
             road.hadBody = false;
             body.discard();
@@ -240,15 +251,33 @@ public final class SreteniePopulation extends SavedData {
             };
             Vec3 site = site(level, layout, road.point(layout, progress, lane), false);
             if (site == null || site.distanceToSqr(body.position()) < 4 || Math.abs(body.getY() - site.y) > 5) continue;
-            if (body.navigate(level, site, .73)) {
+            if (body.navigate(level, site, .55)) {
                 road.pathAttempts = 0;
                 return;
             }
         }
+        if (localDetour(level, layout, road, body, maximum, pattern)) return;
         if (road.pathAttempts >= 8) {
             road.direction *= -1;
             road.pathAttempts = 0;
         }
+    }
+
+    private static boolean localDetour(ServerLevel level, InkLandsLayout layout, Road road, SretenieEntity body,
+                                       double maximum, int phase) {
+        double advance = Mth.clamp(road.along + 12 * road.direction, INNER, maximum);
+        Vec3 intent = road.point(layout, advance, desiredOffset(road, level.getGameTime()));
+        double yaw = Math.atan2(intent.z - body.getZ(), intent.x - body.getX());
+        for (int attempt = 0; attempt < 4; attempt++) {
+            int side = (phase + attempt) % 2 == 0 ? 1 : -1;
+            double angle = yaw + side * (.55 + .35 * (attempt / 2));
+            double distance = attempt < 2 ? 6.5 : 4.5;
+            Vec3 column = body.position().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+            Vec3 site = site(level, layout, column, false);
+            if (site == null || Math.abs(body.getY() - site.y) > 3.5) continue;
+            if (body.navigate(level, site, .54)) return true;
+        }
+        return false;
     }
 
     private static double desiredOffset(Road road, long time) {
@@ -303,15 +332,22 @@ public final class SreteniePopulation extends SavedData {
         if (players.stream().noneMatch(player -> within(player, point, MATERIALISE_MAX + 12))
                 || !LoadedFaunaTerrain.search(level)) return;
         double preferred = desiredOffset(road, level.getGameTime());
-        int shift = (int) ((level.getGameTime() / 20 + road.id) % 8);
-        for (int attempt = 0; attempt < 9; attempt++) {
+        int shift = (int) ((level.getGameTime() / 20 + road.id * 3L) % 12);
+        for (int attempt = 0; attempt < 16; attempt++) {
             Vec3 position;
             if (attempt == 0) {
                 position = road.lastPosition == null ? point : road.lastPosition;
             } else {
-                int variant = (shift + attempt) % 8;
-                double along = Mth.clamp(road.along + (variant / 2 - 1.5) * 8, INNER, maximum);
-                position = road.point(layout, along, preferred + (variant % 2 == 0 ? -6 : 6));
+                int variant = Math.floorMod(shift + attempt - 1, 24);
+                double along = Mth.clamp(road.along + (variant / 4 - 2.5) * 6, INNER, maximum);
+                double shoulder = switch (variant % 4) {
+                    case 0 -> preferred + 9;
+                    case 1 -> preferred - 9;
+                    case 2 -> preferred + (shift % 3 - 1) * 2;
+                    default -> preferred * .38;
+                };
+                if (attempt >= 14) shoulder = (attempt - 14) * Math.signum(preferred) * 4;
+                position = road.point(layout, along, shoulder);
             }
             Vec3 at = site(level, layout, position, true);
             if (at == null || players.stream().noneMatch(p -> within(p, at, MATERIALISE_MAX)
@@ -343,6 +379,16 @@ public final class SreteniePopulation extends SavedData {
         if (body.getHealth() > 0) road.health = body.getHealth();
         road.sceneReady = body.sceneReady();
         road.attackReady = body.attackReady();
+    }
+
+    void snapshot(ServerLevel level, SretenieEntity body) {
+        Road road = roads[body.roadId()];
+        if (road.body != body) return;
+        InkLandsLayout layout = InkLandsLayout.of(level);
+        if (layout != null) {
+            capture(layout, road, body);
+            setDirty();
+        }
     }
 
     private void unload(ServerLevel level, SretenieEntity body) {
@@ -381,7 +427,7 @@ public final class SreteniePopulation extends SavedData {
             road.initialise(layout, now, outer(layout, road.id));
             Vec3 at = road.lastPosition != null ? road.lastPosition : road.point(layout, road.along, desiredOffset(road, now));
             String state = road.body != null ? road.body.clip().name()
-                    : road.respawnAt > now ? "RESPAWN" : road.pauseUntil > now ? "VIRTUAL_REST" : "VIRTUAL";
+                    : road.respawnAt != 0 ? "RESPAWN" : road.pauseUntil > now ? "VIRTUAL_REST" : "VIRTUAL";
             rows.add(String.format(Locale.ROOT,
                     "%d %s x=%.1f y=%.1f z=%.1f along=%.1f offset=%.1f direction=%+d hp=%.1f respawn_ticks=%d",
                     road.id, state, at.x, at.y, at.z, road.along, road.offset, road.direction,
