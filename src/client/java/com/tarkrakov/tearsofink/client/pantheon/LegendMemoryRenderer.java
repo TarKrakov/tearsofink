@@ -17,7 +17,6 @@ import com.tarkrakov.tearsofink.entity.berengar.BerengarTuning;
 import com.tarkrakov.tearsofink.entity.orion.OrionCombat;
 import com.tarkrakov.tearsofink.pantheon.LegendMemories;
 import com.tarkrakov.tearsofink.pantheon.PrestigeReward;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.Minecraft;
@@ -28,7 +27,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
-import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
@@ -48,7 +46,6 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
             PrestigeReward.ORION, "textures/entity/orion_texture.png",
             PrestigeReward.BERENGAR, "textures/entity/berengar_phase2.png",
             PrestigeReward.AZATOTH, "textures/entity/azatoth.png");
-    private static Frustum frustum;
 
     private final ModelPart orion;
     private final ModelPart berengar;
@@ -75,7 +72,6 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
 
     public static void register() {
         BlockEntityRenderers.register(LegendMemories.type(), LegendMemoryRenderer::new);
-        WorldRenderEvents.AFTER_SETUP.register(context -> frustum = context.frustum());
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
             @Override public ResourceLocation getFabricId() { return TearsOfInk.id("legend_memory_material"); }
 
@@ -108,12 +104,6 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
 
     @Override public boolean shouldRenderOffScreen(LegendMemories.Memory memory) { return true; }
     @Override public int getViewDistance() { return 48; }
-
-    @Override
-    public boolean shouldRender(LegendMemories.Memory memory, Vec3 camera) {
-        return BlockEntityRenderer.super.shouldRender(memory, camera)
-                && (frustum == null || frustum.isVisible(memory.bounds()));
-    }
 
     @Override
     public void render(LegendMemories.Memory memory, float partial, PoseStack stack, MultiBufferSource buffers,

@@ -3,6 +3,8 @@ package com.tarkrakov.tearsofink.item;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.block.ModBlocks;
 import com.tarkrakov.tearsofink.block.WoodSet;
+import com.tarkrakov.tearsofink.pantheon.LegendMemories;
+import com.tarkrakov.tearsofink.pantheon.PrestigeReward;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -264,6 +266,7 @@ public final class ModCreativeTab {
 		output.accept(ModItems.PANTHEON_TEST_RELIC);
 		output.accept(ModItems.BERENGAR_TEST_RELIC);
 		output.accept(ModItems.AZATOTH_TEST_RELIC);
+		for (var reward : PrestigeReward.ALL) output.accept(LegendMemories.item(reward));
 		output.accept(ModItems.HOWLING_AMULET);
 	});
 

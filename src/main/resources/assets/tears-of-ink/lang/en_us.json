@@ -1758,5 +1758,6 @@
   "diary.tears-of-ink.entry.collection_azatoth_ascension_trophy.reward": "Title — Initiate\nEffect — Orbiting Sigils. Small magical sigils briefly circle the traveller.",
   "block.tears-of-ink.orion_legend_memory": "Memory of a Legend — Orion",
   "block.tears-of-ink.berengar_legend_memory": "Memory of a Legend — Berengar",
-  "block.tears-of-ink.azatoth_legend_memory": "Memory of a Legend — Azatoth"
+  "block.tears-of-ink.azatoth_legend_memory": "Memory of a Legend — Azatoth",
+  "message.tears-of-ink.legend_memory.place_failed": "Cannot place the memory. Use a solid floor with enough clear space for the whole figure, outside protected areas in the Overworld or Ink Lands."
 }

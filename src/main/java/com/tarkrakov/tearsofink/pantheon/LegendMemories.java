@@ -10,6 +10,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
@@ -133,6 +137,16 @@ public final class LegendMemories {
         private MemoryItem(Anchor block, Properties properties) {
             super(block, properties);
             reward = block.reward;
+        }
+
+        // The large projection volume is validated by the server, not predicted by the client.
+        // In particular, never show a temporary anchor that disappears on server rejection.
+        @Override public InteractionResult useOn(UseOnContext context) {
+            if (context.getLevel().isClientSide) return InteractionResult.SUCCESS;
+            InteractionResult result = super.useOn(context);
+            if (!result.consumesAction() && context.getPlayer() instanceof ServerPlayer player)
+                player.displayClientMessage(Component.translatable("message.tears-of-ink.legend_memory.place_failed"), true);
+            return result;
         }
 
         @Override protected boolean canPlace(BlockPlaceContext context, BlockState state) {

@@ -21,7 +21,9 @@ import java.util.UUID;
 
 public final class PrestigeCosmetics {
     public static final int RANGE = 24;
-    private static final DustParticleOptions GOLD = new DustParticleOptions(new Vector3f(1f, .74f, .30f), .55f);
+    private static final DustParticleOptions GOLD = new DustParticleOptions(new Vector3f(1f, .86f, .36f), .95f);
+    private static final DustParticleOptions INK = new DustParticleOptions(new Vector3f(.56f, .30f, .90f), .95f);
+    private static final DustParticleOptions SIGIL = new DustParticleOptions(new Vector3f(.81f, .67f, 1f), .80f);
     private record Dash(int start, ResourceKey<Level> world) {}
     private static final Map<UUID, Dash> DASHES = new HashMap<>();
     private static final Map<UUID, Integer> LANDINGS = new HashMap<>();
@@ -72,7 +74,8 @@ public final class PrestigeCosmetics {
         Integer last = LANDINGS.get(player.getUUID());
         if (last != null && now - last < 24) return;
         LANDINGS.put(player.getUUID(), now);
-        emit(player, ModParticles.INK_DRIP_FALL, player.position().add(0, .13, 0), 6, .28, .09, .025);
+        emit(player, ModParticles.INK_DRIP_FALL, player.position().add(0, .13, 0), 18, .38, .12, .025);
+        emit(player, INK, player.position().add(0, .25, 0), 9, .45, .16, .025);
     }
 
     private static void tick(MinecraftServer server) {
@@ -81,10 +84,19 @@ public final class PrestigeCosmetics {
             Dash dash = DASHES.get(player.getUUID());
             int age = dash == null ? Integer.MAX_VALUE : now - dash.start();
             boolean trail = age <= 6 && age % 2 == 0 && dash.world().equals(player.level().dimension());
-            boolean ambient = (now + player.getId()) % 64 == 0;
-            if ((!trail && !ambient) || !eligible(player, PrestigeReward.ORION)) continue;
-            if (trail) emit(player, GOLD, player.position().add(0, .6, 0), 2, .15, .12, .005);
-            else emit(player, GOLD, player.position().add(0, .65, 0), 4, .27, .32, .008);
+            boolean ambient = (now + player.getId()) % 4 == 0;
+            if (eligible(player, PrestigeReward.ORION)) {
+                if (trail) emit(player, GOLD, player.position().add(0, .65, 0), 6, .22, .22, .008);
+                if (ambient) emit(player, GOLD, player.position().add(0, .95, 0), 4, .45, .48, .012);
+            } else if (ambient && eligible(player, PrestigeReward.BERENGAR)) {
+                // A visible ink haze at rest as well as the original landing splash.
+                emit(player, INK, player.position().add(0, .72, 0), 4, .44, .36, .012);
+                if ((now + player.getId()) % 8 == 0)
+                    emit(player, ModParticles.INK_DRIP_FALL, player.position().add(0, .75, 0), 3, .40, .28, .01);
+            } else if (ambient && eligible(player, PrestigeReward.AZATOTH)) {
+                // Dust makes the selected effect visible even to its owner in first person.
+                emit(player, SIGIL, player.position().add(0, 1.05, 0), 3, .46, .40, .008);
+            }
         }
     }
 
