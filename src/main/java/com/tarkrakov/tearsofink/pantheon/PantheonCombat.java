@@ -1042,7 +1042,8 @@ public final class PantheonCombat {
             List<String> wins = PantheonMode.MENU_ORDER.stream()
                     .filter(mode -> victories.firstWin(player.getUUID(), trial.id(), mode) != null)
                     .map(PantheonMode::id).toList();
-            source.sendSuccess(() -> Component.literal(player.getScoreboardName() + " / " + trial.id() + " / " + wins), false);
+            source.sendSuccess(() -> Component.literal(player.getScoreboardName() + " (" + player.getUUID()
+                    + ") / " + trial.id() + " / " + wins), false);
         }
         return 1;
     }

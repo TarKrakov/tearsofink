@@ -36,6 +36,11 @@ loom {
 
 	// сервер — в своей папке, чтобы его можно было запускать одновременно с клиентом (логи и миры не мешают друг другу)
 	runs {
+		client {
+			// Stable offline identity for local playtests; a second client can override it with -PtoiDevUsername.
+			// The production jar and authenticated launcher profiles are unaffected.
+			programArgs "--username", providers.gradleProperty("toiDevUsername").getOrElse("TearsOfInkDev")
+		}
 		server {
 			runDir "run-server"
 		}
