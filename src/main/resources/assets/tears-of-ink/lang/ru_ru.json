@@ -1718,5 +1718,14 @@
   "item.tears-of-ink.skill_book_last_bastion": "Книга навыка «Последний оплот»",
   "item.tears-of-ink.skill_book_last_bastion.desc1": "При падении здоровья ниже 25% снижает входящий урон на 20% на 5 с.",
   "item.tears-of-ink.skill_book_last_bastion.desc2": "С эффектом Сопротивления не складывается.",
-  "item.tears-of-ink.skill_book_last_bastion.desc3": "Внутренняя перезарядка: 60 с."
+  "item.tears-of-ink.skill_book_last_bastion.desc3": "Внутренняя перезарядка: 60 с.",
+  "advancements.tears-of-ink.orion_ascension_3.title": "Клинок, Рассекающий Тьму",
+  "advancements.tears-of-ink.orion_ascension_3.description": "Одолейте Пробуждённого Ориона.",
+  "item.tears-of-ink.icon_orion_ascension_3": "Клинок, Рассекающий Тьму",
+  "advancements.tears-of-ink.berengar_ascension_3.title": "Великий Генерал",
+  "advancements.tears-of-ink.berengar_ascension_3.description": "Одолейте Пробуждённого Беренгара",
+  "item.tears-of-ink.icon_berengar_ascension_3": "Великий Генерал",
+  "advancements.tears-of-ink.azatoth_ascension_3.title": "Великое Знание",
+  "advancements.tears-of-ink.azatoth_ascension_3.description": "Одолейте Пробуждённого Азатота",
+  "item.tears-of-ink.icon_azatoth_ascension_3": "Великое Знание"
 }

@@ -141,6 +141,9 @@ public class TearsOfInkJei implements IModPlugin {
 		// Служебные и выведенные из обращения предметы (ID остаются для сохранений).
 		List<ItemStack> hidden = new ArrayList<>(List.of(
 				new ItemStack(ModItems.INK_BLOT),
+				new ItemStack(ModItems.ICON_ORION_ASCENSION_3),
+				new ItemStack(ModItems.ICON_BERENGAR_ASCENSION_3),
+				new ItemStack(ModItems.ICON_AZATOTH_ASCENSION_3),
 				new ItemStack(ModItems.HUNTER_GREATSWORD), new ItemStack(ModItems.HUNTER_SABER),
 				new ItemStack(ModItems.PALE_SWORD), new ItemStack(ModItems.PALE_GREATSWORD),
 				new ItemStack(ModItems.BLOOD_SWORD), new ItemStack(ModItems.BLOOD_GREATSWORD),

@@ -286,6 +286,10 @@ public final class ModItems {
 	public static final Item ICON_SOUL_HUNDRED_KILLS = register("icon_soul_hundred_kills", new Item(new Item.Properties()));
 	public static final Item ICON_INK_SHATTERED_HEART = register("icon_ink_shattered_heart", new Item(new Item.Properties()));
 
+	public static final Item ICON_ORION_ASCENSION_3 = register("icon_orion_ascension_3", new Item(new Item.Properties()));
+	public static final Item ICON_BERENGAR_ASCENSION_3 = register("icon_berengar_ascension_3", new Item(new Item.Properties()));
+	public static final Item ICON_AZATOTH_ASCENSION_3 = register("icon_azatoth_ascension_3", new Item(new Item.Properties()));
+
 	// ===== Книги навыков =====
 	/** Reserved legacy mobility book: keep the registry ID for old worlds. */
 	public static final Item SKILL_BOOK_DASH = register("skill_book_dash",

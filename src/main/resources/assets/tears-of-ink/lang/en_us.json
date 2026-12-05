@@ -1718,5 +1718,14 @@
   "item.tears-of-ink.skill_book_last_bastion": "Skill Book — Last Bastion",
   "item.tears-of-ink.skill_book_last_bastion.desc1": "When health drops below 25%, take 20% less damage for 5s.",
   "item.tears-of-ink.skill_book_last_bastion.desc2": "Does not stack with Resistance.",
-  "item.tears-of-ink.skill_book_last_bastion.desc3": "Internal cooldown: 60s."
+  "item.tears-of-ink.skill_book_last_bastion.desc3": "Internal cooldown: 60s.",
+  "advancements.tears-of-ink.orion_ascension_3.title": "Blade That Cleaves the Darkness",
+  "advancements.tears-of-ink.orion_ascension_3.description": "Defeat Awakened Orion.",
+  "item.tears-of-ink.icon_orion_ascension_3": "Blade That Cleaves the Darkness",
+  "advancements.tears-of-ink.berengar_ascension_3.title": "Great General",
+  "advancements.tears-of-ink.berengar_ascension_3.description": "Defeat Awakened Berengar.",
+  "item.tears-of-ink.icon_berengar_ascension_3": "Great General",
+  "advancements.tears-of-ink.azatoth_ascension_3.title": "Great Knowledge",
+  "advancements.tears-of-ink.azatoth_ascension_3.description": "Defeat Awakened Azatoth.",
+  "item.tears-of-ink.icon_azatoth_ascension_3": "Great Knowledge"
 }

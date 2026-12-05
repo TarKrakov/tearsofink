@@ -1,0 +1,23 @@
+{
+  "parent": "tears-of-ink:ink_lands",
+  "display": {
+    "icon": {
+      "id": "tears-of-ink:icon_azatoth_ascension_3"
+    },
+    "title": {
+      "translate": "advancements.tears-of-ink.azatoth_ascension_3.title"
+    },
+    "description": {
+      "translate": "advancements.tears-of-ink.azatoth_ascension_3.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}
