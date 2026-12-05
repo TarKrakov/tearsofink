@@ -24,7 +24,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.level.storage.LevelResource;
 import com.tarkrakov.tearsofink.mixin.PantheonPlayerListAccessor;
@@ -179,15 +178,7 @@ public final class PantheonAltar {
     }
 
     private static boolean receiptSaved(MinecraftServer server, Transfer intent) throws IOException {
-        Path player = intent.host() ? server.getWorldPath(LevelResource.LEVEL_DATA_FILE)
-                : server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(intent.player() + ".dat");
-        if (Files.notExists(player)) {
-            if (!intent.host()) return false;
-            player = server.getWorldPath(LevelResource.OLD_LEVEL_DATA_FILE);
-            if (Files.notExists(player)) return false;
-        }
-        var tag = NbtIo.readCompressed(player, NbtAccounter.unlimitedHeap());
-        if (intent.host()) tag = tag.getCompound("Data").getCompound("Player");
+        var tag = PantheonRecovery.savedPlayerData(server, intent.player(), intent.host());
         return tag.hasUUID(RECEIPT) && intent.id().equals(tag.getUUID(RECEIPT));
     }
 
