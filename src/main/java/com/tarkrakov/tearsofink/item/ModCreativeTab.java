@@ -258,6 +258,13 @@ public final class ModCreativeTab {
 		output.accept(ModItems.SKILL_BOOK_LAST_BASTION);
 	});
 
+	public static final CreativeModeTab RELICS = register("relics", () -> new ItemStack(ModItems.PANTHEON_TEST_RELIC), (params, output) -> {
+		output.accept(ModItems.PANTHEON_TEST_RELIC);
+		output.accept(ModItems.BERENGAR_TEST_RELIC);
+		output.accept(ModItems.AZATOTH_TEST_RELIC);
+		output.accept(ModItems.HOWLING_AMULET);
+	});
+
 	public static final CreativeModeTab MOBS = register("mobs", () -> new ItemStack(ModItems.TROLL_SPAWN_EGG), (params, output) -> {
 		output.accept(ModItems.GUIDE_SPAWN_EGG);
 		output.accept(ModItems.CATERPILLAR_SPAWN_EGG);
