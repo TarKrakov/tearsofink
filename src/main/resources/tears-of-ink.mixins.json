@@ -45,6 +45,7 @@
     "MobAccessor",
     "LivingEntityAttackAccessor",
     "SanctuaryAttackMixin",
+    "SretenieLogPlacementMixin",
     "ThirstyLeafCollisionMixin",
     "NoSunBurnMixin",
     "PreyDamageMixin",

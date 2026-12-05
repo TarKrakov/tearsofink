@@ -46,10 +46,12 @@ final class SretenieTrees {
         }
     }
 
+    static boolean isRegionalLog(BlockState state) {
+        return state.is(ModBlocks.PALE_LOG) || state.is(ModBlocks.SCARLET.log()) || state.is(ModBlocks.INK.log());
+    }
+
     private static boolean isRegionalTrunk(BlockState state) {
-        return (state.is(ModBlocks.PALE_LOG) || state.is(ModBlocks.SCARLET.log())
-                || state.is(ModBlocks.INK.log()))
-                && state.getValue(RotatedPillarBlock.AXIS) == Direction.Axis.Y;
+        return isRegionalLog(state) && state.getValue(RotatedPillarBlock.AXIS) == Direction.Axis.Y;
     }
 
     private static boolean wildTree(ServerLevel level, BlockPos trunk) {
@@ -81,6 +83,7 @@ final class SretenieTrees {
                 && !layout.nearHerald(x, z, 40) && (network == null || !network.overlapsPath(x, z, 8))
                 && !ForestCamps.near(level, p, 30) && !BloodSettlements.contains(level, p)
                 && !BattlefieldFaunaBoundary.inside(level, x, z) && !BlackwoodWall.protectedAt(level, p)
-                && !BarricadeGates.protectedAt(level, p) && TrollCave.clearOfStructures(level, p);
+                && !BarricadeGates.protectedAt(level, p) && !SreteniePlacedLogs.contains(level, p)
+                && TrollCave.clearOfStructures(level, p);
     }
 }

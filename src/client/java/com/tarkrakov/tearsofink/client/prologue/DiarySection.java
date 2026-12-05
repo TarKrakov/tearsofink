@@ -13,7 +13,8 @@ enum DiarySection {
 	TRIALS("trials", "draft_hunt_field", "draft_mad_order", "draft_harvest"),
 	VOWS("vows", "draft_soul", "draft_soul_deeds", "draft_ink", "draft_ink_ranks", "draft_soul_bargain"),
 	FATE("fate"),
-	COLLECTION("collection", "collection_invitation"),
+	COLLECTION("collection", "collection_invitation", "collection_howling_shard_1", "collection_howling_shard_2",
+            "collection_howling_shard_3", "collection_howling_shard_4", "collection_howling_shard_5"),
 	LEGENDS("legends");
 
 	DiarySection physicalTab() { return this == LEGENDS ? COLLECTION : this; }

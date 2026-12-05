@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "tears-of-ink:howling_shard_1"
+    },
+    {
+      "item": "tears-of-ink:howling_shard_2"
+    },
+    {
+      "item": "tears-of-ink:howling_shard_3"
+    },
+    {
+      "item": "tears-of-ink:howling_shard_4"
+    },
+    {
+      "item": "tears-of-ink:howling_shard_5"
+    }
+  ],
+  "result": {
+    "id": "tears-of-ink:howling_amulet",
+    "count": 1
+  }
+}

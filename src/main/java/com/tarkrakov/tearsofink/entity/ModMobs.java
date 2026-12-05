@@ -106,7 +106,7 @@ public final class ModMobs {
     public static final EntityType<SretenieEntity> SRETENIE = Registry.register(BuiltInRegistries.ENTITY_TYPE,
             TearsOfInk.id("sretenie"), EntityType.Builder.of(SretenieEntity::new, MobCategory.MISC)
                     .sized(SretenieEntity.WIDTH, SretenieEntity.HEIGHT)
-                    .clientTrackingRange(12).updateInterval(1).build("sretenie"));
+                    .clientTrackingRange(12).updateInterval(1).noSave().build("sretenie"));
     public static final EntityType<TrollEntity> TROLL = Registry.register(BuiltInRegistries.ENTITY_TYPE,
         TearsOfInk.id("troll"), EntityType.Builder.of(TrollEntity::new, MobCategory.MONSTER)
             .sized(TrollEntity.WIDTH,TrollEntity.HEIGHT).clientTrackingRange(12).updateInterval(2).build("troll"));
@@ -119,6 +119,7 @@ public final class ModMobs {
         FabricDefaultAttributeRegistry.register(MOROK,MorokEntity.createAttributes());
         MorokEncounters.init();
         FabricDefaultAttributeRegistry.register(SRETENIE, SretenieEntity.attributes());
+        SreteniePopulation.init();
         FabricDefaultAttributeRegistry.register(TROLL,TrollEntity.createAttributes());
         TrollEncounters.init();
         FabricDefaultAttributeRegistry.register(THIRSTY, ThirstyEntity.createAttributes());

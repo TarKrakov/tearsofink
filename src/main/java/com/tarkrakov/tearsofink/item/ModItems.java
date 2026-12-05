@@ -20,6 +20,19 @@ public final class ModItems {
 	/** Асфода: кусочки Асфоделита, материал для снаряжения. */
 	public static final Item ASPHODA = register("asphoda", new Item(new Item.Properties()));
 	/** Пигмент: падает с врагов и из сундуков, используется в крафтах. */
+    public static final java.util.List<Item> SRETENIE_SHARDS = java.util.stream.IntStream.rangeClosed(1, 5)
+            .mapToObj(index -> register("howling_shard_" + index,
+                    new HowlingShardItem(index, new Item.Properties().stacksTo(1)))).toList();
+    public static final Item HOWLING_AMULET = register("howling_amulet", new Item(new Item.Properties().stacksTo(1)) {
+        @Override
+        public void appendHoverText(net.minecraft.world.item.ItemStack stack, TooltipContext context,
+                                    java.util.List<net.minecraft.network.chat.Component> lines,
+                                    net.minecraft.world.item.TooltipFlag flag) {
+            lines.add(net.minecraft.network.chat.Component.translatable("item.tears-of-ink.howling_amulet.closed")
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+    });
+
 	public static final Item PIGMENT = register("pigment", new Item(new Item.Properties()));
 	/** Исполненный контракт (награда за Охоту) — сдаётся Торговке душами за Пигмент. */
 	public static final Item FULFILLED_CONTRACT = register("fulfilled_contract", new Item(new Item.Properties().stacksTo(16)) {

@@ -1,8 +1,10 @@
 package com.tarkrakov.tearsofink.entity;
 
+import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.sound.ModSounds;
 import com.tarkrakov.tearsofink.world.InkLandsLayout;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -23,6 +25,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -57,7 +60,8 @@ public final class SretenieEntity extends PathfinderMob {
     private boolean usedOpeningScream;
     private boolean rightSweep;
     private float attackYaw;
-    private Vec3 roadGoal;
+    private int roadId = -1;
+    private long rehearsalUntil;
 
     public SretenieEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -134,6 +138,10 @@ public final class SretenieEntity extends PathfinderMob {
     public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel level) || !isAlive() || isNoAi()) return;
+        if (rehearsalUntil != 0 && now() >= rehearsalUntil) {
+            discard();
+            return;
+        }
         if (entityData.get(PLAYING) == 0) play(IDLE);
         if (!LoadedFaunaTerrain.canTick(level, this)) {
             stopWalking();
@@ -182,7 +190,8 @@ public final class SretenieEntity extends PathfinderMob {
             double distance = NOTICE_RADIUS * NOTICE_RADIUS;
             for (ServerPlayer player : level.players()) {
                 double d = distanceToSqr(player);
-                if (d < distance && validVisitor(player, NOTICE_RADIUS) && hasLineOfSight(player)) {
+                if (d < distance && validVisitor(player, NOTICE_RADIUS) && hasLineOfSight(player)
+                        && (roadId < 0 || SretenieGifts.eligible(player, roadId))) {
                     candidate = player;
                     distance = d;
                 }
@@ -193,10 +202,6 @@ public final class SretenieEntity extends PathfinderMob {
                 play(NOTICE);
                 return;
             }
-        }
-        if (roadGoal != null && time >= nextMove && getNavigation().isDone()) {
-            nextMove = time + 25;
-            navigate(level, roadGoal, .73);
         }
         boolean walking = !getNavigation().isDone() && getDeltaMovement().horizontalDistanceSqr() > .00018;
         if (walking) updateStep(WALK);
@@ -236,9 +241,11 @@ public final class SretenieEntity extends PathfinderMob {
                 if (elapsed >= state.duration) play(OFFER);
             }
             case OFFER -> {
+                if (takeCue(state, elapsed) && distanceToSqr(player) <= (TRUST_RADIUS + .65) * (TRUST_RADIUS + .65)
+                        && roadId >= 0 && SretenieGifts.offer(player, roadId)) showGift(level);
                 if (elapsed >= state.duration) {
                     visitor = null;
-                    nextEncounter = now() + 200;
+                    nextEncounter = rehearsalUntil != 0 ? rehearsalUntil : now() + 100;
                     play(STAND_UP);
                 }
             }
@@ -249,7 +256,7 @@ public final class SretenieEntity extends PathfinderMob {
     private void abandonScene() {
         if (visitor == null) return;
         visitor = null;
-        nextEncounter = now() + 180;
+        nextEncounter = rehearsalUntil != 0 ? rehearsalUntil : now() + 180;
         SretenieClip state = clip();
         if (state == NOTICE) play(IDLE);
         else if (state == SIT_DOWN && clipAge() < 12) play(IDLE);
@@ -468,16 +475,65 @@ public final class SretenieEntity extends PathfinderMob {
         SretenieProtection.sendWarning(player);
     }
 
+    int roadId() { return roadId; }
+    long sceneReady() { return nextEncounter; }
+    long attackReady() { return nextAttack; }
+
+    void bindRoad(int slot, float health, long sceneReady, long attackReady) {
+        roadId = slot;
+        nextEncounter = sceneReady;
+        nextAttack = attackReady;
+        setHealth(health);
+    }
+
+    boolean freeToWander() {
+        return visitor == null && aggressor == null && (clip() == IDLE || clip() == WALK);
+    }
+
+    boolean freeToVirtualise() {
+        return freeToWander() || visitor == null && aggressor == null && clip() == HURT;
+    }
+
+    boolean startHowl() {
+        if (!freeToWander() || !onGround()) return false;
+        stopWalking();
+        play(HOWL);
+        return true;
+    }
+
+    void rehearse(ServerPlayer player) {
+        rehearsalUntil = now() + 1_100;
+        nextEncounter = rehearsalUntil;
+        visitor = player.getUUID();
+        stopWalking();
+        play(NOTICE);
+    }
+
+    private void showGift(ServerLevel level) {
+        Vec3 front = Vec3.directionFromRotation(0, yBodyRot);
+        Vec3 right = new Vec3(front.z, 0, -front.x);
+        Vec3 hand = position().add(front.scale(1.81)).add(right.scale(.62)).add(0, 1.77, 0);
+        level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(ModItems.SRETENIE_SHARDS.get(roadId))),
+                hand.x, hand.y, hand.z, 9, .18, .16, .18, .025);
+    }
+
+    @Override
+    protected void dropFromLootTable(DamageSource source, boolean recentlyHit) {
+        if (roadId >= 0) super.dropFromLootTable(source, recentlyHit);
+    }
+
     @Override public SoundSource getSoundSource() { return SoundSource.NEUTRAL; }
 
     @Override
     public void die(DamageSource source) {
-        if (level() instanceof ServerLevel && clip() != DEATH) {
+        if (level() instanceof ServerLevel level && clip() != DEATH) {
             visitor = null;
             calmDown();
             stopWalking();
             play(DEATH);
             playSound(ModSounds.SRETENIE_DEATH, .92f, 1);
+            if (roadId >= 0 && com.tarkrakov.tearsofink.world.ModDimensions.isLands(level))
+                SreteniePopulation.of(level).died(level, this);
         }
         super.die(source);
     }
