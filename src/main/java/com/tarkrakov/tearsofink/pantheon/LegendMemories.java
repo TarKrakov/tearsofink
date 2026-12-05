@@ -47,6 +47,7 @@ public final class LegendMemories {
 
     public static void register() {
         for (var reward : PrestigeReward.ALL) {
+            if (!ENVELOPES.containsKey(reward)) continue;
             var id = TearsOfInk.id(reward.id() + "_legend_memory");
             var block = Registry.register(BuiltInRegistries.BLOCK, id, new Anchor(reward,
                     BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).sound(SoundType.METAL)
@@ -62,12 +63,22 @@ public final class LegendMemories {
     public static BlockEntityType<Memory> type() { return type; }
     public static Item item(PrestigeReward reward) { return ITEMS.get(reward); }
 
-    private static AABB bounds(PrestigeReward reward, BlockPos pos) {
-        double radius = reward == PrestigeReward.ORION ? 1.12 : reward == PrestigeReward.BERENGAR ? 1.62 : 2.45;
-        double height = reward == PrestigeReward.ORION ? 3.9 : reward == PrestigeReward.BERENGAR ? 5.2 : 5.1;
-        double x = pos.getX() + .5;
-        double z = pos.getZ() + .5;
-        return new AABB(x - radius, pos.getY(), z - radius, x + radius, pos.getY() + height, z + radius);
+    // Measured from the transformed cubes of the three fixed poses, including the floating staff.
+    // The local model faces north. The margins cover the anchor and keep the projection clear.
+    private static final Map<PrestigeReward, AABB> ENVELOPES = Map.of(
+            PrestigeReward.ORION, new AABB(-1.25, 0, -1.85, 1.25, 5.45, .8),
+            PrestigeReward.BERENGAR, new AABB(-2.05, 0, -1.85, 2.05, 6.05, 1.4),
+            PrestigeReward.AZATOTH, new AABB(-5.8, 0, -3.45, 1.6, 5.85, 1.0));
+
+    private static AABB bounds(PrestigeReward reward, BlockPos pos, Direction facing) {
+        AABB box = ENVELOPES.get(reward);
+        AABB oriented = switch (facing) {
+            case SOUTH -> new AABB(-box.maxX, 0, -box.maxZ, -box.minX, box.maxY, -box.minZ);
+            case WEST -> new AABB(box.minZ, 0, -box.maxX, box.maxZ, box.maxY, -box.minX);
+            case EAST -> new AABB(-box.maxZ, 0, box.minX, -box.minZ, box.maxY, box.maxX);
+            default -> box;
+        };
+        return oriented.move(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
     }
 
     public static final class Memory extends BlockEntity {
@@ -75,7 +86,7 @@ public final class LegendMemories {
 
         public PrestigeReward reward() { return ((Anchor) getBlockState().getBlock()).reward; }
         public Direction facing() { return getBlockState().getValue(FACING); }
-        public AABB bounds() { return LegendMemories.bounds(reward(), getBlockPos()); }
+        public AABB bounds() { return LegendMemories.bounds(reward(), getBlockPos(), facing()); }
     }
 
     private static final class Anchor extends BaseEntityBlock {
@@ -131,7 +142,7 @@ public final class LegendMemories {
             if (player == null || !player.mayBuild() || context.getClickedFace() != Direction.UP
                     || !level.isEmptyBlock(pos) || !(Level.OVERWORLD.equals(level.dimension()) || ModDimensions.isLands(level))
                     || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
-            if (level instanceof ServerLevel server && !clear(server, context, bounds(reward, pos))) return false;
+            if (level instanceof ServerLevel server && !clear(server, context, bounds(reward, pos, state.getValue(FACING)))) return false;
             return super.canPlace(context, state);
         }
 

@@ -204,6 +204,30 @@ def check_pilots(manifests, langs):
                 f"{locale}: letter wording, order or signature changed")
 
 
+def check_prestige(manifests, langs):
+    titles = {"orion": "Клинок Надежды", "berengar": "Несокрушимый", "azatoth": "Посвящённый"}
+    assets = MAIN / "resources/assets/tears-of-ink"
+    for boss, title in titles.items():
+        trophy = f"{boss}_ascension_trophy"
+        memory = f"{boss}_legend_memory"
+        entry = f"collection_{trophy}"
+        blocks = manifests[entry]["blocks"]
+        require([block["kind"] for block in blocks] == ["image", "paragraph", "info"],
+                f"{entry}: expected collectible illustration, story and reward")
+        require(langs["ru_ru"][f"prestige.tears-of-ink.{boss}.title"] == title,
+                f"{boss}: approved title changed")
+        for strings in langs.values():
+            require(strings[f"diary.tears-of-ink.entry.{entry}.title"] == strings[f"item.tears-of-ink.{trophy}"],
+                    f"{entry}: diary title must match the collectible")
+            require(strings[f"block.tears-of-ink.{memory}"], f"{memory}: missing anchor name")
+        for item in (trophy, memory):
+            model = strict_json(assets / f"models/item/{item}.json")
+            png(model["textures"]["layer0"].replace(":", ":textures/") + ".png")
+        loot = strict_json(MAIN / f"resources/data/tears-of-ink/loot_table/blocks/{memory}.json")
+        require(loot["pools"] == [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": f"tears-of-ink:{memory}"}]}],
+                f"{memory}: anchor must return one corresponding Memory")
+
+
 def check_rejections(manifest, langs):
     image = {"id": "test", "kind": "image", "resource": "https://example.com/image.png"}
     for illegal in [
@@ -239,6 +263,7 @@ def main():
             if key.startswith("diary.tears-of-ink.") and ("[[" in value or "]]" in value):
                 markup(value, key)
     check_pilots(manifests, langs)
+    check_prestige(manifests, langs)
     manifest, fixture_langs = fixture()
     validate(ENTRY, manifest, fixture_langs)
     check_rejections(manifest, fixture_langs)

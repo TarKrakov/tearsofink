@@ -78,11 +78,12 @@ public final class PantheonPrestige {
             if (player.getInventory().getFreeSlot() < 0) return;
             String memory = reward.id() + "_legend_memory";
             boolean trophyOwed = !data(player).contains(reward.trophyId());
-            boolean memoryOwed = !data(player).getBoolean(memory);
+            Item projection = LegendMemories.item(reward);
+            boolean memoryOwed = projection != null && !data(player).getBoolean(memory);
             if (!trophyOwed && !memoryOwed) continue;
             PantheonCombat.firstAscensionVictory(player.server, player.getUUID(), reward.trial()).ifPresent(win -> {
                 if (trophyOwed) deliverTrophy(player, reward, win);
-                if (memoryOwed) deliver(player, memory, net.minecraft.nbt.ByteTag.ONE, new ItemStack(LegendMemories.item(reward)));
+                if (memoryOwed) deliver(player, memory, net.minecraft.nbt.ByteTag.ONE, new ItemStack(projection));
             });
         }
     }

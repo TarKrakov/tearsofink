@@ -68,14 +68,13 @@ final class DiaryPrestigeScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderBackground(graphics, mouseX, mouseY, delta);
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        super.renderBackground(graphics, mouseX, mouseY, delta);
         int half = Math.min(153, width / 2 - 2);
         int middle = height / 2;
         graphics.fill(width / 2 - half, middle - 60, width / 2 + half, middle + 55, PAPER);
         graphics.drawCenteredString(font, this.title.copy().withStyle(style -> style.withColor(INK)),
                 width / 2, middle - 48, INK);
-        super.render(graphics, mouseX, mouseY, delta);
     }
 
     @Override
