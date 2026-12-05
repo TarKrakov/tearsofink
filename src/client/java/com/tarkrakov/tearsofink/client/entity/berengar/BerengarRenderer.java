@@ -1,6 +1,8 @@
 package com.tarkrakov.tearsofink.client.entity.berengar;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.tarkrakov.tearsofink.client.pantheon.BossAscensionHalo;
+import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import com.mojang.math.Axis;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.entity.berengar.BerengarEntity;
@@ -115,6 +117,9 @@ public final class BerengarRenderer extends EntityRenderer<BerengarEntity> {
                     buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), worldLight(boss, at));
             stack.popPose();
         }
+        BossAscensionHalo.render(boss, boss.ascensionAuraStage(),
+                frame.clip().equals("death") ? BossAscensionAura.berengarFinale(time) : 1,
+                partial, stack, buffers, entityRenderDispatcher.cameraOrientation());
         super.render(boss, yaw, partial, stack, buffers, light);
     }
 

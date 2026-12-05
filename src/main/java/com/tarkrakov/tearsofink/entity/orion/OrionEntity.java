@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.entity.orion;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
+import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -41,6 +42,8 @@ import java.util.UUID;
 import static com.tarkrakov.tearsofink.entity.orion.OrionCombat.*;
 
 public final class OrionEntity extends PathfinderMob implements TrialBoss {
+    private static final EntityDataAccessor<Integer> ASCENSION_AURA =
+            SynchedEntityData.defineId(OrionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<CompoundTag> PERFORMANCE =
             SynchedEntityData.defineId(OrionEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Integer> ACTION_TICKS =
@@ -99,6 +102,7 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
 
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(ASCENSION_AURA, 0);
         builder.define(PERFORMANCE, new CompoundTag());
         builder.define(ACTION_TICKS, 0);
     }
@@ -241,10 +245,20 @@ public final class OrionEntity extends PathfinderMob implements TrialBoss {
                 + (opening.lethalDeferred() ? " / lethal deferred" : "");
     }
 
+    @Override public int ascensionAuraStage() { return entityData.get(ASCENSION_AURA); }
+
+    @Override public void setAscensionAuraStage(int stage) {
+        if (!level().isClientSide) entityData.set(ASCENSION_AURA, Mth.clamp(stage, 0, 3));
+    }
+
     @Override public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel server)) {
             tickClientAnimation();
+            var visual = performance();
+            float time = visual.seconds(level().getGameTime(), 1);
+            BossAscensionAura.particles(this, ascensionAuraStage(),
+                    visual.clip() == Clip.DEATH ? BossAscensionAura.orionFinale(time) : 1);
             return;
         }
         final long now = server.getGameTime();

@@ -426,6 +426,7 @@ public final class PantheonCombat {
         mob.skipDropExperience();
         mob.addTag(TARGET_TAG);
         mob.addTag(ownershipTag());
+        syncAscensionAura(mob);
         if (session.scene == BERENGAR_GATE_V1 && mob instanceof BerengarEntity berengar
                 && !berengar.canIntroduce()) {
             retain(level, Phase.RETAINED_FAILED, "blocked_entrance");
@@ -862,8 +863,19 @@ public final class PantheonCombat {
                 && session.target.equals(mob.getUUID()) && isTrialTarget(mob) && targetInside(mob);
     }
 
+    // Cosmetic state is independent of modeFor(), which deliberately excludes OPEN and FINALE.
+    private static void syncAscensionAura(Entity entity) {
+        if (!(entity instanceof TrialBoss boss)) return;
+        int stage = session != null && session.target.equals(entity.getUUID())
+                && isTrialTarget(entity) && entity.getTags().contains(ownershipTag())
+                && !session.phase.retained() && session.phase != Phase.RESETTING
+                ? BossAscensionAura.stage(session.mode) : 0;
+        boss.setAscensionAuraStage(stage);
+    }
+
     private static void entityLoaded(Entity entity, ServerLevel level) {
         if (!PantheonTemple.isTemple(level) || entity instanceof ServerPlayer) return;
+        syncAscensionAura(entity);
         if (observing(owner(entity))) {
             entity.discard();
             return;

@@ -7,6 +7,7 @@ import com.tarkrakov.tearsofink.entity.ModMobs;
 import com.tarkrakov.tearsofink.pantheon.AzatothMusic;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
+import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -37,6 +38,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
+    private static final EntityDataAccessor<Integer> ASCENSION_AURA =
+            SynchedEntityData.defineId(AzatothEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<CompoundTag> STATE =
             SynchedEntityData.defineId(AzatothEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private enum Phase { WAIT, P1, ASCENSION, AIR, LANDING, P2, FINALE, COMPLETE }
@@ -75,6 +78,7 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
 
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(ASCENSION_AURA, 0);
         builder.define(STATE, new CompoundTag());
     }
 
@@ -173,6 +177,12 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
                 && clip.isEmpty() && target != null && combat.diagnose(move, target, PantheonCombat.opponents(this));
     }
 
+    @Override public int ascensionAuraStage() { return entityData.get(ASCENSION_AURA); }
+
+    @Override public void setAscensionAuraStage(int stage) {
+        if (!level().isClientSide) entityData.set(ASCENSION_AURA, Mth.clamp(stage, 0, 3));
+    }
+
     @Override public void tick() {
         super.tick();
         if (level().isClientSide) {
@@ -188,6 +198,8 @@ public final class AzatothEntity extends Mob implements TrialBoss, Enemy {
                 clientSnap = snap;
             }
             playback.advance(state);
+            BossAscensionAura.particles(this, ascensionAuraStage(),
+                    1 - state.getFloat("fade"));
             return;
         }
         setDeltaMovement(Vec3.ZERO);

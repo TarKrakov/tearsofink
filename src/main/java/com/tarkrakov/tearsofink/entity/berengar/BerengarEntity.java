@@ -4,6 +4,7 @@ import static com.tarkrakov.tearsofink.entity.berengar.BerengarTuning.*;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.pantheon.TrialBoss;
+import com.tarkrakov.tearsofink.pantheon.BossAscensionAura;
 import com.tarkrakov.tearsofink.pantheon.BerengarMusic;
 import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
 import java.util.ArrayList;
@@ -46,6 +47,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class BerengarEntity extends PathfinderMob implements TrialBoss {
+    private static final EntityDataAccessor<Integer> ASCENSION_AURA =
+            SynchedEntityData.defineId(BerengarEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<CompoundTag> STATE =
             SynchedEntityData.defineId(BerengarEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<CompoundTag> EFFECTS =
@@ -111,6 +114,7 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
 
     @Override protected void defineSynchedData(SynchedEntityData.Builder data) {
         super.defineSynchedData(data);
+        data.define(ASCENSION_AURA, 0);
         data.define(STATE, new CompoundTag());
         data.define(EFFECTS, new CompoundTag());
     }
@@ -234,10 +238,19 @@ public final class BerengarEntity extends PathfinderMob implements TrialBoss {
         return false;
     }
 
+    @Override public int ascensionAuraStage() { return entityData.get(ASCENSION_AURA); }
+
+    @Override public void setAscensionAuraStage(int stage) {
+        if (!level().isClientSide) entityData.set(ASCENSION_AURA, Mth.clamp(stage, 0, 3));
+    }
+
     @Override public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel server)) {
             playback.advance(entityData.get(STATE), entityData.get(EFFECTS));
+            var visual = visualFrame(1);
+            BossAscensionAura.particles(this, ascensionAuraStage(),
+                    visual.clip().equals("death") ? BossAscensionAura.berengarFinale(visual.time()) : 1);
             return;
         }
         if (finaleLanding) {
