@@ -1,4 +1,87 @@
 {
+  "sretenie_breath": {
+    "subtitle": "subtitles.tears-of-ink.sretenie_breath",
+    "sounds": [
+      {
+        "name": "tears-of-ink:entity/sretenie/breath_1",
+        "attenuation_distance": 23
+      },
+      {
+        "name": "tears-of-ink:entity/sretenie/breath_2",
+        "attenuation_distance": 23
+      }
+    ]
+  },
+  "sretenie_moan": {
+    "subtitle": "subtitles.tears-of-ink.sretenie_moan",
+    "sounds": [
+      {
+        "name": "tears-of-ink:entity/sretenie/moan_1",
+        "attenuation_distance": 37
+      },
+      {
+        "name": "tears-of-ink:entity/sretenie/moan_2",
+        "attenuation_distance": 37
+      }
+    ]
+  },
+  "sretenie_howl": {
+    "subtitle": "subtitles.tears-of-ink.sretenie_howl",
+    "sounds": [
+      {
+        "name": "tears-of-ink:entity/sretenie/howl_1",
+        "attenuation_distance": 112
+      },
+      {
+        "name": "tears-of-ink:entity/sretenie/howl_2",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "sretenie_scream": {
+    "subtitle": "subtitles.tears-of-ink.sretenie_scream",
+    "sounds": [
+      {
+        "name": "tears-of-ink:entity/sretenie/scream_1",
+        "attenuation_distance": 46
+      }
+    ]
+  },
+  "sretenie_step": {
+    "subtitle": "subtitles.tears-of-ink.sretenie_step",
+    "sounds": [
+      {
+        "name": "tears-of-ink:entity/sretenie/step_1",
+        "attenuation_distance": 28
+      },
+      {
+        "name": "tears-of-ink:entity/sretenie/step_2",
+        "attenuation_distance": 28
+      },
+      {
+        "name": "tears-of-ink:entity/sretenie/step_3",
+        "attenuation_distance": 28
+      }
+    ]
+  },
+  "sretenie_smash": {
+    "subtitle": "subtitles.tears-of-ink.sretenie_smash",
+    "sounds": [
+      {
+        "name": "tears-of-ink:entity/sretenie/smash_1",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "sretenie_death": {
+    "subtitle": "subtitles.tears-of-ink.sretenie_death",
+    "sounds": [
+      {
+        "name": "tears-of-ink:entity/sretenie/death_1",
+        "attenuation_distance": 43
+      }
+    ]
+  },
   "orion_phase1": {
     "sounds": [
       {

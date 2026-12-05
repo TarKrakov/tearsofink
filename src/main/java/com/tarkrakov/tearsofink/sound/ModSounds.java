@@ -7,6 +7,13 @@ import net.minecraft.sounds.SoundEvent;
 
 /** Свои звуки мода (файлы — assets/tears-of-ink/sounds/, список — sounds.json). Заменить — положить .ogg поверх с тем же именем. */
 public final class ModSounds {
+    public static final SoundEvent SRETENIE_BREATH = register("sretenie_breath", 23);
+    public static final SoundEvent SRETENIE_MOAN = register("sretenie_moan", 37);
+    public static final SoundEvent SRETENIE_HOWL = register("sretenie_howl", 112);
+    public static final SoundEvent SRETENIE_SCREAM = register("sretenie_scream", 46);
+    public static final SoundEvent SRETENIE_STEP = register("sretenie_step", 28);
+    public static final SoundEvent SRETENIE_SMASH = register("sretenie_smash", 56);
+    public static final SoundEvent SRETENIE_DEATH = register("sretenie_death", 43);
     public static final SoundEvent TROLL_CHOMP = register("troll_chomp", 48);
     public static final SoundEvent TROLL_SNORT = register("troll_snort", 64);
     public static final SoundEvent TROLL_LAUGH = register("troll_laugh", 56);

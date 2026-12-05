@@ -177,6 +177,7 @@ public class TearsOfInkClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModMobs.MOROK,com.tarkrakov.tearsofink.client.entity.MorokRenderer::new);
         EntityModelLayerRegistry.registerModelLayer(com.tarkrakov.tearsofink.client.entity.TrollModel.LAYER,com.tarkrakov.tearsofink.client.entity.TrollModel::createBodyLayer);
         EntityRendererRegistry.register(ModMobs.TROLL,com.tarkrakov.tearsofink.client.entity.TrollRenderer::new);
+        com.tarkrakov.tearsofink.client.entity.SretenieRenderer.register();
         com.tarkrakov.tearsofink.client.entity.ThirstyRenderer.register();
         ParticleFactoryRegistry.getInstance().register(ModParticles.MOROK_GLOW,s -> new com.tarkrakov.tearsofink.client.particle.MorokParticle.Provider(s,false));
         ParticleFactoryRegistry.getInstance().register(ModParticles.MOROK_SHARD,s -> new com.tarkrakov.tearsofink.client.particle.MorokParticle.Provider(s,true));

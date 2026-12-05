@@ -34,7 +34,7 @@ public final class AudioMixer {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("tearsofink-audio.json");
 
     public enum Group {
-        FOREST, MUSIC, OWLS, CATERPILLARS, DIARY, DEER, BOSS_MUSIC, MOROKS, TROLLS, THIRSTY, BERENGAR, AZATOTH;
+        FOREST, MUSIC, OWLS, CATERPILLARS, DIARY, DEER, BOSS_MUSIC, MOROKS, TROLLS, THIRSTY, SRETENIE, BERENGAR, AZATOTH;
         public String key() { return name().toLowerCase(Locale.ROOT); }
         public Component label() { return Component.translatable("mixer.tears-of-ink.group." + key()); }
     }
@@ -78,6 +78,13 @@ public final class AudioMixer {
         new Entry(TearsOfInk.id("pale_deer_watch_roar"), Group.DEER, SoundSource.NEUTRAL, 0.8200f, "subtitles.tears-of-ink.pale_deer_watch_roar"),
         new Entry(TearsOfInk.id("pale_deer_roar"), Group.DEER, SoundSource.NEUTRAL, 0.6200f, "subtitles.tears-of-ink.pale_deer_roar"),
         new Entry(TearsOfInk.id("pale_deer_run_step"), Group.DEER, SoundSource.NEUTRAL, 0.4800f, "subtitles.tears-of-ink.pale_deer_run_step"),
+        new Entry(TearsOfInk.id("sretenie_breath"), Group.SRETENIE, SoundSource.NEUTRAL, 0.4f, "subtitles.tears-of-ink.sretenie_breath"),
+        new Entry(TearsOfInk.id("sretenie_moan"), Group.SRETENIE, SoundSource.NEUTRAL, 0.68f, "subtitles.tears-of-ink.sretenie_moan"),
+        new Entry(TearsOfInk.id("sretenie_howl"), Group.SRETENIE, SoundSource.NEUTRAL, 0.86f, "subtitles.tears-of-ink.sretenie_howl"),
+        new Entry(TearsOfInk.id("sretenie_scream"), Group.SRETENIE, SoundSource.NEUTRAL, 0.83f, "subtitles.tears-of-ink.sretenie_scream"),
+        new Entry(TearsOfInk.id("sretenie_step"), Group.SRETENIE, SoundSource.NEUTRAL, 0.63f, "subtitles.tears-of-ink.sretenie_step"),
+        new Entry(TearsOfInk.id("sretenie_smash"), Group.SRETENIE, SoundSource.NEUTRAL, 0.96f, "subtitles.tears-of-ink.sretenie_smash"),
+        new Entry(TearsOfInk.id("sretenie_death"), Group.SRETENIE, SoundSource.NEUTRAL, 0.92f, "subtitles.tears-of-ink.sretenie_death"),
         new Entry(TearsOfInk.id("troll_chomp"), Group.TROLLS, SoundSource.HOSTILE, .72f, "subtitles.tears-of-ink.troll_chomp"),
         new Entry(TearsOfInk.id("troll_snort"), Group.TROLLS, SoundSource.HOSTILE, .92f, "subtitles.tears-of-ink.troll_snort"),
         new Entry(TearsOfInk.id("troll_laugh"), Group.TROLLS, SoundSource.HOSTILE, .80f, "subtitles.tears-of-ink.troll_laugh"),

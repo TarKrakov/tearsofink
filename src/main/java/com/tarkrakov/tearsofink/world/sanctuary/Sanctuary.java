@@ -81,6 +81,24 @@ public final class Sanctuary {
 		return false;
 	}
 
+	/** Full-volume overlap for Sretenie's cross-boundary damage rule. */
+	public static boolean intersects(ServerLevel level, AABB body) {
+		if (!ModDimensions.isLands(level)) return false;
+		InkLandsLayout layout = InkLandsLayout.of(level);
+		if (layout == null) return false;
+		for (int[] point : Ruins.templePoints(layout)) {
+			int x = point[0], z = point[1];
+			double cx = x + .5, cz = z + .5;
+			if (body.maxX < cx - RADIUS || body.minX > cx + RADIUS
+					|| body.maxZ < cz - RADIUS || body.minZ > cz + RADIUS) continue;
+			var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+			if (chunk == null) return true;
+			int ground = height(chunk, x, z);
+			if (body.maxY >= ground - DOWN && body.minY <= ground + UP) return true;
+		}
+		return false;
+	}
+
 	/** Кому можно внутрь. */
 	public static boolean allowed(Entity e) {
 		if (e instanceof Player || e instanceof SoulTraderEntity) return true;
@@ -89,6 +107,10 @@ public final class Sanctuary {
 
 	/** Можно ли этому существу нападать на эту цель (цель в храме — нельзя). */
 	public static boolean mayAttack(LivingEntity attacker, LivingEntity target) {
+		if ((attacker instanceof com.tarkrakov.tearsofink.entity.SretenieEntity
+				|| target instanceof com.tarkrakov.tearsofink.entity.SretenieEntity)
+				&& (com.tarkrakov.tearsofink.entity.SretenieProtection.fullBox(attacker)
+				|| com.tarkrakov.tearsofink.entity.SretenieProtection.fullBox(target))) return false;
 		if (!(attacker instanceof Mob) || allowed(attacker) || !allowed(target)) return true;
 		return !contains(target);
 	}
@@ -109,7 +131,8 @@ public final class Sanctuary {
 		}
 		if (!push) return;
 
-		for (Mob mob : level.getEntitiesOfClass(Mob.class, zone.inflate(CALM_AROUND), m -> m.isAlive() && !allowed(m))) {
+		for (Mob mob : level.getEntitiesOfClass(Mob.class, zone.inflate(CALM_AROUND), m -> m.isAlive() && !allowed(m)
+				&& !(m instanceof com.tarkrakov.tearsofink.entity.SretenieEntity))) {
 			LivingEntity target = mob.getTarget();
 			if (target != null && zone.contains(target.position())) mob.setTarget(null);
 			if (!zone.contains(mob.position())) continue;
