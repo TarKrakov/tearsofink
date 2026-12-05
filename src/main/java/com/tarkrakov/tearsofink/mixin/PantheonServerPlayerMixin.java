@@ -36,6 +36,13 @@ public abstract class PantheonServerPlayerMixin {
         PantheonCombat.playerDied(player);
     }
 
+    @Inject(method = "doCheckFallDamage", at = @At("HEAD"))
+    private void tearsofink$prestigeLanding(double dx, double dy, double dz, boolean grounded, CallbackInfo ci) {
+        ServerPlayer player = (ServerPlayer) (Object) this;
+        if (grounded && dy < 0 && player.fallDistance >= 1.8f && player.serverLevel().hasChunkAt(player.blockPosition()))
+            com.tarkrakov.tearsofink.pantheon.PrestigeCosmetics.land(player);
+    }
+
     @Inject(method = "awardKillScore", at = @At("HEAD"), cancellable = true)
     private void tearsofink$noTrialKillProgress(Entity target, int points, DamageSource source, CallbackInfo ci) {
         if (PantheonCombat.isTrialTarget(target)) ci.cancel();

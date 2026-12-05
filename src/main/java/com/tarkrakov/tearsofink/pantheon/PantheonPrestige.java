@@ -50,6 +50,7 @@ public final class PantheonPrestige {
 
     static void init() {
         PrestigeSelection.init();
+        PrestigeCosmetics.init();
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) ->
                 dispatcher.register(Commands.literal("pantheon").then(Commands.literal("recover_trophy")
                         .requires(source -> source.hasPermission(2))

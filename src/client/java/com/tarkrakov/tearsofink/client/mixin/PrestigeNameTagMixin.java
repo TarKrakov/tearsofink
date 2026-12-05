@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.tarkrakov.tearsofink.client.pantheon.PrestigeClient;
+import com.tarkrakov.tearsofink.client.pantheon.PrestigeGlyphs;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -23,6 +24,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class PrestigeNameTagMixin extends LivingEntityRenderer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     protected PrestigeNameTagMixin(EntityRendererProvider.Context context, PlayerModel<AbstractClientPlayer> model, float shadow) {
         super(context, model, shadow);
+    }
+
+    @Inject(method = "render(Lnet/minecraft/client/player/AbstractClientPlayer;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            at = @At("TAIL"))
+    private void tearsofink$prestigeGlyphs(AbstractClientPlayer player, float yaw, float partial, PoseStack stack,
+                                          MultiBufferSource buffers, int light, CallbackInfo ci) {
+        PrestigeGlyphs.render(player, partial, stack, buffers);
     }
 
     @Inject(method = "renderNameTag(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IF)V",

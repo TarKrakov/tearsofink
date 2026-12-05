@@ -205,6 +205,8 @@ public final class Skills {
 			com.tarkrakov.tearsofink.weapon.combat.CombatTransitions.begin(player, skill == ModSkills.STRIDE);
 		}
 		if (!skill.activate(player, input)) return false;
+		if (skill == ModSkills.DASH || skill == ModSkills.STRIDE)
+			com.tarkrakov.tearsofink.pantheon.PrestigeCosmetics.dash(player);
 
 		if (!creative && healthCost > 0) { // заплатить кровью
 			player.setHealth(Math.max(1f, player.getHealth() - healthCost));
