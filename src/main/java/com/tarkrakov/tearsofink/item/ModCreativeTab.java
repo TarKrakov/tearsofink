@@ -240,6 +240,8 @@ public final class ModCreativeTab {
 		output.accept(VictoryPrizeItem.create("berengar_trial"));
 		output.accept(ModItems.PILGRIM_BUNDLE);
 		output.accept(ModItems.DIARY);
+		ModItems.SRETENIE_SHARDS.forEach(output::accept);
+		output.accept(ModItems.HOWLING_AMULET);
 		output.accept(ModItems.INK_TEAR);
 		output.accept(ModItems.SHARD_OF_HOPE);
 		output.accept(ModItems.SALVATION_PENDANT);

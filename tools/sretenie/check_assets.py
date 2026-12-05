@@ -45,7 +45,12 @@ def main():
     recipe = json.loads((DATA/"recipe/howling_amulet.json").read_bytes())
     assert recipe["type"] == "minecraft:crafting_shapeless"
     assert recipe["result"] == {"id":"tears-of-ink:howling_amulet", "count":1}
-    assert [entry["item"] for entry in recipe["ingredients"]] == ["tears-of-ink:"+item for item in ITEMS[:5]]
+    ingredients = ["tears-of-ink:" + item for item in ITEMS[:5]]
+    assert [entry["item"] for entry in recipe["ingredients"]] == ingredients
+    discovery = json.loads((DATA/"advancement/recipes/misc/howling_amulet.json").read_bytes())
+    assert discovery["rewards"]["recipes"] == [recipe["result"]["id"]]
+    assert discovery["requirements"] == [list(discovery["criteria"])]
+    assert [criterion["conditions"]["items"][0]["items"] for criterion in discovery["criteria"].values()] == ingredients
     loot = (DATA/"loot_table/entities/sretenie.json").read_text()
     assert all(item not in loot for item in ITEMS)
     for i,item in enumerate(ITEMS):
