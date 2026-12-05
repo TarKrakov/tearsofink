@@ -1,0 +1,55 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_ink_grasp",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_predator_trail",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_weightlessness",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_agony",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_cleansing",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_grace",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_repulsion",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_tempered_spirit",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tears-of-ink:skill_book_last_bastion",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

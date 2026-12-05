@@ -286,6 +286,25 @@ public final class ModItems {
 	public static final Item SKILL_BOOK_ASCENSION = register("skill_book_ascension",
 			new SkillBookItem(() -> ModSkills.ASCENSION, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
 
+	public static final Item SKILL_BOOK_INK_GRASP = register("skill_book_ink_grasp",
+			new SkillBookItem(() -> ModSkills.INK_GRASP, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_PREDATOR_TRAIL = register("skill_book_predator_trail",
+			new SkillBookItem(() -> ModSkills.PREDATOR_TRAIL, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_WEIGHTLESSNESS = register("skill_book_weightlessness",
+			new SkillBookItem(() -> ModSkills.WEIGHTLESSNESS, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_AGONY = register("skill_book_agony",
+			new SkillBookItem(() -> ModSkills.AGONY, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_CLEANSING = register("skill_book_cleansing",
+			new SkillBookItem(() -> ModSkills.CLEANSING, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_GRACE = register("skill_book_grace",
+			new SkillBookItem(() -> ModSkills.GRACE, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_REPULSION = register("skill_book_repulsion",
+			new SkillBookItem(() -> ModSkills.REPULSION, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_TEMPERED_SPIRIT = register("skill_book_tempered_spirit",
+			new SkillBookItem(() -> ModSkills.TEMPERED_SPIRIT, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+	public static final Item SKILL_BOOK_LAST_BASTION = register("skill_book_last_bastion",
+			new SkillBookItem(() -> ModSkills.LAST_BASTION, new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+
 	private ModItems() {}
 
 	/** Тусклое зеркальце: переход между обычным миром и Землями. Неотделимо от игрока (вне творческого). */

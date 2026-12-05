@@ -2,6 +2,7 @@ package com.tarkrakov.tearsofink.item.fixture;
 
 import com.tarkrakov.tearsofink.item.ArmorProgressionGameTests;
 import com.tarkrakov.tearsofink.weapon.shield.ShieldBlockGameTests;
+import com.tarkrakov.tearsofink.skill.BookSkillGameTests;
 
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.minecraft.resources.ResourceKey;
@@ -17,6 +18,6 @@ public abstract class ArmorTestLevelMixin {
     private void tearsofink$testLandsRules(CallbackInfoReturnable<ResourceKey<Level>> info) {
         var fixture = ShieldBlockGameTests.dimensionFor(this);
         if (fixture != null) info.setReturnValue(fixture);
-        else if (ArmorProgressionGameTests.isLandsFixture(this)) info.setReturnValue(ModDimensions.INK_LANDS);
+        else if (ArmorProgressionGameTests.isLandsFixture(this) || BookSkillGameTests.isLandsFixture(this)) info.setReturnValue(ModDimensions.INK_LANDS);
     }
 }

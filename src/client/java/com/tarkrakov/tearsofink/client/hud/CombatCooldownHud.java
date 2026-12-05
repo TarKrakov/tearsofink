@@ -30,7 +30,7 @@ public final class CombatCooldownHud {
         String r = SkillKeys.weaponKeyLabel().getString();
         String shift = mc.options.keyShift.getTranslatedKeyMessage().getString();
         String[] keys = {SkillKeys.mobilityKeyLabel().getString(),r,mc.options.keyUse.getTranslatedKeyMessage().getString(),shift+"+"+r,SkillKeys.loadoutKeyLabel().getString()};
-        int count=0; for (Entry e:slots) if (!e.id().isEmpty()) count++;
+        int count=view.books().size(); for (Entry e:slots) if (!e.id().isEmpty()) count++;
         if(count==0) return;
         // Draw in logical coordinates at the compact HUD scale.
         // Its right edge aligns with the left-hand slot instead of the health bar.
@@ -51,6 +51,10 @@ public final class CombatCooldownHud {
         for(int i=0;i<slots.length;i++) {
             Entry e=slots[i]; if(e.id().isEmpty())continue;
             draw(g,mc,e,keys[i],0,y,width); y+=rowHeight;
+        }
+        for (Entry book : view.books()) {
+            draw(g, mc, book, SkillKeys.bookKeyLabel(mc, book.id()), 0, y, width);
+            y += rowHeight;
         }
         g.pose().popPose();
     }
@@ -77,7 +81,8 @@ public final class CombatCooldownHud {
         int barX=x+19, barW=Math.max(8,width-20);
         // Shorten long localized key names to the actual configured chord where possible.
         String display=key;
-        if(mc.font.width(display)>barW && display.contains("+")) display="⇧+"+display.substring(display.lastIndexOf('+')+1);
+        if (mc.font.width(display) > barW && display.startsWith(mc.options.keyShift.getTranslatedKeyMessage().getString() + "+"))
+            display="⇧+"+display.substring(display.indexOf('+')+1);
         if(mc.font.width(display)>barW) display=mc.font.plainSubstrByWidth(display,barW);
         g.drawString(mc.font,display,barX,y,0xffded9df,true);
         g.fill(barX,y+10,barX+barW,y+15,0xff77727c);
@@ -87,14 +92,18 @@ public final class CombatCooldownHud {
         if(filled>0)g.fill(barX+1,y+11,barX+1+filled,y+14,tint);
     }
     private static int color(String id) {
-        return id.equals("mighty_stride")||id.equals("shield_resonance")||id.equals("shield_ram")||id.equals("mercy")||id.equals("radiance")||id.equals("repel") ? 0xffe9d29a :
+        return id.equals("mighty_stride")||id.equals("shield_resonance")||id.equals("shield_ram")||id.equals("mercy")||id.equals("radiance")||id.equals("repel")||id.equals("repulsion")||id.equals("grace")||id.equals("cleansing")||id.equals("spirit_ascension") ? 0xffe9d29a :
                 id.startsWith("blood")||id.contains("dussak")||id.contains("talwar")?0xffe49090:0xffc6b6e2;
     }
     private static String icon(String id) {
         if(id.equals("loadout"))return "swap";
         if(id.equals("dash")||id.equals("mighty_stride"))return "boot";
         if(id.equals("shield_resonance"))return "resonance";
-        if(id.equals("mercy"))return "heal";
+        if(id.equals("mercy")||id.equals("grace"))return "heal";
+        if(id.equals("cleansing"))return "sun";
+        if(id.equals("repulsion"))return "wave";
+        if(id.equals("ink_grasp"))return "grasp";
+        if(id.equals("ink_jump")||id.equals("spirit_ascension"))return "jump";
         if(id.equals("radiance"))return "sun";
         if(id.equals("pale_guard"))return "guard";
         if(id.contains("parry"))return "parry";
@@ -110,6 +119,8 @@ public final class CombatCooldownHud {
         return switch(icon) {
             case "swap" -> new String[]{"....#...",".....#..","#######.",".....#..","..#.....",".#######","..#.....","...#...."};
             case "boot" -> new String[]{"..###...","..###...","..###...","..####..","..######","..######","........","........"};
+            case "grasp" -> new String[]{"..#.....",".#......","########",".#......","..#.....","........","........","........"};
+            case "jump" -> new String[]{"...##...","..####..",".######.","...##...","...##...","...##...","........","........"};
             case "wave" -> new String[]{"......#.",".....##.","....###.","...###..","..###...","#####...","###.....","........"};
             case "parry" -> new String[]{"#......#",".#....#.","..#..#..","...##...","..####..",".#....#.","##....##","........"};
             case "guard" -> new String[]{".######.",".#....#.",".#....#.",".#....#.","..#..#..","...##...","........","........"};

@@ -191,6 +191,22 @@
           "chance": 0.25
         }
       ]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.65
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:loot_table",
+          "value": "tears-of-ink:gameplay/path_skill_books",
+          "weight": 1
+        }
+      ]
     }
   ],
   "random_sequence": "tears-of-ink:chests/troll_cave_pale_family"

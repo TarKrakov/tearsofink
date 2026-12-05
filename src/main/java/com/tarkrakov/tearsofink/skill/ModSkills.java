@@ -1,6 +1,9 @@
 package com.tarkrakov.tearsofink.skill;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.vow.Vow;
+
+import static com.tarkrakov.tearsofink.skill.BookSkill.Action.*;
 
 /** Все навыки мода. */
 public final class ModSkills {
@@ -14,6 +17,20 @@ public final class ModSkills {
 	/** Вознесение духа (белая книга): зажать прыжок — дух поднимает выше, 5 Души. */
 	public static final SpiritAscensionSkill ASCENSION = Skills.register(new SpiritAscensionSkill(TearsOfInk.id("spirit_ascension"), 0, 5, 20));
 
+	public static final BookSkill INK_GRASP = book("ink_grasp", Vow.INK, 12, 180, GRASP);
+	public static final BookSkill PREDATOR_TRAIL = book("predator_trail", Vow.INK, 0, 100, PASSIVE);
+	public static final BookSkill WEIGHTLESSNESS = book("weightlessness", Vow.INK, 0, 0, PASSIVE);
+	public static final BookSkill AGONY = book("agony", Vow.INK, 0, 1200, PASSIVE);
+	public static final BookSkill CLEANSING = book("cleansing", Vow.SOUL, 15, 400, CLEANSE);
+	public static final BookSkill GRACE = book("grace", Vow.SOUL, 20, 500, BookSkill.Action.GRACE);
+	public static final BookSkill REPULSION = book("repulsion", Vow.SOUL, 12, 240, REPULSE);
+	public static final BookSkill TEMPERED_SPIRIT = book("tempered_spirit", Vow.SOUL, 0, 0, PASSIVE);
+	public static final BookSkill LAST_BASTION = book("last_bastion", Vow.SOUL, 0, 1200, PASSIVE);
+
+	private static BookSkill book(String id, Vow path, int cost, int cooldown, BookSkill.Action action) {
+		return Skills.register(new BookSkill(id, path, cost, cooldown, action));
+	}
+
 	private ModSkills() {}
 
 	static void init() {
@@ -21,5 +38,6 @@ public final class ModSkills {
 		STRIDE.init();
 		INK_JUMP.init();
 		ASCENSION.init();
+		BookSkillPassives.init();
 	}
 }

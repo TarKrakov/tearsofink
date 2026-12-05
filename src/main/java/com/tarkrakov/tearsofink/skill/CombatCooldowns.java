@@ -2,6 +2,8 @@ package com.tarkrakov.tearsofink.skill;
 
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.ink.InkPowers;
+import com.tarkrakov.tearsofink.pantheon.PantheonCombat;
+import com.tarkrakov.tearsofink.vow.Vow;
 import com.tarkrakov.tearsofink.vow.Vows;
 import com.tarkrakov.tearsofink.weapon.*;
 import com.tarkrakov.tearsofink.weapon.blood.*;
@@ -20,7 +22,9 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -37,13 +41,14 @@ public final class CombatCooldowns {
             return new Entry(id,Math.max(0,left),Math.max(1,Math.max(left,length)),state);
         }
     }
-    public record Snapshot(Entry move, Entry r, Entry rmb, Entry shiftR, Entry loadout) implements CustomPacketPayload {
+    public record Snapshot(Entry move, Entry r, Entry rmb, Entry shiftR, Entry loadout, List<Entry> books) implements CustomPacketPayload {
         public static final Type<Snapshot> TYPE = new Type<>(TearsOfInk.id("combat_cooldowns"));
         public static final StreamCodec<ByteBuf, Snapshot> CODEC = StreamCodec.composite(
                 Entry.CODEC, Snapshot::move, Entry.CODEC, Snapshot::r,
                 Entry.CODEC, Snapshot::rmb, Entry.CODEC, Snapshot::shiftR,
-                Entry.CODEC, Snapshot::loadout, Snapshot::new);
-        public static final Snapshot EMPTY = new Snapshot(Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,Entry.EMPTY);
+                Entry.CODEC, Snapshot::loadout,
+                Entry.CODEC.apply(ByteBufCodecs.list(4)), Snapshot::books, Snapshot::new);
+        public static final Snapshot EMPTY = new Snapshot(Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,List.of());
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
     private static final Map<UUID,Snapshot> LAST = new HashMap<>();
@@ -125,14 +130,40 @@ public final class CombatCooldowns {
             return Entry.of(e.id(),e.remaining(),e.total(),ACTIVE);
         return e;
     }
-    private static Snapshot snapshot(ServerPlayer p) {
+    static Snapshot snapshot(ServerPlayer p) {
         if (!p.isAlive() || p.isSpectator() || p.isCreative() || !ModDimensions.hasLandsRules(p.level())) return Snapshot.EMPTY;
         Entry loadout = WeaponLoadouts.hud(p);
-        if (!InkPowers.get(p).inside()) return new Snapshot(Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,loadout);
+        if (!InkPowers.get(p).inside()) return new Snapshot(Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,Entry.EMPTY,loadout,List.of());
         Skill move = Skills.mobility(p);
         Entry m = Skills.knows(p,move) ? generic(p,move,false) : Entry.EMPTY;
         if (!m.id().isEmpty() && (p.isFallFlying() || p.isPassenger() || p.isSleeping()))
             m = Entry.of(m.id(),m.remaining(),m.total(),BLOCKED);
-        return new Snapshot(m,r(p,false),rmb(p),r(p,true),loadout);
+        return new Snapshot(m,r(p,false),rmb(p),r(p,true),loadout,books(p));
     }
+    private static List<Entry> books(ServerPlayer player) {
+        List<Skill> choices = switch (Vows.vow(player)) {
+            case INK -> List.of(ModSkills.INK_JUMP, ModSkills.INK_GRASP);
+            case SOUL -> List.of(ModSkills.ASCENSION, ModSkills.REPULSION, ModSkills.GRACE, ModSkills.CLEANSING);
+            default -> List.of();
+        };
+        var rows = new ArrayList<Entry>(choices.size());
+        for (Skill skill : choices) {
+            if (!Skills.knows(player, skill)) continue;
+            int left = Skills.remaining(player, skill);
+            int state = READY;
+            if (player.isPassenger() || player.isSleeping() || PantheonCombat.observing(player)
+                    || skill == ModSkills.INK_JUMP && !ModSkills.INK_JUMP.canJump(player)
+                    || skill == ModSkills.ASCENSION && (player.isFallFlying() || player.isInWater()
+                    || player.onClimbable() || player.getAbilities().flying)) {
+                state = BLOCKED;
+            } else if (!Skills.resourceReady(player, skill)) {
+                state = NO_RESOURCE;
+            } else if (left == 0 && skill instanceof BookSkill book && !book.hasTarget(player)) {
+                state = BLOCKED;
+            }
+            rows.add(Entry.of(skill.id().getPath(), left, Skills.cooldownLength(player, skill), state));
+        }
+        return List.copyOf(rows);
+    }
+
 }

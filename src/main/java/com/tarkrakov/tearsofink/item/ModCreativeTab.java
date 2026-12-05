@@ -247,6 +247,15 @@ public final class ModCreativeTab {
 		output.accept(ModItems.FULFILLED_CONTRACT);
 		output.accept(ModItems.SKILL_BOOK_INK_JUMP);
 		output.accept(ModItems.SKILL_BOOK_ASCENSION);
+		output.accept(ModItems.SKILL_BOOK_INK_GRASP);
+		output.accept(ModItems.SKILL_BOOK_PREDATOR_TRAIL);
+		output.accept(ModItems.SKILL_BOOK_WEIGHTLESSNESS);
+		output.accept(ModItems.SKILL_BOOK_AGONY);
+		output.accept(ModItems.SKILL_BOOK_CLEANSING);
+		output.accept(ModItems.SKILL_BOOK_GRACE);
+		output.accept(ModItems.SKILL_BOOK_REPULSION);
+		output.accept(ModItems.SKILL_BOOK_TEMPERED_SPIRIT);
+		output.accept(ModItems.SKILL_BOOK_LAST_BASTION);
 	});
 
 	public static final CreativeModeTab MOBS = register("mobs", () -> new ItemStack(ModItems.TROLL_SPAWN_EGG), (params, output) -> {

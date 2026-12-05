@@ -3,6 +3,7 @@ package com.tarkrakov.tearsofink.client;
 import com.tarkrakov.tearsofink.skill.ModSkills;
 import com.tarkrakov.tearsofink.skill.Skill;
 import com.tarkrakov.tearsofink.skill.SkillPayloads;
+import com.tarkrakov.tearsofink.vow.Vow;
 import com.tarkrakov.tearsofink.weapon.combat.WeaponLoadouts;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -28,6 +29,9 @@ public final class SkillKeys {
 	/** Абилка оружия: R — правая рука, Shift+R — левая (щит). */
 	private static KeyMapping WEAPON_KEY;
 	private static KeyMapping loadoutKey;
+	private static KeyMapping controlKey;
+	private static KeyMapping graceKey;
+	private static KeyMapping cleansingKey;
 	private static boolean loadoutWasDown;
 	private static boolean suppressHeldUse;
 	private static boolean weaponWasDown;
@@ -46,8 +50,23 @@ public final class SkillKeys {
 		return loadoutKey.getTranslatedKeyMessage();
 	}
 
+	public static String bookKeyLabel(Minecraft mc, String id) {
+		return switch (id) {
+			case "ink_jump" -> mc.options.keyJump.getTranslatedKeyMessage().getString();
+			case "spirit_ascension" -> mc.options.keyShift.getTranslatedKeyMessage().getString()
+					+ "+" + mc.options.keyJump.getTranslatedKeyMessage().getString();
+			case "ink_grasp", "repulsion" -> controlKey.getTranslatedKeyMessage().getString();
+			case "grace" -> graceKey.getTranslatedKeyMessage().getString();
+			case "cleansing" -> cleansingKey.getTranslatedKeyMessage().getString();
+			default -> "";
+		};
+	}
+
 	public static void init() {
-		bind(ModSkills.DASH, "key.tears-of-ink.dash", GLFW.GLFW_KEY_LEFT_ALT);
+		bind(ModSkills.DASH, "key.tears-of-ink.dash", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT);
+		controlKey = bind(ModSkills.INK_GRASP, "key.tears-of-ink.grasp_repulsion", InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_5);
+		graceKey = bind(ModSkills.GRACE, "key.tears-of-ink.grace", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G);
+		cleansingKey = bind(ModSkills.CLEANSING, "key.tears-of-ink.cleansing", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H);
 		WEAPON_KEY = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.tears-of-ink.weapon_ability", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, CATEGORY));
 		loadoutKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.tears-of-ink.loadout",
 				InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, CATEGORY));
@@ -61,9 +80,10 @@ public final class SkillKeys {
 		RangedClient.init();
 	}
 
-	private static void bind(Skill skill, String name, int defaultKey) {
-		KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(name, InputConstants.Type.KEYSYM, defaultKey, CATEGORY));
+	private static KeyMapping bind(Skill skill, String name, InputConstants.Type type, int defaultKey) {
+		KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(name, type, defaultKey, CATEGORY));
 		KEYS.put(key, skill);
+		return key;
 	}
 
 	// прыжки путей: Чернильный прыжок (второй в воздухе) и Вознесение духа (Shift+пробел с земли)
@@ -122,7 +142,10 @@ public final class SkillKeys {
 		for (Map.Entry<KeyMapping, Skill> e : KEYS.entrySet()) {
 			while (e.getKey().consumeClick()) {
 				if (player == null || mc.screen != null) continue;
-				ClientPlayNetworking.send(new SkillPayloads.Use(e.getValue().id(),
+				Skill skill = e.getValue();
+				if (skill == ModSkills.INK_GRASP && Vow.CLIENT == Vow.SOUL) skill = ModSkills.REPULSION;
+				if (skill != ModSkills.DASH && skill.path() != Vow.CLIENT) continue;
+				ClientPlayNetworking.send(new SkillPayloads.Use(skill.id(),
 						player.input.leftImpulse, player.input.forwardImpulse, player.isShiftKeyDown()));
 			}
 		}

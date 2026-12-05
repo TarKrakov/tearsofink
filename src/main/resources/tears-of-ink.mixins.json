@@ -52,6 +52,7 @@
     "SingleSoulShieldMixin",
     "SoulShieldVanillaUseMixin",
     "PlayerArmorMixin",
+    "BookSkillLivingMixin",
     "MobEffectInstanceAccessor",
     "PlayerArmorMixin$EquippedArmor",
     "InventoryMenuMixin",

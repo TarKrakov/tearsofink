@@ -43,6 +43,7 @@ public final class Skills {
 	private static final Map<UUID, Map<ResourceLocation, Integer>> COOLDOWN_LENGTHS = new HashMap<>();
 
 	public static int remaining(ServerPlayer p, Skill skill) {
+		if (skill instanceof BookSkill book) return book.timeLeft(p);
 		var map = COOLDOWNS.get(p.getUUID());
 		return map == null ? 0 : Math.max(0, map.getOrDefault(skill.id(), 0) - p.server.getTickCount());
 	}
@@ -60,6 +61,8 @@ public final class Skills {
 		ItemStack weapon = weaponOf(p, skill);
 		float mult = com.tarkrakov.tearsofink.weapon.forge.Awakening.costMult(weapon);
 		float inkCost = skill.inkCost() * mult;
+		if (skill == ModSkills.INK_JUMP && com.tarkrakov.tearsofink.vow.InkRank.active(p).atLeast(com.tarkrakov.tearsofink.vow.InkRank.TAINTED))
+			inkCost = com.tarkrakov.tearsofink.ink.InkTuning.TAINTED_JUMP_COST * mult;
 		if (weapon != null) inkCost = com.tarkrakov.tearsofink.item.HunterArmorEffects.weaponInkCost(p, inkCost);
 		return data.ink() >= inkCost && data.soul() >= skill.soulCost()
 				&& (skill.healthCost() <= 0 || p.getHealth() > skill.healthCost() * mult);
@@ -150,6 +153,7 @@ public final class Skills {
 	 */
 	public static boolean activate(ServerPlayer player, Skill skill, SkillInput input) {
 		if (PantheonCombat.observing(player)) return false;
+		if (skill instanceof BookSkill book && (!book.isActive() || !book.availableTo(player))) return false;
 		if (!player.isAlive() || player.isSpectator() || player.isPassenger() || player.isSleeping()) return false;
 		InkData data = InkPowers.get(player);
 		if (!data.inside()) {
@@ -164,7 +168,7 @@ public final class Skills {
 		}
 		int now = player.server.getTickCount();
 		Map<ResourceLocation, Integer> cooldowns = COOLDOWNS.computeIfAbsent(player.getUUID(), k -> new HashMap<>());
-		if (cooldowns.getOrDefault(skill.id(), 0) > now) return false;
+		if (remaining(player, skill) > 0) return false;
 
 		boolean creative = player.getAbilities().instabuild;
 		// оружие приёма (Shift+R — левое) и его пробуждения: Скупость — дешевле, Поток — короче перезарядка
@@ -194,7 +198,7 @@ public final class Skills {
 		}
 
 		if (!com.tarkrakov.tearsofink.weapon.combat.PaleGreatswordMoves.ownsSkill(skill)
-				&& skill != ModSkills.INK_JUMP && skill != ModSkills.ASCENSION) {
+				&& !(skill instanceof BookSkill) && skill != ModSkills.INK_JUMP && skill != ModSkills.ASCENSION) {
 			if ((skill == ModSkills.DASH || skill == ModSkills.STRIDE) && player.isFallFlying()) return false;
 			if (skill == com.tarkrakov.tearsofink.weapon.WeaponAbilities.MERCY
 					&& com.tarkrakov.tearsofink.weapon.WeaponAbilities.MERCY.lockoutRemaining(player) > 0) return false;
@@ -217,8 +221,12 @@ public final class Skills {
 		}
 		int duration = Math.round(baseCooldown
 				* (ranged?rangedCooldown:com.tarkrakov.tearsofink.weapon.forge.Awakening.cooldownMult(gearWeapon)));
-		cooldowns.put(skill.id(), now + duration);
-		COOLDOWN_LENGTHS.computeIfAbsent(player.getUUID(), k -> new HashMap<>()).put(skill.id(), duration);
+		if (skill instanceof BookSkill book) {
+			book.startTimer(player);
+		} else {
+			cooldowns.put(skill.id(), now + duration);
+			COOLDOWN_LENGTHS.computeIfAbsent(player.getUUID(), k -> new HashMap<>()).put(skill.id(), duration);
+		}
 		if (gearWeapon != null) { // приёмы оружия тупят клинок (Gear) и открывают окно «Разящего приёма»
 			if(!ranged||com.tarkrakov.tearsofink.weapon.ranged.RangedItem.kind(gearWeapon)==com.tarkrakov.tearsofink.weapon.ranged.RangedItem.Kind.CROSSBOW)
                 com.tarkrakov.tearsofink.weapon.forge.Gear.wear(player, gearWeapon, com.tarkrakov.tearsofink.weapon.forge.Gear.WEAR_ABILITY);

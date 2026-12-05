@@ -13,6 +13,11 @@ names|={pre+t for pre in ("gate_","gate_cache_","camp_cache_","watchtower_cache_
 tables={p.stem:json.loads(p.read_text()) for p in root.glob("*.json")}
 assert set(tables)==names
 prefix="tears-of-ink:"
+book_table_id=prefix+"gameplay/path_skill_books"
+book_ids={"skill_book_"+skill for skill in ("ink_grasp","predator_trail","weightlessness","agony",
+    "cleansing","grace","repulsion","tempered_spirit","last_bastion")}
+book_chances={"gate_cache_poor":.30,"gate_cache_common":.40,"gate_cache_rich":.50,"gate_supplies":.08,
+              **{name:.65 if name.endswith("_family") else .45 for name in troll_caves}}
 rare={"skill_book_ink_jump","skill_book_ascension","hand_lantern","bright_hand_lantern","atonement"}
 blocked={"skill_book_dash","skill_book_stride","valor_sigil","crimson_flower","hope_mote","hope_essence","madness_shard","ink_echo","blood_crystal","crimson_gift","ink_anvil","cursed_altar"}
 valuable=rare|{"pigment","raw_pale_metal","raw_blood_metal","raw_ink_metal"}
@@ -29,6 +34,8 @@ def expected(name,item,biome="pale"):
             elif c["condition"]=="minecraft:location_check": q*=biome=="inkwood"
             elif c["condition"]=="minecraft:inverted": q*=biome!="inkwood"
             else: raise AssertionError(c)
+        if any(e["type"]=="minecraft:loot_table" for e in pool["entries"]):
+            continue  # Assert the independent book pool and its weights below.
         weight=sum(e["weight"] for e in pool["entries"])
         for e in pool["entries"]:
             if e.get("name")== (item if ":" in item else prefix+item):
@@ -68,7 +75,7 @@ for name,table in tables.items():
     rare_pools=0
     for pool in table["pools"]:
         assert pool["entries"] and all(isinstance(e["weight"],int) and e["weight"]>0 for e in pool["entries"])
-        assert all(e["type"] in ("minecraft:item","minecraft:empty") for e in pool["entries"])
+        assert all(e["type"] in ("minecraft:item","minecraft:empty","minecraft:loot_table") for e in pool["entries"])
         if any(e.get("name","").removeprefix(prefix) in rare for e in pool["entries"]):
             rare_pools+=1
             assert pool["rolls"]==1
@@ -158,6 +165,34 @@ for region,metal,bounds in (
         assert any_item(name,{"raw_pale_metal","raw_ink_metal","raw_blood_metal"})==factor*sum(bounds)/2
         assert expected(name,"asphoda")==0
         assert abs(any_item(name,rare)-(.25 if family else .15)*.72)<1e-9
+# Legacy gate_* was shared with forest camps. Only the dedicated gate tables and
+# the caves should be able to roll the new books, without changing any old pool.
+loot_root=root.parent
+book_path=loot_root/"gameplay/path_skill_books.json"
+book_table=json.loads(book_path.read_text())
+assert len(book_table["pools"])==1
+book_pool=book_table["pools"][0]
+assert book_pool["rolls"]==1 and not book_pool.get("conditions")
+entries=book_pool["entries"]
+assert len(entries)==len(book_ids) and {e["name"] for e in entries}=={prefix+i for i in book_ids}
+assert all(e=={"type":"minecraft:item","name":e["name"],"weight":1} for e in entries)
+assert book_ids <= registered
+allowed_paths={root/(name+".json") for name in book_chances}
+for name,table in tables.items():
+    refs=[p for p in table["pools"] if any(e["type"]=="minecraft:loot_table" for e in p["entries"])]
+    if name not in book_chances:
+        assert not refs, name
+        continue
+    assert refs==[{"rolls":1,"conditions":[{"condition":"minecraft:random_chance","chance":book_chances[name]}],
+                   "entries":[{"type":"minecraft:loot_table","value":book_table_id,"weight":1}]}], name
+for path in loot_root.rglob("*.json"):
+    content=path.read_text()
+    assert (book_table_id in content)==(path in allowed_paths), path
+    assert path==book_path or not any('"'+prefix+book+'"' in content for book in book_ids), path
+gates=(java/"entity/patrol/BarricadeGates.java").read_text()
+camps=(java/"entity/patrol/ForestCamps.java").read_text()
+assert "Ruins.GATE_LOOT[" in gates and "Ruins.GATE_SUPPLIES" in gates
+assert "Ruins.GATE_LOOT[" not in camps and "Ruins.GATE_SUPPLIES" not in camps
 cave=(java/"entity/TrollCave.java").read_text()
 assert set(re.findall(r'loot\("([^"]+)"\)',cave))==troll_caves
 assert "beds.size() == 2" in cave and "chest.getLootTableSeed()" in cave

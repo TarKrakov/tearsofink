@@ -37,9 +37,14 @@ public class InkJumpSkill extends Skill {
 		ServerTickEvents.END_SERVER_TICK.register(this::tick);
 	}
 
+	boolean canJump(ServerPlayer player) {
+		return !player.onGround() && !player.isFallFlying() && !player.isInWater()
+				&& !player.onClimbable() && !used.contains(player.getUUID());
+	}
+
 	@Override
 	public boolean activate(ServerPlayer player, SkillInput input) {
-		if (player.onGround() || player.isFallFlying() || player.isInWater() || player.onClimbable() || used.contains(player.getUUID())) return false;
+		if (!canJump(player)) return false;
 		com.tarkrakov.tearsofink.weapon.combat.CombatTransitions.begin(player, false);
 		used.add(player.getUUID());
 		ServerPlayNetworking.send(player, new SkillPayloads.Boost((float) UP)); // скорость игрока знает клиент — толкает он
