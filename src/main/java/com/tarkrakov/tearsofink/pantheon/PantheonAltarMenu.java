@@ -15,15 +15,20 @@ import net.minecraft.world.item.ItemStack;
 
 /** The slot mirrors the altar. Only server-side transfers can change its canonical contents. */
 public final class PantheonAltarMenu extends AbstractContainerMenu {
-    public static final int START = 0, STOP = 1;
-    public static final int RELIC_X = 80, RELIC_Y = 24;
-    private static final int INSERT = 1, EXTRACT = 2, BEGIN = 4, END = 8, ACTIVE = 16, RETAINED = 32;
+    public static final int START = 0, STOP = 1, NEXT_MODE = 2;
+    public static final int RELIC_X = 55, RELIC_Y = 22, INVENTORY_TOP = 113;
+    private static final int INSERT = 1, EXTRACT = 2, BEGIN = 4, END = 8, ACTIVE = 16, RETAINED = 32,
+            SELECT_MODE = 64, LOCKED = 128, PRACTICE = 256;
 
     private final ServerLevel level;
     private final ContainerLevelAccess access;
     private final SimpleContainer relic = new SimpleContainer(1);
     private final DataSlot flags = DataSlot.standalone();
+    private final DataSlot modeView = DataSlot.standalone();
     private final Player owner;
+    private PantheonTrial shownRelic;
+    private long seenRelicRevision;
+    private PantheonMode selectedMode = PantheonMode.NORMAL;
 
     public PantheonAltarMenu(int id, Inventory inventory) { this(id, inventory, null); }
 
@@ -39,24 +44,47 @@ public final class PantheonAltarMenu extends AbstractContainerMenu {
         });
         for (int row = 0; row < 3; row++)
             for (int col = 0; col < 9; col++)
-                addSlot(new Slot(inventory, col + row * 9 + 9, 8 + col * 18, 117 + row * 18));
+                addSlot(new Slot(inventory, col + row * 9 + 9, 8 + col * 18, INVENTORY_TOP + 14 + row * 18));
         for (int col = 0; col < 9; col++)
-            addSlot(new Slot(inventory, col, 8 + col * 18, 175));
+            addSlot(new Slot(inventory, col, 8 + col * 18, INVENTORY_TOP + 72));
         updateView();
         addDataSlot(flags);
+        addDataSlot(modeView);
     }
 
     private void updateView() {
-        if (level == null) return;
+        if (level == null || !(owner instanceof ServerPlayer player)) return;
         PantheonTrial current = PantheonAltar.placed(level);
+        long revision = PantheonAltar.relicRevision();
+        if (current != shownRelic || revision != seenRelicRevision) {
+            shownRelic = current;
+            seenRelicRevision = revision;
+            selectedMode = PantheonMode.NORMAL;
+        }
         relic.setItem(0, current == null ? ItemStack.EMPTY : current.relicStack());
+        PantheonMode activeMode = PantheonCombat.activeMode();
+        boolean canStart = PantheonCombat.canStart(level);
+        boolean selectMode = canStart && current != null && current.difficultyModes();
+        boolean locked = canStart && current != null && !PantheonCombat.unlocked(player, current, selectedMode);
+        modeView.set(PantheonMode.MENU_ORDER.indexOf(activeMode == null ? selectedMode : activeMode));
         flags.set((PantheonAltar.canInsert(level) ? INSERT : 0) | (PantheonAltar.canExtract(level) ? EXTRACT : 0)
-                | (PantheonCombat.canStart(level) ? BEGIN : 0)
-                | (owner instanceof ServerPlayer sp && PantheonCombat.canStop(sp) ? END : 0)
+                | (canStart && !locked ? BEGIN : 0)
+                | (PantheonCombat.canStop(player) ? END : 0)
                 | (PantheonCombat.activeCombat() || PantheonArena.preparing() ? ACTIVE : 0)
-                | (PantheonCombat.sceneOwned() && !PantheonCombat.activeCombat() ? RETAINED : 0));
+                | (PantheonCombat.sceneOwned() && !PantheonCombat.activeCombat() ? RETAINED : 0)
+                | (selectMode ? SELECT_MODE : 0) | (locked ? LOCKED : 0)
+                | ((activeMode == null ? PantheonCombat.practice(player) : PantheonCombat.activePractice()) ? PRACTICE : 0));
     }
 
+    public PantheonMode mode() {
+        int position = modeView.get();
+        return position >= 0 && position < PantheonMode.MENU_ORDER.size()
+                ? PantheonMode.MENU_ORDER.get(position) : PantheonMode.NORMAL;
+    }
+
+    public boolean canSelectMode() { return (flags.get() & SELECT_MODE) != 0; }
+    public boolean lockedMode() { return (flags.get() & LOCKED) != 0; }
+    public boolean practice() { return (flags.get() & PRACTICE) != 0; }
     public boolean canEditRelic() { return (flags.get() & (INSERT | EXTRACT)) != 0; }
     public boolean canStart() { return (flags.get() & BEGIN) != 0; }
     public boolean canStop() { return (flags.get() & END) != 0; }
@@ -76,13 +104,26 @@ public final class PantheonAltarMenu extends AbstractContainerMenu {
     @Override public boolean clickMenuButton(Player player, int button) {
         if (!(player instanceof ServerPlayer sp) || level == null
                 || sp.containerMenu != this || !stillValid(sp)) return false;
-        if (button == START && PantheonCombat.canStart(level)) {
-            PantheonCombat.start(sp, level, PantheonAltar.placed(level));
-        } else if (button == STOP && PantheonCombat.stop(sp, level)) {
-            // The scene remains under the same relic after STOP.
-        } else return false;
-        broadcastChanges();
-        return true;
+        PantheonTrial previous = shownRelic;
+        long revision = seenRelicRevision;
+        updateView();
+        if (button != STOP && (previous != shownRelic || revision != seenRelicRevision)) {
+            super.broadcastChanges();
+            return false;
+        }
+        boolean handled = switch (button) {
+            case START -> canStart() && PantheonCombat.start(sp, level, shownRelic, selectedMode);
+            case STOP -> PantheonCombat.stop(sp, level);
+            case NEXT_MODE -> {
+                if (!canSelectMode()) yield false;
+                int next = (PantheonMode.MENU_ORDER.indexOf(selectedMode) + 1) % PantheonMode.MENU_ORDER.size();
+                selectedMode = PantheonMode.MENU_ORDER.get(next);
+                yield true;
+            }
+            default -> false;
+        };
+        if (handled) broadcastChanges();
+        return handled;
     }
 
     @Override public void clicked(int index, int button, ClickType type, Player player) {

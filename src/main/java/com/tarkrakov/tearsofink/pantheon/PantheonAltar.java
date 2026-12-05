@@ -73,6 +73,7 @@ public final class PantheonAltar {
     private static final String RECEIPT = "TearsOfInkAltarReceipt";
     private static Transfer transfer;
     private static boolean writingReceipt;
+    private static long relicRevision;
 
     private record Transfer(UUID id, UUID player, UUID session, boolean insert, boolean host, PantheonTrial relic) {
         CompoundTag encode() {
@@ -111,6 +112,8 @@ public final class PantheonAltar {
     private static ResourceLocation attached(ServerLevel level) {
         return level.getChunkAt(POS).getAttached(RELIC_ID);
     }
+
+    static long relicRevision() { return relicRevision; }
 
     /** A legacy occupied altar with no attachment still owns the starter relic. */
     static PantheonTrial placed(ServerLevel level) {
@@ -191,6 +194,7 @@ public final class PantheonAltar {
         if (wasOccupied && !matches(level, intent.relic()) || !wasOccupied && id != null) return false;
         if (wasOccupied != intent.insert() && !PantheonTemple.altarRelic(level, state, intent.insert())) return false;
         level.getChunkAt(POS).setAttached(RELIC_ID, intent.insert() ? intent.relic().id() : null);
+        relicRevision++;
         level.getChunkSource().save(true);
         if (!intent.insert() && !PantheonCombat.relicExtracted(level, intent.session())) return false;
         clearTransfer(level.getServer());
@@ -235,6 +239,7 @@ public final class PantheonAltar {
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             transfer = null;
             writingReceipt = false;
+            relicRevision = 0;
         });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (!PantheonTemple.isTemple(level) || !POS.equals(hit.getBlockPos())
