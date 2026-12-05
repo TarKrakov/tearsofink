@@ -63,7 +63,7 @@ public final class OrionModel extends HierarchicalModel<OrionEntity> {
         }
     }
 
-    private void apply(Clip clip, float time) {
+    public void apply(Clip clip, float time) {
         for (ModelPart part : parts) part.resetPose();
         AnimationDefinition animation = switch (clip) {
             case IDLE -> OrionAnimations.idle;

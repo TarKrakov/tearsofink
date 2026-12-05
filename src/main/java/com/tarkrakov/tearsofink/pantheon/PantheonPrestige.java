@@ -76,9 +76,14 @@ public final class PantheonPrestige {
         if (!player.isAlive() || player.isSpectator() || player.hasDisconnected()) return;
         for (PrestigeReward reward : PrestigeReward.ALL) {
             if (player.getInventory().getFreeSlot() < 0) return;
-            if (data(player).contains(reward.trophyId())) continue;
-            PantheonCombat.firstAscensionVictory(player.server, player.getUUID(), reward.trial())
-                    .ifPresent(win -> deliverTrophy(player, reward, win));
+            String memory = reward.id() + "_legend_memory";
+            boolean trophyOwed = !data(player).contains(reward.trophyId());
+            boolean memoryOwed = !data(player).getBoolean(memory);
+            if (!trophyOwed && !memoryOwed) continue;
+            PantheonCombat.firstAscensionVictory(player.server, player.getUUID(), reward.trial()).ifPresent(win -> {
+                if (trophyOwed) deliverTrophy(player, reward, win);
+                if (memoryOwed) deliver(player, memory, net.minecraft.nbt.ByteTag.ONE, new ItemStack(LegendMemories.item(reward)));
+            });
         }
     }
 
@@ -158,7 +163,7 @@ public final class PantheonPrestige {
         return deliver(player, reward.trophyId(), token, stack);
     }
 
-    private static boolean deliver(ServerPlayer player, String id, CompoundTag receipt, ItemStack stack) {
+    private static boolean deliver(ServerPlayer player, String id, net.minecraft.nbt.Tag receipt, ItemStack stack) {
         var inventory = player.getInventory();
         int slot = inventory.getFreeSlot();
         if (slot < 0) return false;

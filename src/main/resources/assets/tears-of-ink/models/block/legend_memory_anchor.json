@@ -1,0 +1,71 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "anchor": "minecraft:block/raw_gold_block",
+    "edge": "minecraft:block/gold_block",
+    "particle": "#anchor"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        0,
+        2
+      ],
+      "to": [
+        14,
+        1,
+        14
+      ],
+      "faces": {
+        "up": {
+          "texture": "#edge"
+        },
+        "down": {
+          "texture": "#edge"
+        },
+        "north": {
+          "texture": "#edge"
+        },
+        "south": {
+          "texture": "#edge"
+        },
+        "west": {
+          "texture": "#edge"
+        },
+        "east": {
+          "texture": "#edge"
+        }
+      }
+    },
+    {
+      "from": [
+        3,
+        1,
+        3
+      ],
+      "to": [
+        13,
+        3,
+        13
+      ],
+      "faces": {
+        "up": {
+          "texture": "#anchor"
+        },
+        "north": {
+          "texture": "#anchor"
+        },
+        "south": {
+          "texture": "#anchor"
+        },
+        "west": {
+          "texture": "#anchor"
+        },
+        "east": {
+          "texture": "#anchor"
+        }
+      }
+    }
+  ]
+}

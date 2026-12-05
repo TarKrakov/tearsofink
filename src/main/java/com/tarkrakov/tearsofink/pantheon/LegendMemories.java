@@ -1,0 +1,155 @@
+package com.tarkrakov.tearsofink.pantheon;
+
+import com.mojang.serialization.MapCodec;
+import com.tarkrakov.tearsofink.TearsOfInk;
+import com.tarkrakov.tearsofink.world.ModDimensions;
+import com.tarkrakov.tearsofink.entity.patrol.BarricadeGates;
+import com.tarkrakov.tearsofink.world.sanctuary.Sanctuary;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class LegendMemories {
+    private static final Map<PrestigeReward, Anchor> BLOCKS = new LinkedHashMap<>();
+    private static final Map<PrestigeReward, Item> ITEMS = new LinkedHashMap<>();
+    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    private static BlockEntityType<Memory> type;
+
+    private LegendMemories() {}
+
+    public static void register() {
+        for (var reward : PrestigeReward.ALL) {
+            var id = TearsOfInk.id(reward.id() + "_legend_memory");
+            var block = Registry.register(BuiltInRegistries.BLOCK, id, new Anchor(reward,
+                    BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).sound(SoundType.METAL)
+                            .strength(.6f).noCollission().noOcclusion()));
+            BLOCKS.put(reward, block);
+            ITEMS.put(reward, Registry.register(BuiltInRegistries.ITEM, id,
+                    new MemoryItem(block, new Item.Properties().stacksTo(1).fireResistant().rarity(Rarity.EPIC))));
+        }
+        type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, TearsOfInk.id("legend_memory"),
+                BlockEntityType.Builder.of(Memory::new, BLOCKS.values().toArray(Block[]::new)).build(null));
+    }
+
+    public static BlockEntityType<Memory> type() { return type; }
+    public static Item item(PrestigeReward reward) { return ITEMS.get(reward); }
+
+    private static AABB bounds(PrestigeReward reward, BlockPos pos) {
+        double radius = reward == PrestigeReward.ORION ? 1.12 : reward == PrestigeReward.BERENGAR ? 1.62 : 2.45;
+        double height = reward == PrestigeReward.ORION ? 3.9 : reward == PrestigeReward.BERENGAR ? 5.2 : 5.1;
+        double x = pos.getX() + .5;
+        double z = pos.getZ() + .5;
+        return new AABB(x - radius, pos.getY(), z - radius, x + radius, pos.getY() + height, z + radius);
+    }
+
+    public static final class Memory extends BlockEntity {
+        private Memory(BlockPos pos, BlockState state) { super(type, pos, state); }
+
+        public PrestigeReward reward() { return ((Anchor) getBlockState().getBlock()).reward; }
+        public Direction facing() { return getBlockState().getValue(FACING); }
+        public AABB bounds() { return LegendMemories.bounds(reward(), getBlockPos()); }
+    }
+
+    private static final class Anchor extends BaseEntityBlock {
+        private static final VoxelShape OUTLINE = Block.box(2, 0, 2, 14, 3, 14);
+        private final PrestigeReward reward;
+
+        private Anchor(PrestigeReward reward, Properties properties) {
+            super(properties);
+            this.reward = reward;
+            registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        }
+
+        /** Each variant is registered explicitly, so its runtime codec keeps that variant. */
+        @Override protected MapCodec<Anchor> codec() {
+            return simpleCodec(props -> new Anchor(reward, props));
+        }
+
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(FACING);
+        }
+
+        @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Memory(pos, state); }
+        @Override protected RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
+        @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+            return OUTLINE;
+        }
+
+        @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
+            return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        }
+
+        @Override protected BlockState rotate(BlockState state, Rotation rotation) {
+            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+        }
+
+        @Override protected BlockState mirror(BlockState state, Mirror mirror) {
+            return rotate(state, mirror.getRotation(state.getValue(FACING)));
+        }
+    }
+
+    private static final class MemoryItem extends BlockItem {
+        private final PrestigeReward reward;
+
+        private MemoryItem(Anchor block, Properties properties) {
+            super(block, properties);
+            reward = block.reward;
+        }
+
+        @Override protected boolean canPlace(BlockPlaceContext context, BlockState state) {
+            var level = context.getLevel();
+            var pos = context.getClickedPos();
+            var player = context.getPlayer();
+            if (player == null || !player.mayBuild() || context.getClickedFace() != Direction.UP
+                    || !level.isEmptyBlock(pos) || !(Level.OVERWORLD.equals(level.dimension()) || ModDimensions.isLands(level))
+                    || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
+            if (level instanceof ServerLevel server && !clear(server, context, bounds(reward, pos))) return false;
+            return super.canPlace(context, state);
+        }
+
+        private boolean clear(ServerLevel level, BlockPlaceContext context, AABB area) {
+            var anchor = context.getClickedPos();
+            var player = context.getPlayer();
+            if (Sanctuary.intersects(level, area) || PantheonTemple.protectedAt(level, anchor.below())
+                    || BarricadeGates.protectedAt(level, anchor.below())) return false;
+            for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(area.minX, area.minY, area.minZ),
+                    BlockPos.containing(area.maxX, area.maxY, area.maxZ))) {
+                if (level.isOutsideBuildHeight(pos) || !level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
+                        || !level.mayInteract(player, pos) || PantheonTemple.protectedAt(level, pos)
+                        || BarricadeGates.protectedAt(level, pos)) return false;
+                var state = level.getBlockState(pos);
+                if (!state.getFluidState().isEmpty() || !state.getCollisionShape(level, pos).isEmpty()
+                        || state.getBlock() instanceof Anchor) return false;
+            }
+            return true;
+        }
+    }
+}

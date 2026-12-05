@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 
-final class BerengarModel {
+public final class BerengarModel {
     private record Joint(String name, ModelPart part) {}
 
     private final ModelPart root;
@@ -14,7 +14,7 @@ final class BerengarModel {
     private final ModelPart rightSword;
     private final ModelPart leftSword;
 
-    BerengarModel(ModelPart root) {
+    public BerengarModel(ModelPart root) {
         this.root = root;
         ModelPart main = root.getChild("main");
         joints.add(new Joint("main", main));
@@ -40,11 +40,11 @@ final class BerengarModel {
         return BerengarGeometry.createBodyLayer();
     }
 
-    ModelPart root() {
+    public ModelPart root() {
         return root;
     }
 
-    void apply(BerengarPose pose, boolean swordsReleased) {
+    public void apply(BerengarPose pose, boolean swordsReleased) {
         for (Joint joint : joints) {
             BerengarPose.Part target = pose.part(joint.name);
             ModelPart part = joint.part;

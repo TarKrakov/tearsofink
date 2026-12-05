@@ -92,7 +92,7 @@ public final class AzatothPose {
         return pose;
     }
 
-    static AzatothPose authored(String clip, float time) {
+    public static AzatothPose authored(String clip, float time) {
         AzatothPose pose = new AzatothPose();
         pose.apply(clip, time, 1, false);
         return pose;

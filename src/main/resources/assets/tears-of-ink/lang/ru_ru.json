@@ -1755,5 +1755,8 @@
   "diary.tears-of-ink.entry.collection_azatoth_ascension_trophy.text": "Эта печать отмечает победу над Азатотом на Возвышении III.",
   "prestige.tears-of-ink.azatoth.title": "Посвящённый",
   "prestige.tears-of-ink.azatoth.effect": "Парящие знаки",
-  "diary.tears-of-ink.entry.collection_azatoth_ascension_trophy.reward": "Титул — Посвящённый\nЭффект — Парящие знаки. Малые магические знаки ненадолго появляются рядом с путником."
+  "diary.tears-of-ink.entry.collection_azatoth_ascension_trophy.reward": "Титул — Посвящённый\nЭффект — Парящие знаки. Малые магические знаки ненадолго появляются рядом с путником.",
+  "block.tears-of-ink.orion_legend_memory": "Воспоминание о Легенде — Орион",
+  "block.tears-of-ink.berengar_legend_memory": "Воспоминание о Легенде — Беренгар",
+  "block.tears-of-ink.azatoth_legend_memory": "Воспоминание о Легенде — Азатот"
 }

@@ -7,8 +7,6 @@ import com.tarkrakov.tearsofink.entity.azatoth.AzatothEntity;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothFinale;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothGigaBeam;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothPose;
-import java.util.HashMap;
-import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -24,10 +22,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
-    private static final ModelLayerLocation LAYER = new ModelLayerLocation(TearsOfInk.id("azatoth"), "main");
+    public static final ModelLayerLocation LAYER = new ModelLayerLocation(TearsOfInk.id("azatoth"), "main");
     private static final ResourceLocation TEXTURE = TearsOfInk.id("textures/entity/azatoth.png");
-    private final Map<String, ModelPart> joints = new HashMap<>();
-    private final ModelPart root;
+    private final AzatothRig rig;
 
     public static void register() {
         EntityModelLayerRegistry.registerModelLayer(LAYER, AzatothGeometry::createBodyLayer);
@@ -38,18 +35,8 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
 
     private AzatothRenderer(EntityRendererProvider.Context context) {
         super(context);
-        root = context.bakeLayer(LAYER);
-        for (String name : AzatothPose.bones()) joint(name);
+        rig = new AzatothRig(context.bakeLayer(LAYER));
         shadowRadius = .9f;
-    }
-
-    private ModelPart joint(String name) {
-        ModelPart found = joints.get(name);
-        if (found != null) return found;
-        String parent = AzatothPose.parent(name);
-        ModelPart result = (parent.isEmpty() ? root : joint(parent)).getChild(name);
-        joints.put(name, result);
-        return result;
     }
 
     @Override public ResourceLocation getTextureLocation(AzatothEntity entity) { return TEXTURE; }
@@ -71,25 +58,19 @@ public final class AzatothRenderer extends EntityRenderer<AzatothEntity> {
         boolean floating = frame.clip().equals("applause") && state.contains("staff")
                 && time >= AzatothFinale.RELEASE && time < AzatothFinale.CATCH;
         boolean planted = state.contains("giga_staff");
-        joints.forEach((name, part) -> {
-            part.setPos(pose.component(name, 0), pose.component(name, 1), pose.component(name, 2));
-            part.setRotation(pose.component(name, 3), pose.component(name, 4), pose.component(name, 5));
-            part.xScale = pose.component(name, 6);
-            part.yScale = pose.component(name, 7);
-            part.zScale = pose.component(name, 8);
-        });
+        rig.apply(pose);
 
         if (alpha > 0) {
             var consumers = buffers.getBuffer(alpha == 255 ? RenderType.entityCutoutNoCull(TEXTURE)
                     : RenderType.entityTranslucent(TEXTURE));
-            ModelPart staff = joint("staff");
+            ModelPart staff = rig.staff();
             staff.visible = !floating && !planted;
             stack.pushPose();
             stack.mulPose(Axis.YP.rotationDegrees(180 - turn));
             float s = AzatothPose.SCALE;
             stack.scale(-s, -s, s);
             stack.translate(0, -AzatothPose.GROUND_OFFSET, 0);
-            root.render(stack, consumers, light, OverlayTexture.NO_OVERLAY, alpha << 24 | 0xffffff);
+            rig.root().render(stack, consumers, light, OverlayTexture.NO_OVERLAY, alpha << 24 | 0xffffff);
             stack.popPose();
             if (floating || planted) {
                 var grip = pose.staffFrame(origin, turn);

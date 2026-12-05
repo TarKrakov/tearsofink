@@ -1755,5 +1755,8 @@
   "diary.tears-of-ink.entry.collection_azatoth_ascension_trophy.text": "This seal marks a victory over Azatoth on Ascension III.",
   "prestige.tears-of-ink.azatoth.title": "Initiate",
   "prestige.tears-of-ink.azatoth.effect": "Orbiting Sigils",
-  "diary.tears-of-ink.entry.collection_azatoth_ascension_trophy.reward": "Title — Initiate\nEffect — Orbiting Sigils. Small magical sigils briefly circle the traveller."
+  "diary.tears-of-ink.entry.collection_azatoth_ascension_trophy.reward": "Title — Initiate\nEffect — Orbiting Sigils. Small magical sigils briefly circle the traveller.",
+  "block.tears-of-ink.orion_legend_memory": "Memory of a Legend — Orion",
+  "block.tears-of-ink.berengar_legend_memory": "Memory of a Legend — Berengar",
+  "block.tears-of-ink.azatoth_legend_memory": "Memory of a Legend — Azatoth"
 }
