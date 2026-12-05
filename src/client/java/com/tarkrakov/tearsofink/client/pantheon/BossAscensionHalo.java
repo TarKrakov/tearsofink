@@ -20,8 +20,11 @@ public final class BossAscensionHalo {
     private static final RenderType GOLD = RenderType.entityTranslucentEmissive(
             TearsOfInk.id("textures/entity/aura/white.png"));
     private static final float[] RIBBON_OFFSETS = {-1, -.21f, 0, .22f, 1};
-    private static final float[] RIBBON_ALPHA = {0, .29f, 1, .39f, 0};
-    private static final int[] RIBBON_COLORS = {0x8c4a22, 0xc07d3b, 0xffd18a, 0xe9a957, 0x9e5429};
+    private static final float[] RIBBON_ALPHA = {0, .55f, 1, .64f, 0};
+    private static final int[] RIBBON_COLORS = {0xb16527, 0xffbe5b, 0xffe6aa, 0xffcb71, 0xc27730};
+    private static final float[] GLOW_RADII = {0, .43f, .67f, .87f, 1.08f};
+    private static final float[] GLOW_ALPHA = {.70f, .94f, 1, .42f, 0};
+    private static final int[] GLOW_COLORS = {0xffcc79, 0xf6af4c, 0xe59230, 0xc57928, 0x99501a};
 
     // In degrees, viewed from the camera. Gaps keep the arcs from reading as an arena marker.
     private static final Arc[] ARCS = {
@@ -33,9 +36,9 @@ public final class BossAscensionHalo {
             new Arc(3, 190, 279, 1.30f, .96f, .080f, .66f)
     };
     private static final Profile[] PROFILES = {
-            new Profile(.45f, 1, 7, .67f),
-            new Profile(.55f, 1.05f, 13, .80f),
-            new Profile(.66f, 1.10f, 22, .93f)
+            new Profile(.62f, .34f, 1, 7, .74f),
+            new Profile(.76f, .45f, 1.05f, 13, .86f),
+            new Profile(.91f, .57f, 1.10f, 22, 1)
     };
     private static final Ember[] EMBERS = createEmbers();
 
@@ -66,10 +69,13 @@ public final class BossAscensionHalo {
         stack.mulPose(Axis.YP.rotation(yaw));
         stack.translate(0, 0, -width * .71f);
         float pulse = 1 + .026f * Mth.sin(phase);
+        float haloWidth = span * profile.extent() * pulse;
+        float haloHeight = height * .51f * profile.extent() * pulse;
+        PoseStack.Pose haloPose = stack.last();
+        glow(out, haloPose, phase, haloWidth * 1.25f, haloHeight * 1.18f, visibility * profile.glowAlpha());
         for (Arc arc : ARCS) {
             if (stage < arc.stage()) continue;
-            ribbon(out, stack.last(), arc, phase, span * profile.extent() * pulse,
-                    height * .51f * profile.extent() * pulse, visibility * profile.ribbonAlpha());
+            ribbon(out, haloPose, arc, phase, haloWidth, haloHeight, visibility * profile.ribbonAlpha());
         }
         stack.popPose();
 
@@ -82,6 +88,30 @@ public final class BossAscensionHalo {
             ember(out, stack, camera, EMBERS[i], age, entity.getId(), span * profile.extent(), height,
                     visibility * profile.emberAlpha());
         }
+    }
+
+    private static void glow(VertexConsumer out, PoseStack.Pose pose, float phase,
+                             float width, float height, float opacity) {
+        final int segments = 36;
+        for (int i = 0; i < segments; i++) {
+            float from = i * Mth.TWO_PI / segments;
+            float to = (i + 1) * Mth.TWO_PI / segments;
+            for (int band = 0; band < GLOW_RADII.length - 1; band++) {
+                glowVertex(out, pose, from, phase, width, height, opacity, band);
+                glowVertex(out, pose, from, phase, width, height, opacity, band + 1);
+                glowVertex(out, pose, to, phase, width, height, opacity, band + 1);
+                glowVertex(out, pose, to, phase, width, height, opacity, band);
+            }
+        }
+    }
+
+    private static void glowVertex(VertexConsumer out, PoseStack.Pose pose, float angle, float phase,
+                                   float width, float height, float opacity, int band) {
+        float variation = Mth.sin(angle * 3 - phase);
+        float radius = GLOW_RADII[band] * (1 + .045f * variation);
+        float alpha = opacity * GLOW_ALPHA[band] * (1 + .12f * variation * GLOW_RADII[band]);
+        vertex(out, pose, width * radius * Mth.cos(angle), height * radius * Mth.sin(angle),
+                GLOW_COLORS[band], alpha);
     }
 
     private static void ribbon(VertexConsumer out, PoseStack.Pose pose, Arc arc, float phase,
@@ -105,7 +135,7 @@ public final class BossAscensionHalo {
         float angle = Mth.lerp(t, arc.start(), arc.end()) * Mth.DEG_TO_RAD + turn;
         float tip = Mth.sin(t * Mth.PI);
         float edge = .024f * Mth.sin(angle * 7 - phase) + .011f * Mth.sin(angle * 17 + phase);
-        float thickness = arc.thickness() * (.35f + .65f * tip);
+        float thickness = arc.thickness() * (.45f + .76f * tip);
         float radius = 1 + edge + RIBBON_OFFSETS[band] * thickness;
         float alpha = opacity * arc.alpha() * tip * (.76f + .24f * Mth.sin(angle * 5 + phase));
         vertex(out, pose, Mth.cos(angle) * width * arc.width() * radius,
@@ -155,6 +185,6 @@ public final class BossAscensionHalo {
     }
 
     private record Arc(int stage, float start, float end, float width, float height, float thickness, float alpha) {}
-    private record Profile(float ribbonAlpha, float extent, int embers, float emberAlpha) {}
+    private record Profile(float ribbonAlpha, float glowAlpha, float extent, int embers, float emberAlpha) {}
     private record Ember(double offset, float angle, float radius, float lift, float size, int period) {}
 }
