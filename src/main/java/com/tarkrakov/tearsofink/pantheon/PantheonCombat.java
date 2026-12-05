@@ -184,6 +184,7 @@ public final class PantheonCombat {
         OrionMusic.init();
         BerengarMusic.init();
         AzatothMusic.init();
+        PantheonPrestige.init();
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             tick(server);
             syncOrionMusic(server);
@@ -242,7 +243,7 @@ public final class PantheonCombat {
     }
 
     /**
-     * Durable entitlement for a future trophy. The tuple is its idempotency key.
+     * Durable entitlement for prestige rewards. The tuple is its idempotency key.
      * A trophy provider must persist its receipt with the reward before acknowledging the grant.
      */
     public record FirstAscensionVictory(UUID player, ResourceLocation trial, UUID session) {}

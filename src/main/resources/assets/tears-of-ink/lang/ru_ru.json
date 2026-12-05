@@ -1727,5 +1727,9 @@
   "item.tears-of-ink.icon_berengar_ascension_3": "Великий Генерал",
   "advancements.tears-of-ink.azatoth_ascension_3.title": "Великое Знание",
   "advancements.tears-of-ink.azatoth_ascension_3.description": "Одолейте Пробуждённого Азатота",
-  "item.tears-of-ink.icon_azatoth_ascension_3": "Великое Знание"
+  "item.tears-of-ink.icon_azatoth_ascension_3": "Великое Знание",
+  "item.tears-of-ink.orion_ascension_trophy": "Осколок былого величия",
+  "item.tears-of-ink.berengar_ascension_trophy": "Сердце непокорённого",
+  "item.tears-of-ink.azatoth_ascension_trophy": "Печать превосходства",
+  "message.tears-of-ink.prestige.received": "Получена награда Возвышения III — %s"
 }

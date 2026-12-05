@@ -373,6 +373,7 @@ public final class ModItems {
 	}
 
 	public static void init() {
+		com.tarkrakov.tearsofink.pantheon.PantheonPrestige.registerItems();
 		ModArmor.init();
 		ModHunterArmor.init();
 	}

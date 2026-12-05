@@ -1727,5 +1727,9 @@
   "item.tears-of-ink.icon_berengar_ascension_3": "Great General",
   "advancements.tears-of-ink.azatoth_ascension_3.title": "Great Knowledge",
   "advancements.tears-of-ink.azatoth_ascension_3.description": "Defeat Awakened Azatoth.",
-  "item.tears-of-ink.icon_azatoth_ascension_3": "Great Knowledge"
+  "item.tears-of-ink.icon_azatoth_ascension_3": "Great Knowledge",
+  "item.tears-of-ink.orion_ascension_trophy": "Shard of Former Glory",
+  "item.tears-of-ink.berengar_ascension_trophy": "Heart of the Unbroken",
+  "item.tears-of-ink.azatoth_ascension_trophy": "Seal of Supremacy",
+  "message.tears-of-ink.prestige.received": "Ascension III reward received — %s"
 }
