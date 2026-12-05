@@ -24,6 +24,7 @@
     "NoExperimentalWarningMixin",
     "InventoryScreenMixin",
     "DiarySearchTextMixin",
+    "PrestigeNameTagMixin",
     "PistolElementAngleMixin",
     "CreativeSlotPosition",
     "CreativeModeInventoryScreenMixin"

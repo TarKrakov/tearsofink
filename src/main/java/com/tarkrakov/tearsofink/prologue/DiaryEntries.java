@@ -345,17 +345,29 @@ public final class DiaryEntries {
 	}
 
 	private static void unlock(ServerPlayer p, boolean notify, String... entries) {
+		unlockAndSave(p, notify, () -> true, entries);
+	}
+
+	/** Adds a page to the caller's player-save transaction before sending any updates. */
+	public static boolean unlockAndSave(ServerPlayer p, boolean notify, java.util.function.BooleanSupplier save,
+										String... entries) {
 		List<String> have = p.getAttachedOrCreate(DATA);
 		var added = DiaryNotices.additions(have, List.of(entries));
-		if (added.isEmpty()) return;
+		if (added.isEmpty()) return false;
 		var next = new ArrayList<>(have);
 		next.addAll(added);
 		p.setAttached(DATA, List.copyOf(next));
+		if (!save.getAsBoolean()) {
+			p.setAttached(DATA, have);
+			return false;
+		}
 		sync(p);
-		if (!notify || added.equals(List.of(INTRO))) return;
-		MinecraftServer server = p.server;
-		NOTICES.computeIfAbsent(server, ignored -> new DiaryNotices())
-				.add(p.getUUID(), server.getTickCount(), added.size(), (id, count) -> sendNotice(server, id, count));
+		if (notify && !added.equals(List.of(INTRO))) {
+			MinecraftServer server = p.server;
+			NOTICES.computeIfAbsent(server, ignored -> new DiaryNotices())
+					.add(p.getUUID(), server.getTickCount(), added.size(), (id, count) -> sendNotice(server, id, count));
+		}
+		return true;
 	}
 
 	private static void sendNotice(MinecraftServer server, UUID id, int count) {

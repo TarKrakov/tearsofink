@@ -14,7 +14,8 @@ enum DiarySection {
 	VOWS("vows", "draft_soul", "draft_soul_deeds", "draft_ink", "draft_ink_ranks", "draft_soul_bargain"),
 	FATE("fate"),
 	COLLECTION("collection", "collection_invitation", "collection_howling_shard_1", "collection_howling_shard_2",
-            "collection_howling_shard_3", "collection_howling_shard_4", "collection_howling_shard_5"),
+            "collection_howling_shard_3", "collection_howling_shard_4", "collection_howling_shard_5",
+            "collection_orion_ascension_trophy", "collection_berengar_ascension_trophy", "collection_azatoth_ascension_trophy"),
 	LEGENDS("legends");
 
 	DiarySection physicalTab() { return this == LEGENDS ? COLLECTION : this; }

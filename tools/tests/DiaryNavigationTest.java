@@ -68,10 +68,12 @@ public final class DiaryNavigationTest {
 
     private static void catalogSizesAndOrdering() {
         var known = DiarySection.TABS.stream().flatMap(section -> section.entries().stream()).toList();
-        check(known.size() == 54 && Set.copyOf(known).size() == 54, "49 legacy entries and five distinct shards");
+        check(known.size() == 57 && Set.copyOf(known).size() == 57, "49 legacy entries, five shards and three trophies");
         check(DiarySection.COLLECTION.entries().equals(List.of("collection_invitation",
                 "collection_howling_shard_1", "collection_howling_shard_2", "collection_howling_shard_3",
-                "collection_howling_shard_4", "collection_howling_shard_5")), "authored shard order");
+                "collection_howling_shard_4", "collection_howling_shard_5",
+                "collection_orion_ascension_trophy", "collection_berengar_ascension_trophy",
+                "collection_azatoth_ascension_trophy")), "authored shard and trophy order");
         check(DiarySection.TABS.equals(List.of(DiarySection.FATE, DiarySection.CHRONICLES, DiarySection.WORLD,
                 DiarySection.BESTIARY, DiarySection.CRAFT, DiarySection.TRIALS, DiarySection.VOWS,
                 DiarySection.COLLECTION)), "authored physical tab order");

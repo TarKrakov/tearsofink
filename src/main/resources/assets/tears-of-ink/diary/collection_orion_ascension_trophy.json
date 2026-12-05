@@ -1,0 +1,20 @@
+{
+  "presentation": "document",
+  "blocks": [
+    {
+      "id": "trophy",
+      "kind": "image",
+      "resource": "tears-of-ink:textures/item/orion_relic.png"
+    },
+    {
+      "id": "history",
+      "kind": "paragraph",
+      "key": "diary.tears-of-ink.entry.collection_orion_ascension_trophy.text"
+    },
+    {
+      "id": "reward",
+      "kind": "info",
+      "key": "diary.tears-of-ink.entry.collection_orion_ascension_trophy.reward"
+    }
+  ]
+}

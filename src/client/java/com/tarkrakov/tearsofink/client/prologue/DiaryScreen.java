@@ -386,7 +386,9 @@ public class DiaryScreen extends Screen {
 		indexFooter = font.split(indexText("undiscovered"), Math.max(1, paper.width()));
 		Component filterLabel = filterLabel();
 		DiarySection next = section.relatedIndex();
-		Component switchLabel = next == null ? null : sectionTitle(next);
+		boolean prestige = section == DiarySection.COLLECTION;
+		Component switchLabel = prestige ? Component.translatable("diary.tears-of-ink.prestige.menu")
+				: next == null ? null : sectionTitle(next);
 		int filterHeight = Math.max(controlHeight(filterLabel(false), paper.width()), controlHeight(filterLabel(true), paper.width()));
 		int switchHeight = switchLabel == null ? 0 : controlHeight(switchLabel, paper.width());
 		var index = DiaryLayout.index(paper, indexHeading.size() * lineHeight, filterHeight, switchHeight,
@@ -422,7 +424,10 @@ public class DiaryScreen extends Screen {
 			updateIndexList();
 		}));
 		if (switchLabel != null) {
-			addRenderableWidget(new LabelButton(index.switchSection(), switchLabel, () -> selectSection(next)));
+			addRenderableWidget(new LabelButton(index.switchSection(), switchLabel, () -> {
+				if (prestige) minecraft.setScreen(new DiaryPrestigeScreen(this, entries));
+				else selectSection(next);
+			}));
 		}
 		indexList = addRenderableWidget(new DiaryIndexList(font, layout.spread() ? layout.paper(1) : index.rows(),
 				sectionTitle(section), position, this::openEntry));

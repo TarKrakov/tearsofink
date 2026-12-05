@@ -124,6 +124,7 @@ public class TearsOfInkClient implements ClientModInitializer {
 		EntityRendererRegistry.register(ModMobs.GUIDE, com.tarkrakov.tearsofink.client.prologue.GuideRenderer::new);
 		com.tarkrakov.tearsofink.prologue.PrologueItems.openInvitation = p ->
 				net.minecraft.client.Minecraft.getInstance().setScreen(new com.tarkrakov.tearsofink.client.prologue.InvitationScreen());
+		com.tarkrakov.tearsofink.client.pantheon.PrestigeClient.init();
 		com.tarkrakov.tearsofink.prologue.PrologueItems.openDiary = p ->
 				net.minecraft.client.Minecraft.getInstance().setScreen(new com.tarkrakov.tearsofink.client.prologue.DiaryScreen());
 		ClientPlayNetworking.registerGlobalReceiver(com.tarkrakov.tearsofink.prologue.Prologue.GateTransit.TYPE, (payload, context) ->
