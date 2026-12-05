@@ -1019,7 +1019,7 @@ public final class PantheonCombat {
         String state = recoveryError != null ? "ERROR / " + recoveryError
                 : session == null ? "IDLE" : session.phase.name();
         if (session != null) state += (recoveryError == null ? "" : " / " + session.phase) + " / " + session.id + " / trial "
-                 + session.trial.id() + " / mode " + session.mode.id() + (session.practice ? " (practice)" : "")
+                + session.trial.id() + " / mode " + session.mode.id() + (session.practice ? " (practice)" : "")
                 + " / target " + session.target
                 + " / members " + session.members.size() + " " + session.members
                 + " / eliminated " + session.eliminated.size() + " " + session.eliminated
@@ -1129,7 +1129,10 @@ public final class PantheonCombat {
                             : trial.scene() == BERENGAR_GATE_V1 ? BERENGAR_BATTLEFIELD : trial.scene();
                     if (scene != trial.scene() && !(scene == BERENGAR_BATTLEFIELD && trial.scene() == BERENGAR_GATE_V1))
                         throw new IOException("Unexpected scene " + scene.id() + " for " + trial.id());
-                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"), scene, PantheonCombatJournal.readMode(record, version), record.getBoolean("Practice"));
+                    PantheonMode mode = PantheonCombatJournal.readMode(record, version);
+                    if (!trial.supports(mode)) throw new IOException("Unsupported mode " + mode.id() + " for " + trial.id());
+                    session = new Session(record.getUUID("Id"), record.getUUID("Initiator"), trial, record.getUUID("Target"),
+                            scene, mode, record.getBoolean("Practice"));
                     readIds(record, "Members", session.members);
                     readIds(record, "Eliminated", session.eliminated);
                     session.reason = record.getString("Reason");

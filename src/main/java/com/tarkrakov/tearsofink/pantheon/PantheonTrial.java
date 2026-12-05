@@ -64,7 +64,7 @@ record PantheonTrial(ResourceLocation id, Supplier<Item> relic, PantheonArenaSce
 
     static List<PantheonTrial> registered() { return REGISTERED; }
 
-    boolean supports(PantheonMode mode) { return mode == PantheonMode.NORMAL || difficultyModes; }
+    boolean supports(PantheonMode mode) { return mode != null && (mode == PantheonMode.NORMAL || difficultyModes); }
 
     static PantheonTrial forRelic(ItemStack stack) {
         for (PantheonTrial trial : REGISTERED) {

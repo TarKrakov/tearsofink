@@ -1395,7 +1395,7 @@
   "gui.tears-of-ink.pantheon.ritual.stop_short": "Stop",
   "gui.tears-of-ink.pantheon.ritual.active_short": "Trial active",
   "gui.tears-of-ink.pantheon.ritual.unlock": "Win on %s",
-  "gui.tears-of-ink.pantheon.ritual.modifiers": "HP %s%%   Damage %s%%   CD %s%%",
+  "gui.tears-of-ink.pantheon.ritual.modifiers": "HP %s%%  Damage %s%%  CD %s%%",
   "gui.tears-of-ink.pantheon.ritual.reward_normal": "Rewards 100%",
   "gui.tears-of-ink.pantheon.ritual.reward_blood": "Blood Clots %s%%",
   "gui.tears-of-ink.pantheon.ritual.reward_ink": "Ink %s%%",

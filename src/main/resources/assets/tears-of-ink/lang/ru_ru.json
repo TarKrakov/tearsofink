@@ -1395,7 +1395,7 @@
   "gui.tears-of-ink.pantheon.ritual.stop_short": "Остановить",
   "gui.tears-of-ink.pantheon.ritual.active_short": "Ритуал активен",
   "gui.tears-of-ink.pantheon.ritual.unlock": "Нужна победа: %s",
-  "gui.tears-of-ink.pantheon.ritual.modifiers": "ОЗ %s%%   Урон %s%%   КД %s%%",
+  "gui.tears-of-ink.pantheon.ritual.modifiers": "ОЗ %s%%  Урон %s%%  КД %s%%",
   "gui.tears-of-ink.pantheon.ritual.reward_normal": "Награды 100%",
   "gui.tears-of-ink.pantheon.ritual.reward_blood": "Сгустки крови %s%%",
   "gui.tears-of-ink.pantheon.ritual.reward_ink": "Чернила %s%%",
