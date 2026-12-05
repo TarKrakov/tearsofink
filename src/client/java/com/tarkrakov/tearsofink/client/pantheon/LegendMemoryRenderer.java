@@ -2,7 +2,6 @@ package com.tarkrakov.tearsofink.client.pantheon;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.tarkrakov.tearsofink.TearsOfInk;
 import com.tarkrakov.tearsofink.client.entity.azatoth.AzatothRenderer;
@@ -20,14 +19,11 @@ import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -45,34 +41,36 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
             PrestigeReward.BERENGAR, "textures/entity/berengar_phase2.png",
             PrestigeReward.AZATOTH, "textures/entity/azatoth.png");
 
-    private final ModelPart orion;
-    private final ModelPart berengar;
-    private final AzatothRig azatoth;
+    private final LegendMemoryMesh orion;
+    private final LegendMemoryMesh berengar;
+    private final LegendMemoryMesh azatoth;
 
     public LegendMemoryRenderer(BlockEntityRendererProvider.Context context) {
         var orionModel = new OrionModel(context.bakeLayer(OrionModel.LAYER));
         orionModel.apply(OrionCombat.Clip.EMPOWER, ORION_FRAME);
-        orion = orionModel.root();
+        orion = LegendMemoryMesh.bake(orionModel.root(), OrionCombat.SCALE, 1.501);
 
         var berengarModel = new BerengarModel(context.bakeLayer(BerengarRenderer.LAYER));
         berengarModel.apply(BerengarPose.sample("death", BERENGAR_FRAME), true);
-        berengar = berengarModel.root();
+        berengar = LegendMemoryMesh.bake(berengarModel.root(), BerengarTuning.SCALE, 1.5);
 
-        azatoth = new AzatothRig(context.bakeLayer(AzatothRenderer.LAYER));
+        var azatothRig = new AzatothRig(context.bakeLayer(AzatothRenderer.LAYER));
         var applause = AzatothPose.authored("applause", AZATOTH_FRAME);
-        azatoth.apply(applause);
-        azatoth.staff().visible = false;
+        azatothRig.apply(applause);
+        azatothRig.staff().visible = false;
         // The frozen pose exposes a gap between the palm (±2.5) and the thumb
         // origins (±3.5). Seat the decorative thumbs on the palm edge without
         // changing their authored rotations, meshes or the live boss's rig.
-        ModelPart main = azatoth.root().getChild("main");
+        ModelPart main = azatothRig.root().getChild("main");
         seatThumb(main.getChild("hand_r").getChild("hand_r_2").getChild("hand_r_3")
                 .getChild("hand_r_finger_1"), 2.5f);
         seatThumb(main.getChild("hand_l").getChild("hand_l_2").getChild("hand_l_3")
                 .getChild("hand_l_finger_1"), -2.5f);
+        azatoth = LegendMemoryMesh.bake(azatothRig.root(), AzatothPose.SCALE, AzatothPose.GROUND_OFFSET);
     }
 
     public static void register() {
+        LegendMemoryMaterial.register();
         BlockEntityRenderers.register(LegendMemories.type(), LegendMemoryRenderer::new);
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
             @Override public ResourceLocation getFabricId() { return TearsOfInk.id("legend_memory_material"); }
@@ -111,14 +109,13 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
     public void render(LegendMemories.Memory memory, float partial, PoseStack stack, MultiBufferSource buffers,
                        int packedLight, int packedOverlay) {
         var reward = memory.reward();
-        var out = buffers.getBuffer(RenderType.entityTranslucent(material(reward)));
+        var out = buffers.getBuffer(LegendMemoryMaterial.layer(material(reward)));
         stack.pushPose();
         stack.translate(.5, 3 / 16.0, .5);
         stack.mulPose(Axis.YP.rotationDegrees(180 - memory.facing().toYRot()));
-        if (reward == PrestigeReward.ORION) pose(orion, stack, out, OrionCombat.SCALE, 1.501);
-        else if (reward == PrestigeReward.BERENGAR) pose(berengar, stack, out, BerengarTuning.SCALE, 1.5);
-        else if (reward == PrestigeReward.AZATOTH)
-            pose(azatoth.root(), stack, out, AzatothPose.SCALE, AzatothPose.GROUND_OFFSET);
+        if (reward == PrestigeReward.ORION) orion.render(stack, out, GOLD_LIGHT);
+        else if (reward == PrestigeReward.BERENGAR) berengar.render(stack, out, GOLD_LIGHT);
+        else if (reward == PrestigeReward.AZATOTH) azatoth.render(stack, out, GOLD_LIGHT);
         stack.popPose();
     }
 
@@ -126,15 +123,4 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
         thumb.setPos(x, thumb.y, thumb.z);
     }
 
-    private static void pose(ModelPart model, PoseStack stack, VertexConsumer out, float scale, double ground) {
-        stack.pushPose();
-        stack.scale(-scale, -scale, scale);
-        stack.translate(0, -ground, 0);
-        draw(model, stack, out);
-        stack.popPose();
-    }
-
-    private static void draw(ModelPart model, PoseStack stack, VertexConsumer out) {
-        model.render(stack, out, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, GOLD_LIGHT);
-    }
 }
