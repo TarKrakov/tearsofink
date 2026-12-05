@@ -10,7 +10,6 @@ import com.tarkrakov.tearsofink.client.entity.azatoth.AzatothRig;
 import com.tarkrakov.tearsofink.client.entity.berengar.BerengarModel;
 import com.tarkrakov.tearsofink.client.entity.berengar.BerengarRenderer;
 import com.tarkrakov.tearsofink.client.entity.orion.OrionModel;
-import com.tarkrakov.tearsofink.entity.azatoth.AzatothFinale;
 import com.tarkrakov.tearsofink.entity.azatoth.AzatothPose;
 import com.tarkrakov.tearsofink.entity.berengar.BerengarPose;
 import com.tarkrakov.tearsofink.entity.berengar.BerengarTuning;
@@ -32,7 +31,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
 import java.util.Map;
@@ -50,7 +48,6 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
     private final ModelPart orion;
     private final ModelPart berengar;
     private final AzatothRig azatoth;
-    private final AzatothPose.Staff floatingStaff;
 
     public LegendMemoryRenderer(BlockEntityRendererProvider.Context context) {
         var orionModel = new OrionModel(context.bakeLayer(OrionModel.LAYER));
@@ -64,10 +61,15 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
         azatoth = new AzatothRig(context.bakeLayer(AzatothRenderer.LAYER));
         var applause = AzatothPose.authored("applause", AZATOTH_FRAME);
         azatoth.apply(applause);
-        var released = AzatothPose.authored("applause", AzatothFinale.RELEASE).staffFrame(Vec3.ZERO, 180);
-        floatingStaff = AzatothFinale.floating(released, applause.staffFrame(Vec3.ZERO, 180), AZATOTH_FRAME);
-        azatoth.staff().setPos(0, 0, 0);
-        azatoth.staff().setRotation(0, 0, 0);
+        azatoth.staff().visible = false;
+        // The frozen pose exposes a gap between the palm (±2.5) and the thumb
+        // origins (±3.5). Seat the decorative thumbs on the palm edge without
+        // changing their authored rotations, meshes or the live boss's rig.
+        ModelPart main = azatoth.root().getChild("main");
+        seatThumb(main.getChild("hand_r").getChild("hand_r_2").getChild("hand_r_3")
+                .getChild("hand_r_finger_1"), 2.5f);
+        seatThumb(main.getChild("hand_l").getChild("hand_l_2").getChild("hand_l_3")
+                .getChild("hand_l_finger_1"), -2.5f);
     }
 
     public static void register() {
@@ -115,18 +117,13 @@ public final class LegendMemoryRenderer implements BlockEntityRenderer<LegendMem
         stack.mulPose(Axis.YP.rotationDegrees(180 - memory.facing().toYRot()));
         if (reward == PrestigeReward.ORION) pose(orion, stack, out, OrionCombat.SCALE, 1.501);
         else if (reward == PrestigeReward.BERENGAR) pose(berengar, stack, out, BerengarTuning.SCALE, 1.5);
-        else if (reward == PrestigeReward.AZATOTH) {
-            var staff = azatoth.staff();
-            staff.visible = false;
+        else if (reward == PrestigeReward.AZATOTH)
             pose(azatoth.root(), stack, out, AzatothPose.SCALE, AzatothPose.GROUND_OFFSET);
-            staff.visible = true;
-            Vec3 at = floatingStaff.pivot();
-            stack.translate(at.x, at.y, at.z);
-            stack.mulPose(floatingStaff.rotation());
-            stack.scale(AzatothPose.SCALE, AzatothPose.SCALE, AzatothPose.SCALE);
-            draw(staff, stack, out);
-        }
         stack.popPose();
+    }
+
+    private static void seatThumb(ModelPart thumb, float x) {
+        thumb.setPos(x, thumb.y, thumb.z);
     }
 
     private static void pose(ModelPart model, PoseStack stack, VertexConsumer out, float scale, double ground) {

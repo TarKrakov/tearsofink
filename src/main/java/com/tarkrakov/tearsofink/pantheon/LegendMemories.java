@@ -67,12 +67,12 @@ public final class LegendMemories {
     public static BlockEntityType<Memory> type() { return type; }
     public static Item item(PrestigeReward reward) { return ITEMS.get(reward); }
 
-    // Measured from the transformed cubes of the three fixed poses, including the floating staff.
+    // Measured from the transformed cubes of the three fixed poses (Azatoth without staff).
     // The local model faces north. The margins cover the anchor and keep the projection clear.
     private static final Map<PrestigeReward, AABB> ENVELOPES = Map.of(
             PrestigeReward.ORION, new AABB(-1.25, 0, -1.85, 1.25, 5.45, .8),
             PrestigeReward.BERENGAR, new AABB(-2.05, 0, -1.85, 2.05, 6.05, 1.4),
-            PrestigeReward.AZATOTH, new AABB(-5.8, 0, -3.45, 1.6, 5.85, 1.0));
+            PrestigeReward.AZATOTH, new AABB(-1.85, 0, -2.25, 1.75, 5.85, 1.15));
 
     private static AABB bounds(PrestigeReward reward, BlockPos pos, Direction facing) {
         AABB box = ENVELOPES.get(reward);
