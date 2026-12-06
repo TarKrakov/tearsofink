@@ -18,8 +18,8 @@ import java.util.WeakHashMap;
  * placement and the post-FULL prop installer. Every query is read-only: chunk
  * generation order can never roll another location or another weapon pose.
  *
- * Five mature battlefields in the Pale Forest, with the original field's
- * search order, index and seed preserved for existing saves.
+ * 1 mature battlefield in the Pale Forest is the first generation pass.
+ * Further fields can be appended without moving this one or modifying old saves.
  */
 public final class BattlefieldWorldPlan {
     private static final Map<InkLandsLayout, BattlefieldWorldPlan> CACHE =
@@ -28,10 +28,6 @@ public final class BattlefieldWorldPlan {
     /** Approximate radius, never a flat disk; the profile is an irregular ellipse. */
     public static final int FIELD_RADIUS = 79;
     public static final int RESERVATION = 105;
-    public static final int FIELD_COUNT = 5;
-    // The discovery packet describes one field within 210 blocks of a player.
-    // Keep those envelopes disjoint as well as terrain, approaches and stamps.
-    public static final int MIN_FIELD_GAP = 420;
     private static final int GUIDE_LENGTH = 125;
 
     public enum Kind { MONUMENT, SCENE, TRACE, RELIC }
@@ -152,80 +148,29 @@ public final class BattlefieldWorldPlan {
         long seed = layout.seed() ^ 0x42F17E1D0546L;
         int roadStart = (int) Math.floorMod(mix(seed), InkLandsLayout.ROADS);
         TempleNetwork temples = layout.templeNetwork();
+        // Different sectors and distances: never reroll on terrain at chunk-load time.
         List<Field> accepted = new ArrayList<>();
-        // Preserve the exact D-135 first-field search, including its salts and
-        // acceptance checks. Index zero and every saved placement ID stay put.
-        for (int attempt = 0; attempt < 80 && accepted.isEmpty(); attempt++) {
+        for (int attempt = 0; attempt < 80 && accepted.size() < 1; attempt++) {
             int road = (roadStart + attempt / 16) % InkLandsLayout.ROADS;
             int along = 1320 + (attempt % 8) * 87 + (int) Math.floorMod(mix(seed + attempt), 47) - 23;
             int side = (attempt & 1) == 0 ? 1 : -1;
-            tryField(layout, temples, seed, accepted, road, along, side, true);
-        }
-        // Prefer one field per major road. Search a wider radial band on both
-        // sides, in a seed-defined order, without relaxing any site protection.
-        for (int offset = 0; offset < InkLandsLayout.ROADS && accepted.size() < FIELD_COUNT; offset++) {
-            int road = (roadStart + offset) % InkLandsLayout.ROADS;
-            if (accepted.stream().anyMatch(f -> f.road() == road)) continue;
-            searchRoad(layout, temples, seed, accepted, road, true);
-        }
-        // A road may be blocked by temples or other protected sites. Fill any
-        // remaining slots on other roads, still maintaining the full gap.
-        for (int offset = 0; offset < InkLandsLayout.ROADS && accepted.size() < FIELD_COUNT; offset++) {
-            int road = (roadStart + offset) % InkLandsLayout.ROADS;
-            searchRoad(layout, temples, seed, accepted, road, false);
+            double[] roadPoint = layout.roadPoint(road, along);
+            double[] dir = layout.roadDirection(road, along);
+            double nx = -dir[1] * side, nz = dir[0] * side;
+            // 120 blocks from the road: a field whose edge approaches the road,
+            // with a long visible sequence of traces between.
+            int x = (int) Math.round(roadPoint[0] + nx * GUIDE_LENGTH);
+            int z = (int) Math.round(roadPoint[1] + nz * GUIDE_LENGTH);
+            if (!safe(layout, temples, road, along, x, z)) continue;
+            long fieldSeed = mix(seed ^ (long) x * 31 ^ (long) z * 131);
+            int startX = (int) Math.round(roadPoint[0]);
+            int startZ = (int) Math.round(roadPoint[1]);
+            Field candidate = new Field(accepted.size(), x, z, road, startX, startZ,
+                    nx, nz, fieldSeed, List.of());
+            accepted.add(new Field(candidate.index, x, z, road, startX, startZ,
+                    nx, nz, fieldSeed, compose(candidate)));
         }
         return new BattlefieldWorldPlan(accepted);
-    }
-
-    private static void searchRoad(InkLandsLayout layout, TempleNetwork temples, long seed,
-                                   List<Field> accepted, int road, boolean oneOnly) {
-        // 900..1950 blocks from the centre, at 15-block intervals. All choices
-        // remain deterministic; a full pass tries both sides of every sample.
-        int samples = 71;
-        int offset = Math.floorMod(mix(seed ^ (road * 0x9E3779B97F4A7C15L)), samples);
-        int side = (mix(seed + road) & 1) == 0 ? 1 : -1;
-        for (int i = 0; i < samples && accepted.size() < FIELD_COUNT; i++) {
-            int along = 900 + ((offset + i * 19) % samples) * 15;
-            for (int sign = 0; sign < 2 && accepted.size() < FIELD_COUNT; sign++) {
-                if (tryField(layout, temples, seed, accepted, road, along,
-                        sign == 0 ? side : -side, false) && oneOnly) return;
-            }
-        }
-    }
-
-    private static boolean tryField(InkLandsLayout layout, TempleNetwork temples, long seed,
-                                    List<Field> accepted, int road, int along, int side, boolean legacy) {
-        double[] roadPoint = layout.roadPoint(road, along);
-        double[] dir = layout.roadDirection(road, along);
-        double nx = -dir[1] * side, nz = dir[0] * side;
-        int x = (int) Math.round(roadPoint[0] + nx * GUIDE_LENGTH);
-        int z = (int) Math.round(roadPoint[1] + nz * GUIDE_LENGTH);
-        for (Field previous : accepted) {
-            if (distSq(x, z, previous.x(), previous.z()) < (long) MIN_FIELD_GAP * MIN_FIELD_GAP)
-                return false;
-        }
-        if (!safe(layout, temples, road, along, x, z)) return false;
-        if (!legacy && layout.pick(x, z, null) != ModBiomes.PALE_FOREST) return false;
-        // The extra fields must also leave temple approaches intact.
-        if (!legacy && temples != null) {
-            for (int step = 1; step <= 5; step++) {
-                double t = step / 6d;
-                int px = (int) Math.round(roadPoint[0] + (x - roadPoint[0]) * t);
-                int pz = (int) Math.round(roadPoint[1] + (z - roadPoint[1]) * t);
-                if (temples.overlapsPath(px, pz, 14)) return false;
-                for (TempleNetwork.Temple temple : temples.temples()) {
-                    if (distSq(px, pz, temple.x(), temple.z()) < 50L * 50L) return false;
-                }
-            }
-        }
-        long fieldSeed = mix(seed ^ (long) x * 31 ^ (long) z * 131);
-        int startX = (int) Math.round(roadPoint[0]);
-        int startZ = (int) Math.round(roadPoint[1]);
-        Field candidate = new Field(accepted.size(), x, z, road, startX, startZ,
-                nx, nz, fieldSeed, List.of());
-        accepted.add(new Field(candidate.index, x, z, road, startX, startZ,
-                nx, nz, fieldSeed, compose(candidate)));
-        return true;
     }
 
     private static boolean safe(InkLandsLayout layout, TempleNetwork temples, int road, int along, int x, int z) {
