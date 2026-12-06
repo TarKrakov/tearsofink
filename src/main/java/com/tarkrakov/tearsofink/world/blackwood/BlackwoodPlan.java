@@ -234,6 +234,22 @@ public final class BlackwoodPlan {
     }
     public List<BlockPos> corners() { return pieces.stream().filter(p -> p.kind == Kind.CORNER).map(p -> p.at(12, 0, 12)).toList(); }
 
+    /**
+     * Battlefields belong outside the entire Blackwood enclosure, with a
+     * generous buffer from the masonry and every indexed gate/earthwork chunk.
+     * The extent includes the roadward trace and its decoration/stamp halo.
+     */
+    public boolean clearsBattlefield(int x, int z, int buffer, int extent) {
+        if (distance(x, z) < buffer) return false;
+        for (int cx = (x - extent) >> 4; cx <= (x + extent) >> 4; cx++) {
+            for (int cz = (z - extent) >> 4; cz <= (z + extent) >> 4; cz++) {
+                long key = ChunkPos.asLong(cx, cz);
+                if (piecesByChunk.containsKey(key) || approachesByChunk.containsKey(key)) return false;
+            }
+        }
+        return true;
+    }
+
     /** Signed distance to the middle of the masonry, negative on the inside. */
     public double distance(double wx, double wz) { return Math.max(Math.abs(wx - x), Math.abs(wz - z)) - (half - 11); }
 

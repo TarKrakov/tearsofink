@@ -126,6 +126,18 @@ public final class BlackwoodWall {
         return world == null ? null : world.plan;
     }
 
+    /**
+     * Read-only snapshot for dependent worldgen planners. Null means the wall
+     * has not been successfully planned: never cache a battlefield before it.
+     * Even a plan disabled for old terrain remains a reservation.
+     */
+    public static BlackwoodPlan battlefieldBoundary(InkLandsLayout layout) {
+        World world = active;
+        return world != null && layout != null
+                && world.level.getChunkSource().randomState().sampler() == layout.sampler()
+                ? world.plan : null;
+    }
+
     /** New structure starts keep their terrain outside the wall and gate approaches. */
     public static boolean reserves(InkLandsLayout layout, int x, int z, int radius) {
         return reserves(layout, x, z, radius, true);
