@@ -61,7 +61,7 @@ public final class BattlefieldWorldCommands {
     private static void describe(CommandSourceStack source, BattlefieldWorldPlan.Field field, int number) {
         source.sendSuccess(() -> Component.literal(
                 "Древнее поле боя №" + number + ": X=" + field.x() + ", Z=" + field.z()
-                + ". Начало следов у магистрали: X=" + field.roadX() + ", Z=" + field.roadZ()
+                + (field.road() < 0 ? ". Начало следов в лесу: X=" : ". Начало следов у магистрали: X=") + field.roadX() + ", Z=" + field.roadZ()
                 + ". Эпизодов в плане: " + field.placements().size() + "."), false);
     }
 
@@ -120,7 +120,7 @@ public final class BattlefieldWorldCommands {
         var ground = ModDimensions.onGround(player.serverLevel(), field.roadX(), field.roadZ());
         player.teleportTo(ground.x, ground.y, ground.z);
         source.sendSuccess(() -> Component.literal(
-                "Вы у подхода к полю. Ищите следы, уходящие с магистрали в лес."), false);
+                "Вы у подхода к полю. Ищите следы, ведущие к древнему полю боя."), false);
         return 1;
     }
 }

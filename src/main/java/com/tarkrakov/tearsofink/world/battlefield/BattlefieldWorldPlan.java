@@ -20,7 +20,7 @@ import java.util.WeakHashMap;
  * placement and the post-FULL prop installer. Every query is read-only: chunk
  * generation order can never roll another location or another weapon pose.
  *
- * Up to five mature battlefields, entirely in the Pale Forest and outside
+ * Exactly five planned mature battlefields, entirely in the Pale Forest and outside
  * the frozen Blackwood wall and gate reservations. Legacy field zero is never relocated.
  */
 public final class BattlefieldWorldPlan {
@@ -40,6 +40,14 @@ public final class BattlefieldWorldPlan {
     // 0 is the original saved field; 1..4 were used in a reverted build.
     // Do not recycle those persisted slot/route keys for new coordinates.
     private static final int FIRST_NEW_INDEX = 16;
+    private static final int RECOVERY_INDEX = 32;
+    // 210-block client discovery envelopes cannot intersect.
+    private static final int RECOVERY_MIN_GAP = 420;
+
+    @FunctionalInterface
+    interface Boundary {
+        boolean clears(int x, int z);
+    }
 
     public enum Kind { MONUMENT, SCENE, TRACE, RELIC }
     public record Placement(int id, Kind kind, int x, int z, Direction facing,
@@ -158,6 +166,11 @@ public final class BattlefieldWorldPlan {
     }
 
     private static BattlefieldWorldPlan build(InkLandsLayout layout, BlackwoodPlan wall) {
+        return build(layout, (x,z) -> wall.clearsBattlefield(x,z,BLACKWOOD_BUFFER,FULL_EXTENT));
+    }
+
+    // Package-private seam for seed-driven tests using a synthetic reservation.
+    static BattlefieldWorldPlan build(InkLandsLayout layout, Boundary boundary) {
         long seed = layout.seed() ^ 0x42F17E1D0546L;
         int roadStart = Math.floorMod(mix(seed), InkLandsLayout.ROADS);
         TempleNetwork temples = layout.templeNetwork();
@@ -172,7 +185,7 @@ public final class BattlefieldWorldPlan {
             Field candidate = candidate(layout, seed, 0, road, along, side);
             if (safe(layout, temples, road, along, candidate.x(), candidate.z())) legacy = candidate;
         }
-        if (legacy != null && fullySafe(layout, temples, wall, legacy)) accepted.add(withPlacements(legacy));
+        if (legacy != null && fullySafe(layout, temples, boundary, legacy)) accepted.add(withPlacements(legacy));
 
         // Prefer different roads; the field itself is deep in forest, not on
         // the road. Outer band only: no 900-block inner search from the reverted build.
@@ -195,14 +208,101 @@ public final class BattlefieldWorldPlan {
                         if (legacy != null && f.distance(legacy.x(), legacy.z()) < MIN_FIELD_GAP) continue;
                         if (accepted.stream().anyMatch(other -> f.distance(other.x(), other.z()) < MIN_FIELD_GAP)) continue;
                         if (!safe(layout, temples, road, along, f.x(), f.z())) continue;
-                        if (!fullySafe(layout, temples, wall, f)) continue;
+                        if (!fullySafe(layout, temples, boundary, f)) continue;
                         accepted.add(withPlacements(f));
                         found = true;
                     }
                 }
             }
         }
+        // Most layouts already have five road-adjacent fields. Never move
+        // those successful sites. A temple/outpost is not a reason to lose a
+        // field: search the whole remaining Pale Forest, away from roads.
+        if (accepted.size() < FIELD_COUNT) {
+            fillForest(layout, temples, boundary, seed, accepted, legacy, 32, MIN_FIELD_GAP);
+            if (accepted.size() < FIELD_COUNT)
+                fillForest(layout, temples, boundary, seed, accepted, legacy, 16, MIN_FIELD_GAP);
+            if (accepted.size() < FIELD_COUNT)
+                fillForest(layout, temples, boundary, seed, accepted, legacy, 16, RECOVERY_MIN_GAP);
+            if (accepted.size() < FIELD_COUNT)
+                fillForest(layout, temples, boundary, seed, accepted, legacy, 8, RECOVERY_MIN_GAP);
+        }
+        // Never publish/cache a successful partial plan. All critical
+        // reservations and the biome envelope remain mandatory, even here.
+        if (accepted.size() != FIELD_COUNT)
+            throw new IllegalStateException("Cannot allocate all five Pale Forest battlefields with protected reservations: "
+                    + accepted.size() + "/" + FIELD_COUNT + ", layout seed " + layout.seed());
         return new BattlefieldWorldPlan(accepted);
+    }
+
+    private record ForestPoint(int x, int z, long order) {}
+
+    private static void fillForest(InkLandsLayout layout, TempleNetwork temples, Boundary boundary, long seed,
+                                   List<Field> accepted, Field legacy, int step, int gap) {
+        var points = new ArrayList<ForestPoint>();
+        int limit = InkLandsLayout.RADIUS + InkLandsLayout.EDGE_WOBBLE;
+        int ox = Math.floorMod(mix(seed ^ 0xC4A11L), step);
+        int oz = Math.floorMod(mix(seed ^ 0x7E213L), step);
+        // Prefer the outer belt, then allow any forest outside the actual
+        // wall. Neither terrain height nor a roadside start is a requirement.
+        for (int x = -limit + ox; x <= limit; x += step) {
+            for (int z = -limit + oz; z <= limit; z += step) {
+                if (Math.hypot(x, z) < 1000 || layout.depthInside(x, z) < FIELD_BIOME_RADIUS) continue;
+                if (!boundary.clears(x, z) || layout.pick(x, z, null) != ModBiomes.PALE_FOREST) continue;
+                if (layout.roadNear(x, z, FIELD_BIOME_RADIUS + 11) != null) continue;
+                if (legacy != null && !separated(x,z,legacy,gap)) continue;
+                if (!separated(x,z,accepted,gap)) continue;
+                long order = mix(seed ^ ((long)x * 341873128712L) ^ ((long)z * 132897987541L));
+                points.add(new ForestPoint(x,z,order));
+            }
+        }
+        points.sort(java.util.Comparator.comparingLong(ForestPoint::order));
+        for (ForestPoint point : points) {
+            if (accepted.size() == FIELD_COUNT) return;
+            int x = point.x(), z = point.z();
+            if (!separated(x,z,accepted,gap)) continue;
+            if (!forestClear(layout, x, z)) continue;
+            // Keep the six existing authored trace slots, but their entry is
+            // a local forest trail rather than a mandatory highway connection.
+            int start = Math.floorMod(point.order(), 8);
+            for (int direction = 0; direction < 8; direction++) {
+                double angle = ((start + direction) & 7) * Math.PI / 4;
+                double nx = Math.cos(angle), nz = Math.sin(angle);
+                int entranceX = (int)Math.round(x - 100 * nx);
+                int entranceZ = (int)Math.round(z - 100 * nz);
+                long fieldSeed = mix(seed ^ (long)x * 31 ^ (long)z * 131);
+                Field candidate = new Field(RECOVERY_INDEX + accepted.size(),x,z,-1,entranceX,entranceZ,
+                        nx,nz,fieldSeed,List.of());
+                if (!fullySafe(layout, temples, boundary, candidate)) continue;
+                accepted.add(withPlacements(candidate));
+                break;
+            }
+        }
+    }
+
+    private static boolean separated(int x, int z, Field field, int gap) {
+        return distSq(x,z,field.x(),field.z()) >= (long)gap * gap;
+    }
+
+    private static boolean separated(int x, int z, List<Field> fields, int gap) {
+        for (Field field : fields) if (!separated(x,z,field,gap)) return false;
+        return true;
+    }
+
+    private static boolean forestClear(InkLandsLayout layout, int x, int z) {
+        if (Ruins.nearStart(layout, x, z) || layout.nearLake(x, z, 220)
+                || layout.nearHerald(x, z, 175)
+                || distSq(x,z,layout.arenaCenter().getX(),layout.arenaCenter().getZ()) < 235L*235L) return false;
+        double[] start = Ruins.start(layout);
+        if (distSq(x,z,(int)start[0],(int)start[1]) < 220L*220L
+                || distSq(x,z,(int)start[2],(int)start[3]) < 220L*220L) return false;
+        for (int road = 0; road < InkLandsLayout.ROADS; road++) {
+            for (int outpost = 0; outpost < InkLandsLayout.OUTPOSTS.length; outpost++) {
+                double[] at = layout.roadPoint(road, layout.outpostDistance(outpost));
+                if (distSq(x,z,(int)Math.round(at[0]),(int)Math.round(at[1])) < 200L*200L) return false;
+            }
+        }
+        return true;
     }
 
     private static Field candidate(InkLandsLayout layout, long seed, int index, int road, int along, int side) {
@@ -221,8 +321,8 @@ public final class BattlefieldWorldPlan {
                 f.inwardX(), f.inwardZ(), f.seed(), compose(f));
     }
 
-    private static boolean fullySafe(InkLandsLayout layout, TempleNetwork temples, BlackwoodPlan wall, Field f) {
-        if (!wall.clearsBattlefield(f.x(), f.z(), BLACKWOOD_BUFFER, FULL_EXTENT)) return false;
+    private static boolean fullySafe(InkLandsLayout layout, TempleNetwork temples, Boundary boundary, Field f) {
+        if (!boundary.clears(f.x(), f.z())) return false;
         // Check the entire possible field/prop halo and approach, not only
         // twelve perimeter samples. Minecraft stores biomes at quart columns.
         int minX = Math.min(f.x() - FIELD_BIOME_RADIUS, f.roadX() - APPROACH_BIOME_RADIUS);
@@ -239,6 +339,7 @@ public final class BattlefieldWorldPlan {
                 // +6 covers all four-block cells touching the envelope.
                 if (px * px + pz * pz > 121 * 121 && ax * ax + az * az > 36 * 36) continue;
                 if (layout.pick(x, z, null) != ModBiomes.PALE_FOREST) return false;
+                if (f.road() < 0 && layout.roadNear(x,z,11) != null) return false;
             }
         }
         // Keep the entire footprint/approach clear of temple paths and holy

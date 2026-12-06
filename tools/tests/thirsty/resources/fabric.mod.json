@@ -6,6 +6,6 @@
   "mixins": ["toi-armor-tests.mixins.json"],
   "depends": {"tears-of-ink": "*", "fabric-gametest-api-v1": "*"},
   "entrypoints": {
-    "fabric-gametest": ["com.tarkrakov.tearsofink.entity.ThirstyGameTests", "com.tarkrakov.tearsofink.entity.SretenieGameTests", "com.tarkrakov.tearsofink.prologue.DiaryGameTests", "com.tarkrakov.tearsofink.item.ArmorProgressionGameTests", "com.tarkrakov.tearsofink.weapon.forge.AscensionPaymentGameTests", "com.tarkrakov.tearsofink.weapon.shield.ShieldBlockGameTests", "com.tarkrakov.tearsofink.skill.BookSkillGameTests", "com.tarkrakov.tearsofink.pantheon.PantheonDifficultyGameTests", "com.tarkrakov.tearsofink.pantheon.PantheonPetDamageGameTests", "com.tarkrakov.tearsofink.item.VictoryPrizeGameTests", "com.tarkrakov.tearsofink.travel.TravelGameTests"]
+    "fabric-gametest": ["com.tarkrakov.tearsofink.entity.ThirstyGameTests", "com.tarkrakov.tearsofink.entity.SretenieGameTests", "com.tarkrakov.tearsofink.prologue.DiaryGameTests", "com.tarkrakov.tearsofink.item.ArmorProgressionGameTests", "com.tarkrakov.tearsofink.weapon.forge.AscensionPaymentGameTests", "com.tarkrakov.tearsofink.weapon.shield.ShieldBlockGameTests", "com.tarkrakov.tearsofink.skill.BookSkillGameTests", "com.tarkrakov.tearsofink.pantheon.PantheonDifficultyGameTests", "com.tarkrakov.tearsofink.pantheon.PantheonPetDamageGameTests", "com.tarkrakov.tearsofink.item.VictoryPrizeGameTests", "com.tarkrakov.tearsofink.travel.TravelGameTests", "com.tarkrakov.tearsofink.world.battlefield.BattlefieldPlanGameTests"]
   }
 }
