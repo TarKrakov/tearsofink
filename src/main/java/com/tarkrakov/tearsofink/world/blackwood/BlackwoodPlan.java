@@ -277,6 +277,18 @@ public final class BlackwoodPlan {
             }
         }
         int[] heights = smooth(preferred, joins, terrain.level().getMinBuildHeight() + 8, terrain.level().getMaxBuildHeight() - 55);
+        // Keep the wall even when roads lie at incompatible heights. Lengthen
+        // a steep approach wherever it can safely reconnect before the outpost.
+        for (int i = 0; i < drafts.size(); i++) {
+            var draft = drafts.get(i);
+            if (draft.road == null || Math.abs(heights[i] - 1 - joins[i][1]) <= ARENA_BACK - joins[i][2]) continue;
+            joins[i] = extendJoin(layout, terrain, square, draft, temples, heralds, heights[i] - 1, joins[i]);
+            if (Math.abs(heights[i] - 1 - joins[i][1]) > ARENA_BACK - joins[i][2]) {
+                com.tarkrakov.tearsofink.TearsOfInk.LOGGER.warn(
+                        "Blackwood gate {} requires a steep approach at {},{}; keeping the wall",
+                        draft.road.road + 1, draft.origin.getX(), draft.origin.getZ());
+            }
+        }
         var pieces = new ArrayList<Piece>();
         var gates = new ArrayList<Gate>();
         for (int i = 0; i < drafts.size(); i++) {
@@ -288,8 +300,36 @@ public final class BlackwoodPlan {
         return new BlackwoodPlan(square.x, square.z, square.half, pieces, gates, true);
     }
 
-    private static int[] smooth(int[] preferred, int[][] joins, int min, int max) {
+    /**
+     * Keep the original solution on compatible layouts. Road elevations are
+     * preferences, not an absolute veto on a mandatory world structure.
+     * Enlarge the vertical allowance only when the old intervals conflict.
+     */
+    static int[] smooth(int[] preferred, int[][] joins, int min, int max) {
         int n = preferred.length;
+        int[] allowance = new int[n];
+        Arrays.fill(allowance, 17);
+        if (!heightIntervalsFit(joins, allowance, min, max, 0)) {
+            for (int i = 0; i < n; i++)
+                if (joins[i] != null) allowance[i] = Math.max(17, ARENA_BACK - joins[i][2]);
+        }
+        // An upper bound that permits every gate to meet every legal wall
+        // height. The search is finite even on terrain with extreme heights.
+        int extra = 0;
+        if (!heightIntervalsFit(joins, allowance, min, max, 0)) {
+            int upper = 0;
+            for (int[] join : joins) if (join != null) {
+                int y = join[1] + 1;
+                upper = Math.max(upper, Math.max(Math.abs(y - min), Math.abs(y - max)));
+            }
+            int lower = 0;
+            while (lower + 1 < upper) {
+                int mid = lower + (upper - lower) / 2;
+                if (heightIntervalsFit(joins, allowance, min, max, mid)) upper = mid;
+                else lower = mid;
+            }
+            extra = upper;
+        }
         int[] heights = new int[n];
         for (int i = 0; i < n; i++) {
             int low = min, high = max;
@@ -297,17 +337,19 @@ public final class BlackwoodPlan {
             for (int j = 0; j < n; j++) {
                 int d = Math.min(Math.abs(i - j), n - Math.abs(i - j));
                 if (joins[j] != null) {
-                    low = Math.max(low, joins[j][1] + 1 - 17 - d);
-                    high = Math.min(high, joins[j][1] + 1 + 17 + d);
+                    int reach = allowance[j] + extra + d;
+                    low = Math.max(low, joins[j][1] + 1 - reach);
+                    high = Math.min(high, joins[j][1] + 1 + reach);
                 }
                 if (d > 7) continue;
                 double w = (8 - d) * (joins[j] == null ? 1 : 8);
                 weight += w;
                 sum += preferred[j] * w;
             }
-            if (low > high) throw new IllegalStateException("Incompatible road elevations at the Blackwood wall");
             heights[i] = Mth.clamp((int) Math.round(sum / weight), low, high);
         }
+        // Both cyclic envelopes change by at most one block per module;
+        // their rounded average is continuous around all four corners.
         int[] original = heights.clone();
         for (int i = 0; i < n; i++) {
             int upper = max, lower = min;
@@ -319,6 +361,42 @@ public final class BlackwoodPlan {
             heights[i] = (upper + lower) >> 1;
         }
         return heights;
+    }
+
+    private static boolean heightIntervalsFit(int[][] joins, int[] allowance, int min, int max, int extra) {
+        for (int i = 0; i < joins.length; i++) {
+            int low = min, high = max;
+            for (int j = 0; j < joins.length; j++) {
+                if (joins[j] == null) continue;
+                int d = Math.min(Math.abs(i - j), joins.length - Math.abs(i - j));
+                int reach = allowance[j] + extra + d;
+                low = Math.max(low, joins[j][1] + 1 - reach);
+                high = Math.min(high, joins[j][1] + 1 + reach);
+            }
+            if (low > high) return false;
+        }
+        return true;
+    }
+
+    private static int[] extendJoin(InkLandsLayout layout, RoadTerrain terrain, Square square, Draft draft,
+                                    TempleNetwork temples, List<Bounds> heralds, int floor, int[] original) {
+        Road road = draft.road;
+        double current = joinAlong(layout, draft.origin, draft.rotation, road);
+        double limit = Math.min(layout.outpostDistance(0) - 24, current + 420);
+        int[] best = original;
+        double bestSlope = (double)Math.abs(floor - original[1]) / Math.max(1, ARENA_BACK - original[2]);
+        for (double along = current + 8; along <= limit; along += 8) {
+            Road candidate = new Road(road.road, road.side, road.center, road.distance, along);
+            if (!approachClear(layout, square, candidate, heralds, temples)) continue;
+            var at = localRoad(layout, draft.origin, draft.rotation, road.road, along);
+            int[] join = {(int)Math.round(at[0]), (int)Math.round(layout.roadHeight(road.road, along, terrain)),
+                    (int)Math.round(at[1])};
+            if (join[2] >= original[2]) continue;
+            double slope = (double)Math.abs(floor - join[1]) / Math.max(1, ARENA_BACK - join[2]);
+            if (slope < bestSlope) { best = join; bestSlope = slope; }
+            if (bestSlope <= 1) return best;
+        }
+        return best;
     }
 
     private static int[] findJoin(InkLandsLayout layout, RoadTerrain terrain, Draft gate) {
