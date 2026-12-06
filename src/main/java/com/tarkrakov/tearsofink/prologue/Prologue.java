@@ -6,6 +6,7 @@ import com.tarkrakov.tearsofink.item.ModItems;
 import com.tarkrakov.tearsofink.particle.ModParticles;
 import com.tarkrakov.tearsofink.travel.Guide;
 import com.tarkrakov.tearsofink.travel.LandsTravel;
+import com.tarkrakov.tearsofink.travel.PetTravel;
 import com.tarkrakov.tearsofink.travel.Travel;
 import com.tarkrakov.tearsofink.world.ModDimensions;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -138,7 +139,10 @@ public final class Prologue {
 						var arrival = ModDimensions.readyArrival(lands);
 						if (arrival != null) {
 							clearTransit(p);
-							passGate(p, lands, arrival);
+							if (!passGate(p, lands, arrival)) {
+								BlockPos a = v.arrival();
+								p.teleportTo(a.getX() + 0.5, a.getY(), a.getZ() + 0.5);
+							}
 						} else if ((now - wait.animationEnds()) % 20 < 4) {
 							ModDimensions.preloadArrival(lands);
 							p.displayClientMessage(Component.translatable("message.tears-of-ink.destination_loading"), true);
@@ -248,8 +252,9 @@ public final class Prologue {
 		BlockPos a = v.arrival();
 		BlockPos g = v.guidePos();
 		float yaw = (float) (Math.atan2(g.getZ() - a.getZ(), g.getX() - a.getX()) * 180 / Math.PI) - 90f;
-		com.tarkrakov.tearsofink.travel.PetTravel.teleport(p, level, Vec3.atBottomCenterOf(a), yaw, 0f);
-		level.playSound(null, a, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 0.5f);
+		if (PetTravel.teleport(p, level, Vec3.atBottomCenterOf(a), yaw, 0f)) {
+			level.playSound(null, a, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 0.5f);
+		}
 		return true;
 	}
 
@@ -263,11 +268,12 @@ public final class Prologue {
 	}
 
 
-	private static void passGate(ServerPlayer p, ServerLevel lands, ModDimensions.Arrival arrival) {
+	private static boolean passGate(ServerPlayer p, ServerLevel lands, ModDimensions.Arrival arrival) {
+		Vec3 to = arrival.pos();
+		if (!PetTravel.teleport(p, lands, to, arrival.yaw(), 0f)) return false;
 		LandsTravel t = Travel.get(p);
 		if (t.stage() < LandsTravel.STAGE_ENTERED) Travel.set(p, t.withStage(LandsTravel.STAGE_ENTERED));
-		Vec3 to = arrival.pos();
-		com.tarkrakov.tearsofink.travel.PetTravel.teleport(p, lands, to, arrival.yaw(), 0f);
 		lands.playSound(null, BlockPos.containing(to), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 0.6f);
+		return true;
 	}
 }

@@ -77,8 +77,11 @@ public final class Travel {
 				|| s.is(ModItems.INVITATION_LETTER);
 	}
 
-	/** Вещи, забранные при смерти, — вернуть после возрождения. */
-	private static final java.util.Map<java.util.UUID, List<ItemStack>> KEPT = new java.util.HashMap<>();
+	/** Вещи, забранные при смерти, переживают сохранение до возрождения. */
+	private static final AttachmentType<List<ItemStack>> KEPT = AttachmentRegistry.<List<ItemStack>>builder()
+			.persistent(ItemStack.CODEC.listOf())
+			.copyOnDeath()
+			.buildAndRegister(TearsOfInk.id("travel_kept_items"));
 
 	private record Toss(ItemEntity item, ServerPlayer owner, int at) {}
 	private static final List<Toss> TOSSES = new ArrayList<>();
@@ -137,34 +140,23 @@ public final class Travel {
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayer p && bound(p)
 					&& !p.serverLevel().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
-				int count = 0;
-				List<ItemStack> kept = new ArrayList<>();
+				var kept = new ArrayList<>(p.getAttachedOrElse(KEPT, List.of()));
 				var inv = p.getInventory();
 				for (int i = 0; i < inv.getContainerSize(); i++) {
 					ItemStack s = inv.getItem(i);
-					if (isMirror(s)) {
-						count += s.getCount();
-						inv.setItem(i, ItemStack.EMPTY);
-					} else if (keptOnDeath(s)) {
+					if (isMirror(s) || keptOnDeath(s)) {
 						kept.add(s.copy());
 						inv.setItem(i, ItemStack.EMPTY);
 					}
 				}
-				if (count > 0) set(p, get(p).withKeepMirror(count));
-				if (!kept.isEmpty()) KEPT.put(p.getUUID(), kept);
+				if (!kept.isEmpty()) p.setAttached(KEPT, List.copyOf(kept));
 			}
 			return true;
 		});
 		YigdIntegration.registerTravelRespawn((oldPlayer, newPlayer, alive) -> {
 			clearLoading(oldPlayer);
 			if (ModDimensions.isLands(newPlayer.level())) warmRespawn(newPlayer);
-			LandsTravel t = get(newPlayer);
-			if (t.keepMirror() > 0) {
-				restoreKeptItem(newPlayer, new ItemStack(ModItems.DIM_MIRROR, t.keepMirror()));
-				set(newPlayer, t = t.withKeepMirror(0));
-			}
-			List<ItemStack> kept = KEPT.remove(newPlayer.getUUID());
-			if (kept != null) for (ItemStack stack : kept) restoreKeptItem(newPlayer, stack);
+			restoreKeptItems(newPlayer);
 			// умер в Землях — возрождение сразу в Землях (см. ServerPlayerRespawnMixin)
 		});
 
@@ -261,7 +253,8 @@ public final class Travel {
 	}
 
 	private static void goHome(ServerPlayer p) {
-		set(p, get(p).withLast(p.blockPosition(), p.getYRot()));
+		BlockPos departure = p.blockPosition();
+		float departureYaw = p.getYRot();
 		ServerLevel overworld = p.server.overworld();
 		Optional<Vec3> bed = Optional.empty();
 		BlockPos rp = p.getRespawnPosition();
@@ -277,9 +270,12 @@ public final class Travel {
 		} else {
 			BlockPos s = overworld.getSharedSpawnPos();
 			to = ModDimensions.onGround(overworld, s.getX(), s.getZ());
+		}
+		if (!PetTravel.teleport(p, overworld, to, departureYaw, p.getXRot())) return;
+		set(p, get(p).withLast(departure, departureYaw));
+		if (bed.isEmpty()) {
 			p.sendSystemMessage(Component.translatable("message.tears-of-ink.mirror_no_home").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
 		}
-		PetTravel.teleport(p, overworld, to, p.getYRot(), p.getXRot());
 		arriveEffects(p);
 	}
 
@@ -322,8 +318,8 @@ public final class Travel {
 			to = arrival.pos();
 			yaw = arrival.yaw();
 		}
-		PetTravel.teleport(p, request.level(), to, yaw, 0f);
-		arriveEffects(p);
+		// Once the destination is ready, consume the request even if a mod cancels the move.
+		if (PetTravel.teleport(p, request.level(), to, yaw, 0f)) arriveEffects(p);
 		return true;
 	}
 
@@ -408,6 +404,18 @@ public final class Travel {
 		var request = MIRROR_ARRIVALS.remove(p);
 		if (request != null) request.last().ifPresent(pos -> request.level().getChunkSource()
 				.removeRegionTicket(MIRROR_TICKET, new ChunkPos(pos), 0, p.getUUID()));
+	}
+
+	static void restoreKeptItems(ServerPlayer player) {
+		LandsTravel travel = get(player);
+		if (travel.keepMirror() > 0) {
+			restoreKeptItem(player, new ItemStack(ModItems.DIM_MIRROR, travel.keepMirror()));
+			set(player, travel.withKeepMirror(0));
+		}
+		List<ItemStack> kept = player.getAttached(KEPT);
+		if (kept == null) return;
+		for (ItemStack stack : kept) restoreKeptItem(player, stack.copy());
+		player.setAttached(KEPT, null);
 	}
 
 	private static void restoreKeptItem(ServerPlayer player, ItemStack stack) {
