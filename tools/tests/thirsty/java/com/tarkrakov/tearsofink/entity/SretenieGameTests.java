@@ -114,11 +114,27 @@ public final class SretenieGameTests implements FabricGameTest {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void expandedSmashAndScream(GameTestHelper test) {
+        Vec3 forward = new Vec3(0, 0, 1);
+        for (Vec3 near : new Vec3[]{new Vec3(0,0,-4), new Vec3(4,0,0), new Vec3(-4,0,0), new Vec3(0,0,4)})
+            test.assertTrue(SretenieEntity.inSmash(near, forward), "Four-block impact in every direction");
+        test.assertTrue(SretenieEntity.inSmash(new Vec3(0,0,8), forward), "Eight-block forward impact");
+        test.assertTrue(SretenieEntity.inSmash(new Vec3(2,0,6), forward), "Wide forward impact");
+        test.assertTrue(!SretenieEntity.inSmash(new Vec3(0,0,8.01), forward), "Forward limit");
+        test.assertTrue(!SretenieEntity.inSmash(new Vec3(0,0,-4.01), forward), "Rear limit");
+        test.assertTrue(!SretenieEntity.inSmash(new Vec3(4.01,0,0), forward), "Side limit");
+        test.assertTrue(!SretenieEntity.inSmash(new Vec3(0,2.61,4), forward), "Vertical limit");
+        test.assertTrue(SretenieEntity.inSmash(new Vec3(-8,0,0), new Vec3(-1,0,0)), "Impact rotates with attack yaw");
+        test.assertTrue(SretenieEntity.SCREAM_DAMAGE == 5.0f, "Scream deals five base HP");
+        test.succeed();
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void strikeEnvelopeAndCueOrder(GameTestHelper test) {
         Vec3 forward = new Vec3(0, 0, 1);
         test.assertTrue(SretenieEntity.inStrike(new Vec3(1, 0, 4), forward, 4.7, .38), "Sweep catches forward target");
         test.assertTrue(!SretenieEntity.inStrike(new Vec3(0, 0, -4), forward, 4.7, .38), "Sweep cannot hit behind its arc");
-        test.assertTrue(!SretenieEntity.inStrike(new Vec3(0, 3, 2), forward, 5.5, -.2), "Strike is bounded vertically");
+        test.assertTrue(!SretenieEntity.inSmash(new Vec3(0, 3, 2), forward), "Smash is bounded vertically");
         test.assertTrue(!SretenieEntity.inStrike(new Vec3(0, 0, 9.1), forward, 9, .65), "Scream has finite reach");
         int encounter = SretenieClip.NOTICE.duration + SretenieClip.SIT_DOWN.duration + SretenieClip.SEATED_IDLE.duration
                 + SretenieClip.OFFER.duration + SretenieClip.STAND_UP.duration;

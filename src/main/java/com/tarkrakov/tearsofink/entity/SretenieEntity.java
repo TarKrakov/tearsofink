@@ -43,6 +43,9 @@ public final class SretenieEntity extends PathfinderMob {
     private static final double NOTICE_RADIUS = 12;
     private static final double TRUST_RADIUS = 6.25;
     private static final double LEASH_RADIUS = 46;
+    static final double SMASH_RADIUS = 4.0;
+    static final double SMASH_FORWARD = 8.0;
+    static final float SCREAM_DAMAGE = 5.0f;
     private static final EntityDataAccessor<Long> PLAYING =
             SynchedEntityData.defineId(SretenieEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> PREVIOUS =
@@ -400,10 +403,10 @@ public final class SretenieEntity extends PathfinderMob {
     private void strike(ServerLevel level, SretenieClip attack) {
         if (SretenieProtection.fullBox(this)) return;
         Vec3 forward = Vec3.directionFromRotation(0, attackYaw);
-        double range = attack == SCREAM ? 9 : attack == HEAVY_SMASH ? 5.5 : 4.7;
-        double cosine = attack == SCREAM ? .65 : attack == HEAVY_SMASH ? -.2 : .38;
+        double range = attack == SCREAM ? 9 : 4.7;
+        double cosine = attack == SCREAM ? .65 : .38;
         float base = (float) getAttributeValue(Attributes.ATTACK_DAMAGE);
-        float damage = attack == SCREAM ? 3.0f : attack == HEAVY_SMASH ? base + 5.0f : base;
+        float damage = attack == SCREAM ? SCREAM_DAMAGE : attack == HEAVY_SMASH ? base + 5.0f : base;
         if (attack == HEAVY_SMASH) {
             Vec3 hit = position().add(forward.scale(2.4));
             level.sendParticles(ParticleTypes.POOF, hit.x, hit.y + .2, hit.z, 21, .94, .18, .94, .03);
@@ -414,12 +417,24 @@ public final class SretenieEntity extends PathfinderMob {
         for (ServerPlayer player : level.players()) {
             if (!validEnemy(player)) continue;
             Vec3 offset = player.position().subtract(position());
-            if (!inStrike(offset, forward, range, cosine) || !hasLineOfSight(player)) continue;
+            boolean hit = attack == HEAVY_SMASH ? inSmash(offset, forward) : inStrike(offset, forward, range, cosine);
+            if (!hit || !hasLineOfSight(player)) continue;
             float before = player.getHealth() + player.getAbsorptionAmount();
             if (player.hurt(source, damage) && player.getHealth() + player.getAbsorptionAmount() < before) {
                 player.knockback(attack == SCREAM ? 1.0 : attack == HEAVY_SMASH ? .75 : .38, -offset.x, -offset.z);
             }
         }
+    }
+
+    /** Single impact: full close circle plus a forward half-ellipse. */
+    static boolean inSmash(Vec3 offset, Vec3 forward) {
+        if (Math.abs(offset.y) > 2.6) return false;
+        if (offset.horizontalDistanceSqr() <= SMASH_RADIUS * SMASH_RADIUS) return true;
+        double along = offset.x * forward.x + offset.z * forward.z;
+        if (along <= 0 || along > SMASH_FORWARD) return false;
+        double across = offset.x * forward.z - offset.z * forward.x;
+        double u = along / SMASH_FORWARD, v = across / SMASH_RADIUS;
+        return u * u + v * v <= 1.0;
     }
 
     static boolean inStrike(Vec3 offset, Vec3 forward, double range, double cosine) {
