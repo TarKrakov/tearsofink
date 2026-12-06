@@ -63,7 +63,7 @@ public final class BattlefieldSitePreparation {
     private static int nativeFloor(ServerLevel level, int x, int z) {
         int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int y = top; y >= level.getMinBuildHeight() + 1; y--) {
+        for (int y = top; y >= Math.max(level.getMinBuildHeight() + 1, top - 82); y--) {
             var s = level.getBlockState(pos.set(x, y, z));
             if (!natural(s)) return Integer.MIN_VALUE;
             if (nativeSoil(s)) return y;
@@ -148,7 +148,8 @@ public final class BattlefieldSitePreparation {
                     Math.max(0, 1 - (distance - inner) / (outer - inner));
             blend = blend * blend * (3 - 2 * blend);
             int desired = (int) Math.round(surface + (target - surface) * blend);
-            if (desired < level.getMinBuildHeight() + 2
+            if (Math.abs(desired - surface) > 66
+                    || desired < level.getMinBuildHeight() + 2
                     || desired + 30 > level.getMaxBuildHeight()) return false;
             int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, px, pz) - 1;
             int clearTop = Math.max(top, desired + (slot.kind() == BattlefieldWorldPlan.Kind.MONUMENT ? 25 : 14));

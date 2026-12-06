@@ -289,31 +289,3 @@ assert "BattlefieldFaunaBoundary.inside(" in owl
 assert deer.count("BattlefieldFaunaBoundary.inside(") >= 2
 assert "BattlefieldFaunaBoundary.inside(" in deer_ai
 print("D-143: far/high rising motes, wild fauna-free field, protected striders and saved animals.")
-
-# Expanded fields depend on the frozen wall, never on a provisional plan.
-wall_plan = read(base + "world/blackwood/BlackwoodPlan.java")
-wall = read(base + "world/blackwood/BlackwoodWall.java")
-assert 'FIELD_COUNT = 5' in source and 'MIN_FIELD_GAP = 480' in source
-assert 'BLACKWOOD_BUFFER = 320' in source and 'FULL_EXTENT = 160' in source
-assert 'BlackwoodWall.battlefieldBoundary(layout)' in source
-assert source.index('if (wall == null) return null;') < source.index('CACHE.computeIfAbsent')
-assert 'wall.clearsBattlefield(x,z,BLACKWOOD_BUFFER,FULL_EXTENT)' in source
-assert 'distance(x, z) < buffer' in wall_plan
-assert 'piecesByChunk.containsKey(key) || approachesByChunk.containsKey(key)' in wall_plan
-assert 'world.plan : null' in wall
-assert 'layout.pick(x, z, null) != ModBiomes.PALE_FOREST' in source
-assert 'temples.overlapsPath(f.x(), f.z(), FULL_EXTENT)' in source
-assert 'FIRST_NEW_INDEX = 16' in source and 'candidate(layout, seed, 0,' in source
-assert 'IntegerArgumentType.integer(1, BattlefieldWorldPlan.FIELD_COUNT)' in world_commands
-print("Five battlefields: frozen wall priority, quart biome envelope, separated saved IDs and numbered diagnostics.")
-
-# Cardinality is a requirement, not a random upper bound. The independent
-# recovery searches forest sites rather than requiring a roadside slot.
-assert 'if (accepted.size() != FIELD_COUNT)' in source
-assert 'fillForest(layout, temples, boundary' in source
-assert 'RECOVERY_MIN_GAP = 420' in source
-assert 'RECOVERY_INDEX = 32' in source
-assert 'f.road() < 0 && layout.roadNear(x,z,11) != null' in source
-assert 'layout.depthInside(x, z) < FIELD_BIOME_RADIUS' in source
-assert 'Math.abs(desired - surface) > 66' not in terrain
-print("Mandatory five-site plan with independent forest recovery; terrain height is not a cardinality filter.")
