@@ -120,7 +120,11 @@ public final class BlackwoodPlan {
         double approachAxis(double t) { return Mth.lerp(t * t, 40, joinX); }
     }
 
-    private record Road(int road, int side, int center, double distance) {}
+    private record Road(int road, int side, int center, double distance, double joinDistance) {
+        Road(int road, int side, int center, double distance) {
+            this(road, side, center, distance, Double.NaN);
+        }
+    }
     private record Square(int x, int z, int half, List<Road> roads, double score) {
         BlockPos corner(int side) { return new BlockPos(x, 0, z).offset(turn(new BlockPos(-half, 0, -half), TURNS[side])); }
     }
@@ -325,6 +329,7 @@ public final class BlackwoodPlan {
     }
 
     private static double joinAlong(InkLandsLayout layout, BlockPos origin, Rotation turn, Road crossing) {
+        if (Double.isFinite(crossing.joinDistance)) return crossing.joinDistance;
         double lo = crossing.distance, hi = lo + 260;
         for (int i = 0; i < 20; i++) {
             double mid = (lo + hi) / 2;
@@ -421,9 +426,123 @@ public final class BlackwoodPlan {
                 if (best == null || score < best.score) best = new Square(x, z, half, roads, score);
             }
         }
-        if (best == null) throw new IllegalStateException("No Blackwood square clears the lake, temples, heralds and five roads: "
+        // Keep every formerly successful seed's exact plan. Only failed
+        // layouts enter recovery, with more flexible gate fitting.
+        if (best == null) {
+            best = recover(layout, temples, heralds, false);
+            if (best == null) best = recover(layout, temples, heralds, true);
+            if (best != null) {
+                com.tarkrakov.tearsofink.TearsOfInk.LOGGER.info("Blackwood recovery selected square {},{} half {}",
+                        best.x, best.z, best.half);
+                return best;
+            }
+        }
+        if (best == null) throw new IllegalStateException("No Blackwood square clears the lake, temples, heralds and five roads (including recovery): "
                 + lakeClear + "/" + templeClear + "/" + heraldClear + "/" + roadClear);
         return best;
+    }
+
+    /**
+     * Recovery only: retain square architecture and all five roads, but don't
+     * discard a square just because a gate needs a longer or shifted approach.
+     * Critical structures and the major lake stay reserved.
+     */
+    private static Square recover(InkLandsLayout layout, TempleNetwork temples, List<Bounds> heralds, boolean wide) {
+        var candidates = new ArrayList<Square>();
+        int shiftLimit = wide ? 336 : 216;
+        int step = wide ? 16 : 24;
+        var core = new ArrayList<BlockPos>();
+        for (int x = -840; x <= 840; x += 32) for (int z = -840; z <= 840; z += 32)
+            if (layout.pick(x, z, null) == ModBiomes.INKWOOD) core.add(new BlockPos(x, 0, z));
+        for (int half = 522; half <= 938; half += 8) {
+            for (int x = -shiftLimit; x <= shiftLimit; x += step) for (int z = -shiftLimit; z <= shiftLimit; z += step) {
+                double lake = Math.abs(Math.max(Math.abs(layout.lakeCenter().getX() - x),
+                        Math.abs(layout.lakeCenter().getZ() - z)) - (half - 11));
+                // Keep the Smolyanoye Lake intact; natural ravines and rivers
+                // elsewhere are handled by the masonry/foundation phase.
+                if (lake < InkLandsLayout.LAKE_WATER_RADIUS + InkLandsLayout.LAKE_WOBBLE + 14) continue;
+                if (temples != null && collides(temples, x, z, half)) continue;
+                boolean blocked = false;
+                for (var herald : heralds) if (intersectsStrip(herald, x, z, half)) { blocked = true; break; }
+                if (blocked) continue;
+                var crossings = recoveryCrossings(layout, x, z, half);
+                if (crossings == null) continue;
+                int outside = 0;
+                for (var p : core) if (Math.max(Math.abs(p.getX()-x), Math.abs(p.getZ()-z)) > half-20) outside++;
+                double score = outside * 15 + Math.abs(half - 640) * 2 + (Math.abs(x) + Math.abs(z)) * .6;
+                candidates.add(new Square(x,z,half,crossings,score));
+            }
+        }
+        candidates.sort(Comparator.comparingDouble(Square::score).thenComparingInt(Square::half)
+                .thenComparingInt(Square::x).thenComparingInt(Square::z));
+        for (var square : candidates) {
+            var fitted = new ArrayList<Road>();
+            if (fitRecovery(layout, square, heralds, temples, 0, fitted, wide ? 240 : 160, new java.util.HashSet<>()))
+                return new Square(square.x,square.z,square.half,List.copyOf(fitted),square.score);
+        }
+        return null;
+    }
+
+    private static List<Road> recoveryCrossings(InkLandsLayout layout, int x, int z, int half) {
+        var result = new ArrayList<Road>();
+        // Allow crossings closer to a corner or the first outpost than the
+        // original preliminary filter: actual gate and join validation follows.
+        for (int road = 0; road < InkLandsLayout.ROADS; road++) {
+            double lo = 0, hi = layout.outpostDistance(0) - 25;
+            if (squareDistance(layout.roadPoint(road, hi), x, z) < half - 11) return null;
+            for (int i = 0; i < 16; i++) {
+                double mid = (lo + hi) / 2;
+                if (squareDistance(layout.roadPoint(road, mid), x, z) < half - 11) lo = mid;
+                else hi = mid;
+            }
+            if (hi < 470) return null;
+            var p = layout.roadPoint(road, hi);
+            double dx = p[0] - x, dz = p[1] - z;
+            int side = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 2 : 0);
+            double tangent = switch (side) { case 0 -> dx; case 1 -> dz; case 2 -> -dx; default -> -dz; };
+            int center = Mth.clamp(4 * (int) Math.round((tangent + half) / 4), 104, 2 * half - 104);
+            result.add(new Road(road, side, center, hi));
+        }
+        result.sort(Comparator.comparingInt(Road::side).thenComparingInt(Road::center).thenComparingInt(Road::road));
+        return result;
+    }
+
+    private static boolean fitRecovery(InkLandsLayout layout, Square square, List<Bounds> heralds,
+                                       TempleNetwork temples, int index, List<Road> fitted, int maxShift, Set<Long> failed) {
+        if (index == square.roads.size()) return true;
+        Road road = square.roads.get(index);
+        int prior = !fitted.isEmpty() && fitted.getLast().side == road.side ? fitted.getLast().center : -1;
+        long state = ((long) index << 32) | (prior & 0xffffffffL);
+        if (failed.contains(state)) return false;
+        for (int magnitude = 0; magnitude <= maxShift; magnitude += 8) {
+            for (int sign = 0; sign < (magnitude == 0 ? 1 : 2); sign++) {
+                int center = road.center + (sign == 0 ? magnitude : -magnitude);
+                if (center < 104 || center > square.half * 2 - 104) continue;
+                if (!fitted.isEmpty()) {
+                    var previous = fitted.getLast();
+                    if (previous.side == road.side && center - previous.center < Kind.GATE.width + 12) continue;
+                }
+                var rotation = TURNS[road.side];
+                var origin = square.corner(road.side).offset(turn(new BlockPos(center - 40, 0, -1), rotation));
+                double start = Math.max(road.distance + 24, InkLandsLayout.ROAD_END_RADIUS + InkLandsLayout.BROKEN_BRIDGE_LEN + 4);
+                double limit = Math.min(road.distance + 420, layout.outpostDistance(0) - 24);
+                Road chosen = null;
+                // Prefer the first valid connection. Longer joins can go
+                // around an awkward crossing without moving a temple or gate.
+                for (double along = start; along <= limit; along += 8) {
+                    var join = localRoad(layout, origin, rotation, road.road, along);
+                    if (join[1] > ROAD_JOIN || Math.abs(join[0] - 40) > (ARENA_BACK - join[1]) * 2.35) continue;
+                    var candidate = new Road(road.road, road.side, center, road.distance, along);
+                    if (approachClear(layout,square,candidate,heralds,temples)) { chosen = candidate; break; }
+                }
+                if (chosen == null) continue;
+                fitted.add(chosen);
+                if (fitRecovery(layout,square,heralds,temples,index+1,fitted,maxShift,failed)) return true;
+                fitted.removeLast();
+            }
+        }
+        failed.add(state);
+        return false;
     }
 
     private static List<Road> fitApproaches(InkLandsLayout layout, Square square, List<Bounds> heralds, TempleNetwork temples) {

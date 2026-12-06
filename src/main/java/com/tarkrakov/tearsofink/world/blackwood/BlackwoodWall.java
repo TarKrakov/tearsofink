@@ -281,10 +281,9 @@ public final class BlackwoodWall {
             else TearsOfInk.LOGGER.info("Blackwood wall v{} center {},{} half {} gates {}", BlackwoodPlan.VERSION,
                     plan.centerX(), plan.centerZ(), plan.half(), plan.gates().stream().map(BlackwoodPlan.Gate::front).toList());
             var protectedTerrain = new ArrayList<>(heralds);
-            if (disabled.isEmpty() && plan.graded() && layout.hasTempleNetwork()) {
-                var network = layout.prepareTempleNetwork(templeInputs);
-                if (network != null) for (var temple : network.temples()) {
-                    protectedTerrain.add(new BlackwoodPlan.Bounds(temple.x(), temple.z(), temple.x(), temple.z()).expand(22));
+            if (disabled.isEmpty()) {
+                for (var temple : com.tarkrakov.tearsofink.world.ruins.Ruins.templePoints(layout)) {
+                    protectedTerrain.add(new BlackwoodPlan.Bounds(temple[0], temple[1], temple[0], temple[1]).expand(22));
                 }
             }
             return new World(level, plan, templates, disabled, plan.sampledCoverage(layout), protectedTerrain);
@@ -438,7 +437,7 @@ public final class BlackwoodWall {
         if (!editableColumn(world, chunk, pos, passage ? base - 1 : base, ceiling, true)) return;
         var masonry = ModBlocks.BIG_WALL_DOP.defaultBlockState();
         if (passage || column != null && column.bottom() == 0) {
-            fill(chunk, pos, passage ? base - 2 : base - 1, passage ? ModBlocks.ASPHODELITE_ROCK.defaultBlockState() : masonry);
+            fill(chunk, pos, passage ? base - 2 : base - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState(), world.plan.graded() && !preservesTerrain(world, pos.getX(), pos.getZ()));
             if (passage) chunk.setBlockState(pos.setY(base - 1), masonry, false);
         }
         // Clear only occupied horizontal template columns. Empty template air elsewhere has no ownership.
@@ -469,7 +468,7 @@ public final class BlackwoodWall {
     private static boolean placeFloor(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos, int y) {
         int ceiling = top(chunk, pos);
         if (!editableColumn(world, chunk, pos, y, ceiling, false)) return false;
-        fill(chunk, pos, y - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState());
+        fill(chunk, pos, y - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState(), world.plan.graded() && !preservesTerrain(world, pos.getX(), pos.getZ()));
         chunk.setBlockState(pos.setY(y), ModBlocks.ASHEN_PATH.defaultBlockState(), false);
         clear(chunk, pos, y + 1, ceiling);
         return true;
@@ -510,13 +509,16 @@ public final class BlackwoodWall {
             skin = (biome.is(ModBiomes.INKWOOD) ? ModBlocks.TAR_SOIL
                     : biome.is(ModBiomes.BLOODWOOD) ? ModBlocks.BLOOD_SOIL : ModBlocks.ASHEN_SOIL).defaultBlockState();
         }
-        fill(chunk, pos, y - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState());
+        fill(chunk, pos, y - 1, ModBlocks.ASPHODELITE_ROCK.defaultBlockState(), false);
         chunk.setBlockState(pos.setY(y), skin, false);
         clear(chunk, pos, y + 1, top);
     }
 
     private static boolean editableColumn(World world, ChunkAccess chunk, BlockPos.MutableBlockPos pos,
                                           int bottom, int top, boolean masonry) {
+        // Called only for a virgin ProtoChunk's owned masonry/road footprint.
+        // Generated ordinary obstacles yield; temples and major landmarks do not.
+        if (world.plan.graded() && !preservesTerrain(world, pos.getX(), pos.getZ())) return true;
         for (int y = bottom; y <= top; y++) {
             var state = chunk.getBlockState(pos.setY(y));
             if (!editable(state) && !(masonry && authored(state))) {
@@ -580,15 +582,16 @@ public final class BlackwoodWall {
         return Blocks.AIR.defaultBlockState();
     }
 
-    private static void fill(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int from, BlockState fill) {
+    private static void fill(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int from, BlockState fill, boolean priority) {
         int solid = 0;
         for (int y = from; y >= chunk.getMinBuildHeight(); y--) {
             var state = chunk.getBlockState(pos.setY(y));
             if (ground(state) && !(state.getBlock() instanceof FallingBlock)) {
                 if (++solid == 3) break;
             } else {
-                if (!editable(state)) break;
+                if (!editable(state) && !priority) break;
                 solid = 0;
+                if (state.hasBlockEntity()) chunk.removeBlockEntity(pos);
                 chunk.setBlockState(pos, fill, false);
             }
         }
