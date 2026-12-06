@@ -52,6 +52,20 @@ def main():
     assert discovery["requirements"] == [list(discovery["criteria"])]
     assert [criterion["conditions"]["items"][0]["items"] for criterion in discovery["criteria"].values()] == ingredients
     loot = (DATA/"loot_table/entities/sretenie.json").read_text()
+    pools = json.loads(loot)["pools"]
+    expected = {"tears-of-ink:pigment": (16, 28, 1.0),
+                "tears-of-ink:raw_pale_metal": (8, 12, 1.0),
+                "tears-of-ink:raw_ink_metal": (4, 8, 0.4)}
+    actual = {}
+    for pool in pools:
+        assert pool["rolls"] == 1 and len(pool["entries"]) == 1
+        conditions = pool["conditions"]
+        assert {"condition": "minecraft:killed_by_player"} in conditions
+        chance = next((c["chance"] for c in conditions if c["condition"] == "minecraft:random_chance"), 1.0)
+        entry = pool["entries"][0]
+        count = entry["functions"][0]["count"]
+        actual[entry["name"]] = (count["min"], count["max"], chance)
+    assert len(pools) == 3 and actual == expected, actual
     assert all(item not in loot for item in ITEMS)
     for i,item in enumerate(ITEMS):
         model = json.loads((ASSETS/f"models/item/{item}.json").read_bytes())
